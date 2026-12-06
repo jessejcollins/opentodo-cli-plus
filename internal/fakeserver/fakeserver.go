@@ -5,14 +5,17 @@
 package fakeserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 )
 
@@ -30,6 +33,13 @@ type Server struct {
 	record   *e2ee.KeyRecord
 	key      []byte
 	nextID   int
+	scope    string
+	// review is the personal review row's registers (today's focus), written
+	// through sync with last-writer-wins on (ts, device).
+	review  map[string]register
+	seenOps map[string]bool
+	// ClockAhead shifts the fake's clock, to test a device's skew handling.
+	ClockAhead time.Duration
 	// Writes holds the body of every POST and PATCH, for tests that check
 	// what left the client.
 	Writes []string
@@ -42,11 +52,19 @@ type Options struct {
 	// encrypted under a random account key wrapped with this passphrase.
 	Passphrase string
 	Iterations int // default 600000
+	// Scope is the token's access level: "full" (default) or "read".
+	Scope string
+}
+
+type register struct {
+	value  string
+	ts     int64
+	device string
 }
 
 // New starts a fake server seeded with a realistic week of tasks.
 func New(opt Options) (*Server, error) {
-	s := &Server{tasks: map[string]map[string]any{}}
+	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full")}
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
@@ -199,12 +217,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/me":
 		me := map[string]any{"user": map[string]any{"id": "u1", "name": "Ada", "email": "ada@example.com"},
-			"auth":       map[string]any{"method": "token", "scope": "full"},
-			"encryption": map[string]any{"enabled": s.record != nil, "keyVersion": 0}}
+			"auth":       map[string]any{"method": "token", "scope": s.scope},
+			"encryption": map[string]any{"enabled": s.record != nil, "keyVersion": 0},
+			"closed_list": map[string]any{"limit": 0, "focus_date": s.review["focus_date"].value, "focus": s.review["focus"].value,
+				"slots_date": "", "slots": ""}}
 		if s.record != nil {
 			me["encryption"].(map[string]any)["keyVersion"] = s.record.Version
 		}
 		writeJSON(w, 200, me)
+	case path == "/sync" && r.Method == http.MethodPost:
+		s.sync(w, body)
 	case path == "/encryption/keys":
 		if s.record == nil {
 			fail(w, 409, "encryption_disabled", "no key record")
@@ -370,3 +392,77 @@ func (s *Server) occurrenceRoute(w http.ResponseWriter, r *http.Request, id, dat
 
 // Key returns the account key of an encrypted fake, for tests.
 func (s *Server) Key() []byte { return s.key }
+
+// Focus returns today's focus as stored: its date and comma-separated ids.
+func (s *Server) Focus() (date, ids string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.review["focus_date"].value, s.review["focus"].value
+}
+
+// SetFocus stores a focus as another device would, stamped ts.
+func (s *Server) SetFocus(date, ids string, ts int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.review["focus_date"] = register{date, ts, "other-device"}
+	s.review["focus"] = register{ids, ts, "other-device"}
+}
+
+func (s *Server) now() int64 { return time.Now().Add(s.ClockAhead).UnixMilli() }
+
+// sync is a push-only POST /api/v1/sync that knows the review row's focus
+// fields, with the server's checks that matter to a client: scope, device ids,
+// duplicates, clock skew and last-writer-wins.
+func (s *Server) sync(w http.ResponseWriter, body map[string]any) {
+	if s.scope != "full" {
+		fail(w, 403, "insufficient_scope", "this token can't write")
+		return
+	}
+	var req api.SyncRequest
+	b, _ := json.Marshal(body)
+	if err := json.Unmarshal(b, &req); err != nil || req.Device == "" {
+		fail(w, 400, "bad_request", "device is required")
+		return
+	}
+	for _, p := range []string{"server", "agent:", "caldav:", "public:"} {
+		if strings.HasPrefix(req.Device, p) {
+			fail(w, 400, "invalid_op", "reserved device")
+			return
+		}
+	}
+	now := s.now()
+	res := map[string]any{"applied": 0, "duplicates": 0, "rejected": []api.SyncRejection{}, "cursor": len(s.seenOps),
+		"serverTime": now, "hasMore": false, "ops": []any{}}
+	var rejected []api.SyncRejection
+	applied, dups := 0, 0
+	for _, op := range req.Ops {
+		if s.seenOps[op.ID] {
+			dups++
+			continue
+		}
+		if op.Entity != "review" || op.EntityID != "me" || (op.Field != "focus" && op.Field != "focus_date") {
+			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "invalid_op"})
+			continue
+		}
+		if op.TS > now+5*60*1000 && slices.Contains(req.Features, "clock_skew") {
+			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "clock_skew"})
+			continue
+		}
+		var v string
+		if json.Unmarshal(op.Value, &v) != nil {
+			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "invalid_op"})
+			continue
+		}
+		s.seenOps[op.ID] = true
+		applied++
+		cur := s.review[op.Field]
+		if op.TS > cur.ts || (op.TS == cur.ts && op.Device > cur.device) {
+			s.review[op.Field] = register{v, op.TS, op.Device}
+		}
+	}
+	res["applied"], res["duplicates"] = applied, dups
+	if rejected != nil {
+		res["rejected"] = rejected
+	}
+	writeJSON(w, 200, res)
+}

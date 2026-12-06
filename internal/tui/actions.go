@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,7 +94,9 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	if i := strings.Index(dayName, " · "); i > 0 {
 		dayName = dayName[:i]
 	}
-	if !m.staysInView(date) {
+	// The selection stays in its section: when the task leaves it (overdue
+	// to today, or another day in Upcoming), select the next task in place.
+	if cur, ok := m.selected(); ok && cur.ID == t.ID && m.groupAfter(t, date) != m.lines[m.cursor].group {
 		m.advance()
 	}
 	newDue := api.Due{Date: date}
@@ -127,15 +130,26 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	})
 }
 
-// staysInView reports whether a task due on date is still listed in the
-// current view, so the selection can stay on it.
-func (m *Model) staysInView(date string) bool {
-	now := m.today()
-	today := now.Format(time.DateOnly)
-	if m.view == viewToday {
-		return date <= today
+// groupAfter is the group of the current view t would be listed in once due
+// on date, or "" when it would leave the view. A task's group depends only on
+// itself and today's focus, so it is worked out for t alone.
+func (m *Model) groupAfter(t api.Task, date string) string {
+	due := api.Due{Date: date}
+	if t.Due != nil {
+		due.Time, due.TZ = t.Due.Time, t.Due.TZ
 	}
-	return date > today && date <= now.AddDate(0, 0, m.opt.UpcomingDays).Format(time.DateOnly)
+	t.Due = &due
+	now := m.today()
+	groups := agenda.Today([]api.Task{t}, now, m.focus)
+	if m.view == viewUpcoming {
+		groups = agenda.Upcoming([]api.Task{t}, now, m.opt.UpcomingDays, m.focus)
+	}
+	for _, g := range groups {
+		if len(g.Tasks) > 0 {
+			return g.Key
+		}
+	}
+	return ""
 }
 
 // moveToExpr moves t to a typed date: a short form parsed here, otherwise
@@ -209,6 +223,41 @@ func (m *Model) setPriority(t api.Task, p int) tea.Cmd {
 		return actionMsg{ok: fmt.Sprintf("Priority %d for %s", p, quote(t)), undo: &undoEntry{desc: "priority", run: func(ctx context.Context) error {
 			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"priority": old})
 			return err
+		}}}
+	})
+}
+
+// toggleFocus puts t in today's focus, or takes it out when it is in, as f does
+// in OpenTodo: at most three tasks, kept in the order they were added. The
+// change shows at once; undo puts the previous focus back.
+func (m *Model) toggleFocus(t api.Task) tea.Cmd {
+	if t.CompletedAt != nil {
+		return nil
+	}
+	day := m.today().Format(time.DateOnly)
+	before := slices.Clone(m.focus)
+	var next []string
+	var ok string
+	if m.focusSet[t.ID] {
+		next = slices.DeleteFunc(slices.Clone(before), func(id string) bool { return id == t.ID })
+		ok = quote(t) + " left today’s focus"
+	} else {
+		if len(before) >= store.FocusMax {
+			return m.flash(fmt.Sprintf("Today’s focus holds %d tasks. Take one out first.", store.FocusMax), true)
+		}
+		next = append(slices.Clone(before), t.ID)
+		ok = quote(t) + " is in today’s focus"
+	}
+	m.focusOverride, m.hasOverride = next, true
+	m.rebuild()
+	st := m.st
+	// No pending mark: the task is already shown where it goes.
+	return m.run("", "", func(ctx context.Context) actionMsg {
+		if err := st.SetFocus(ctx, day, next); err != nil {
+			return actionMsg{err: fmt.Errorf("today’s focus: %w", err)}
+		}
+		return actionMsg{ok: ok, undo: &undoEntry{desc: "today’s focus", run: func(ctx context.Context) error {
+			return st.SetFocus(ctx, day, before)
 		}}}
 	})
 }

@@ -2,17 +2,25 @@ package store
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 )
 
 func setup(t *testing.T, encrypted bool) (*fakeserver.Server, *Store) {
 	t.Helper()
-	opt := fakeserver.Options{}
+	return setupWith(t, encrypted, fakeserver.Options{})
+}
+
+func setupWith(t *testing.T, encrypted bool, opt fakeserver.Options) (*fakeserver.Server, *Store) {
+	t.Helper()
 	if encrypted {
 		opt.Passphrase, opt.Iterations = "correct horse", 1000
 	}
@@ -31,6 +39,9 @@ func setup(t *testing.T, encrypted bool) (*fakeserver.Server, *Store) {
 	}
 	st, err := New(c, me, srv.Key())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Device, err = pushsync.Open(c, filepath.Join(t.TempDir(), "device.json"), srv.URL); err != nil {
 		t.Fatal(err)
 	}
 	return srv, st
@@ -251,5 +262,55 @@ func TestMoveIntoSharedProjectWritesPlaintext(t *testing.T) {
 	}
 	if w := srv.Writes[before]; strings.Contains(w, "title") {
 		t.Errorf("rewrote content on a move between own projects: %s", w)
+	}
+}
+
+func TestSetFocus(t *testing.T) {
+	srv, st := setup(t, true)
+	ctx := context.Background()
+	rent, _ := srv.TaskByTitle("Pay rent")
+	milk, _ := srv.TaskByTitle("Buy milk")
+	done, _ := srv.TaskByTitle("Already done")
+	day := time.Now().Format(time.DateOnly)
+	if err := st.SetFocus(ctx, day, []string{milk, done, rent}); err != nil {
+		t.Fatal(err)
+	}
+	if date, ids := srv.Focus(); date != day || ids != milk+","+done+","+rent {
+		t.Fatalf("stored %q %q", date, ids)
+	}
+	snap, err := st.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Completed tasks drop out, the order stays; another day has no focus.
+	if got := snap.FocusIDs(day); len(got) != 2 || got[0] != milk || got[1] != rent {
+		t.Fatalf("FocusIDs = %v", got)
+	}
+	if got := snap.FocusIDs("2000-01-01"); got != nil {
+		t.Fatalf("focus of another day = %v", got)
+	}
+	// Ids are not content: nothing about the tasks themselves was sent.
+	for _, w := range srv.Writes {
+		if strings.Contains(w, "Buy milk") || strings.Contains(w, "Pay rent") {
+			t.Errorf("title sent: %s", w)
+		}
+	}
+}
+
+func TestSetFocusLosesToANewerWrite(t *testing.T) {
+	srv, st := setup(t, false)
+	day := time.Now().Format(time.DateOnly)
+	srv.SetFocus(day, "theirs", time.Now().Add(time.Minute).UnixMilli())
+	err := st.SetFocus(context.Background(), day, []string{"mine"})
+	if !errors.Is(err, ErrFocusChanged) {
+		t.Fatalf("err = %v, want ErrFocusChanged", err)
+	}
+}
+
+func TestSetFocusNeedsAFullToken(t *testing.T) {
+	_, st := setupWith(t, false, fakeserver.Options{Scope: "read"})
+	err := st.SetFocus(context.Background(), "2026-12-02", []string{"x"})
+	if err == nil || !strings.Contains(err.Error(), "Full access") {
+		t.Fatalf("err = %v", err)
 	}
 }

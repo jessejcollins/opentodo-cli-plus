@@ -38,6 +38,8 @@ without touching the mouse.
 ```
 
 - **Today and Upcoming views** grouped by day, with overdue tasks first.
+- **Today's focus**: pick up to three tasks with `f`; they head both views,
+  and Today on every device, as in OpenTodo.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
   to any date or another project, set priority, rename and delete, all with
   **undo**.
@@ -81,14 +83,14 @@ Each [release](https://github.com/jessejcollins/opentodo-cli-plus/releases)
 has otclip ready to run, so you don't need Go or a build. Pick the file for
 your system:
 
-| System                     | File                       |
-| -------------------------- | -------------------------- |
-| Linux, x86-64              | `otclip-linux-amd64`       |
-| Linux, ARM 64-bit (Pi…)    | `otclip-linux-arm64`       |
-| macOS, Apple silicon       | `otclip-darwin-arm64`      |
-| macOS, Intel               | `otclip-darwin-amd64`      |
-| Windows, x86-64            | `otclip-windows-amd64.exe` |
-| Windows, ARM               | `otclip-windows-arm64.exe` |
+| System                  | File                       |
+| ----------------------- | -------------------------- |
+| Linux, x86-64           | `otclip-linux-amd64`       |
+| Linux, ARM 64-bit (Pi…) | `otclip-linux-arm64`       |
+| macOS, Apple silicon    | `otclip-darwin-arm64`      |
+| macOS, Intel            | `otclip-darwin-amd64`      |
+| Windows, x86-64         | `otclip-windows-amd64.exe` |
+| Windows, ARM            | `otclip-windows-arm64.exe` |
 
 On **Linux or macOS**, set `FILE` to the file for your system, then download
 it, check it against the release's `checksums.txt`, and install it as
@@ -217,11 +219,12 @@ something isn't working.
 - The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
 - The **bar** at the bottom shows each key as a coloured keycap, using the
   [Dracula](https://draculatheme.com) palette: green to complete, orange for
-  tomorrow, yellow for today, pink to skip, cyan to move or edit, purple for a
-  new task and red to delete. It shows only the shortcuts that apply to the
-  selected task, as many as fit the width. `s` appears only for repeating tasks, `T` disappears when a task is
-  already due today, `t` when it's already due tomorrow, and `u` appears once
-  there is something to undo. Press `?` for every key.
+  tomorrow, yellow for today and focus, pink to skip, cyan to move or edit,
+  purple for a new task and red to delete. It shows only the shortcuts that
+  apply to the selected task, as many as fit the width. `s` appears only for
+  repeating tasks, `T` disappears when a task is already due today, `t` when
+  it's already due tomorrow, `u` appears once there is something to undo, and
+  `f` reads `unfocus` for a task in today's focus. Press `?` for every key.
 - Press `v` for a **compact view** with one line per task, and `v` again to go
   back.
 
@@ -233,6 +236,7 @@ something isn't working.
 | `t`                 | move to tomorrow                                               |
 | `T`                 | move to today                                                  |
 | `s`                 | skip this occurrence (repeating tasks only)                    |
+| `f`                 | add to today's focus, or take it out (three at most)           |
 | `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, …    |
 | `p`                 | move to another project (or the Inbox)                         |
 | `n` or `a`          | new task (quick-add)                                           |
@@ -252,18 +256,22 @@ something isn't working.
 
 Actions are **optimistic**. The task is marked at once (`✓ done`,
 `→ Tomorrow`) and the selection moves to the next task, so `c c c` completes
-three tasks in a row. The list refreshes once the server has confirmed. If
+three tasks in a row. A move that takes a task out of its section (from
+Overdue to today, or to another day in Upcoming) also leaves the selection
+where it was, on the next task. The list refreshes once the server has confirmed. If
 something fails, the error shows in red at the bottom and the task is left as
 it was.
 
 ### The views
 
 - **Today** lists open tasks due today or earlier, plus tasks whose deadline
-  has come. **Overdue** comes first, then today's tasks, then **This Evening**.
+  has come. [**Today's focus**](#todays-focus) comes first, then **Overdue**,
+  today's tasks, and **This Evening**.
   Within a day, tasks sort by part of day (morning, unspecified, afternoon),
   then time, priority, and your manual order from OpenTodo.
-- **Upcoming** lists open tasks due in the next 14 days (`upcoming_days`),
-  grouped by day. A repeating task appears once, on its next date.
+- **Upcoming** also starts with **Today's focus**, then lists open tasks due
+  in the next 14 days (`upcoming_days`), grouped by day. A repeating task
+  appears once, on its next date. Its count is those days' tasks.
 
 Completed, deleted and undated tasks don't appear in either view.
 
@@ -305,6 +313,40 @@ reveal the title. The built-in parser understands:
 | `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                       |
 
 Set `quick_add` to `"server"` or `"local"` to choose yourself.
+
+### Today's focus
+
+Today's focus is OpenTodo's short list for the day: up to three tasks you
+picked to do first. In otclip they head both **Today** and **Upcoming**, above
+Overdue, under **Today's focus**, in the order you added them. The focus is
+the same on every device: in otclip, in the app and in OpenTodo's other
+clients.
+
+- Press `f` on a task to add it, and `f` again to take it out. It works in
+  both views, so you can pull a task from **Upcoming** into today's focus. A
+  fourth task is refused until you take one out. `u` undoes the change.
+- A task in the focus is listed only there, with its date when it isn't due
+  today (`Dec 9`; `today` in Upcoming).
+- The focus belongs to a day. Tomorrow it starts empty again, and completed
+  tasks drop out of it.
+- The focus is yours, even for tasks in shared projects; nobody else sees it.
+
+How it's stored: OpenTodo keeps the focus on your personal "review" record,
+which its REST API can't write, so otclip sends the change through OpenTodo's
+[sync protocol](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/sync.md),
+the way its Obsidian plugin does, and then reads it back to confirm it. That
+needs an API token with **Full** access. The focus holds task ids only, which
+OpenTodo never encrypts, so nothing about the tasks is sent.
+
+Two things otclip doesn't know about your OpenTodo settings:
+
+- **Day start.** If your day starts after midnight (for example at 04:00),
+  otclip still starts the day at midnight, so between midnight and your day
+  start the app and otclip disagree about which day's focus to show.
+- **Bento.** With Bento, OpenTodo lists the focus by Large, Medium and Small
+  slot. otclip lists it in the order the tasks were added. A task added from
+  otclip gets a slot by its estimate in the app, as it would from an older
+  version of the app.
 
 ### Moving to a project
 
@@ -375,6 +417,15 @@ Environment variables override the file:
 | `OPENTODO_TOKEN`  | the API token (wins over `token` and `token_command`) |
 | `OTCLIP_CONFIG`   | the config file to use                                |
 
+Next to the config file, otclip keeps two folders, each with one file per
+server, readable only by you:
+
+- `keys/`: your account key, on an encrypted account (see
+  [End-to-end encryption](#end-to-end-encryption)).
+- `devices/`: this computer's device id and clock for writes that go through
+  OpenTodo's sync protocol ([today's focus](#todays-focus)). They are not
+  secrets. Deleting the file only makes otclip count as a new device.
+
 ### Token sources
 
 otclip looks for the API token in this order and uses the first it finds:
@@ -444,6 +495,8 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | `… rejected the API token`                        | the token was revoked or mistyped: create a new one and run `otclip init`      |
 | `token_command failed`                            | run the command yourself to see its error (is your password manager unlocked?) |
 | changes fail with `insufficient_scope`            | the token is read-only: create a **Full** token                                |
+| `changing today's focus needs … Full access`      | the token is read-only or limited: create a **Full** token for the account     |
+| `today's focus was changed on another device …`   | another device changed it at the same moment and won: press `r` and try again  |
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
@@ -471,6 +524,7 @@ go run ./cmd/otclip
 | `internal/quickadd`   | the built-in quick-add parser                                   |
 | `internal/tui`        | the Bubble Tea interface                                        |
 | `internal/config`     | the config file, environment variables and token sources        |
+| `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
 | `internal/fakeserver` | an in-memory OpenTodo for tests and for trying otclip out       |
 
 The interface tests drive the real Bubble Tea model with key presses against

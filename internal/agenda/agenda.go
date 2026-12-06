@@ -17,13 +17,40 @@ type Group struct {
 	Tasks []api.Task
 }
 
-// Today returns today's open tasks: overdue first, then the day's tasks, then
-// This Evening. A task is on today when its due date or deadline has come.
-func Today(tasks []api.Task, today time.Time) []Group {
+// FocusKey is the Key of the Today's focus group.
+const FocusKey = "focus"
+
+// focusGroup is the Today's focus group: the open tasks of focus (task ids, in
+// their order; any open task can be in it, whatever its date), and their ids
+// as a set. The group is nil when the focus is empty.
+func focusGroup(tasks []api.Task, focus []string) ([]Group, map[string]bool) {
+	byID := make(map[string]api.Task, len(tasks))
+	for _, t := range tasks {
+		byID[t.ID] = t
+	}
+	in := map[string]bool{}
+	var focused []api.Task
+	for _, id := range focus {
+		if t, ok := byID[id]; ok && isOpen(t) && !in[id] {
+			in[id] = true
+			focused = append(focused, t)
+		}
+	}
+	if len(focused) == 0 {
+		return nil, in
+	}
+	return []Group{{Key: FocusKey, Title: "Today’s focus", Tasks: focused}}, in
+}
+
+// Today returns today's open tasks: today's focus first, then overdue, the
+// day's tasks and This Evening. A task in the focus is listed only there. A
+// task is on today when its due date or deadline has come.
+func Today(tasks []api.Task, today time.Time, focus []string) []Group {
 	day := today.Format(time.DateOnly)
 	var overdue, now, evening []api.Task
+	groups, inFocus := focusGroup(tasks, focus)
 	for _, t := range tasks {
-		if !isOpen(t) {
+		if !isOpen(t) || inFocus[t.ID] {
 			continue
 		}
 		dueDate, hasDue := "", t.Due != nil && t.Due.Date != ""
@@ -48,7 +75,6 @@ func Today(tasks []api.Task, today time.Time) []Group {
 	slices.SortStableFunc(now, byDayOrder)
 	slices.SortStableFunc(evening, byDayOrder)
 
-	var groups []Group
 	if len(overdue) > 0 {
 		groups = append(groups, Group{Key: "overdue", Title: "Overdue", Tasks: overdue})
 	}
@@ -59,14 +85,16 @@ func Today(tasks []api.Task, today time.Time) []Group {
 	return groups
 }
 
-// Upcoming returns open tasks due after today and within days days, one group
-// per date. A recurring series appears once, on its current due date.
-func Upcoming(tasks []api.Task, today time.Time, days int) []Group {
+// Upcoming returns today's focus first, as in Today, then the open tasks due
+// after today and within days days, one group per date. A task in the focus is
+// listed only there. A recurring series appears once, on its current due date.
+func Upcoming(tasks []api.Task, today time.Time, days int, focus []string) []Group {
 	first := today.Format(time.DateOnly)
 	last := today.AddDate(0, 0, days).Format(time.DateOnly)
+	groups, inFocus := focusGroup(tasks, focus)
 	byDate := map[string][]api.Task{}
 	for _, t := range tasks {
-		if !isOpen(t) || t.Due == nil || t.Due.Date == "" {
+		if !isOpen(t) || t.Due == nil || t.Due.Date == "" || inFocus[t.ID] {
 			continue
 		}
 		if d := t.Due.Date; d > first && d <= last {
@@ -78,7 +106,6 @@ func Upcoming(tasks []api.Task, today time.Time, days int) []Group {
 		dates = append(dates, d)
 	}
 	slices.Sort(dates)
-	groups := make([]Group, 0, len(dates))
 	for _, d := range dates {
 		ts := byDate[d]
 		slices.SortStableFunc(ts, byDayOrder)

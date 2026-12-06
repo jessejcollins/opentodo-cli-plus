@@ -4,7 +4,11 @@
 // within 1.x, so unknown response fields are ignored.
 package api
 
-import "time"
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
 
 // Due is a task's planned do-on date, with an optional wall-clock time and zone.
 type Due struct {
@@ -104,6 +108,61 @@ type Me struct {
 		KeyVersion int  `json:"keyVersion"`
 	} `json:"encryption"`
 	DayParts bool `json:"day_parts"`
+	// ClosedList carries today's focus as stored: the day it was picked on and
+	// up to three comma-separated task ids (ids only, never content).
+	ClosedList struct {
+		Limit     int    `json:"limit"`
+		FocusDate string `json:"focus_date"`
+		Focus     string `json:"focus"`
+	} `json:"closed_list"`
+}
+
+// FocusIDs returns the task ids of the focus stored for day (YYYY-MM-DD), in
+// order; a focus picked on another day is empty, as in OpenTodo's apps.
+func (m *Me) FocusIDs(day string) []string {
+	if m == nil || m.ClosedList.FocusDate != day {
+		return nil
+	}
+	var ids []string
+	for _, id := range strings.Split(m.ClosedList.Focus, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// Op is one field write in OpenTodo's sync protocol (docs/sync.md).
+type Op struct {
+	ID       string          `json:"id"`
+	Entity   string          `json:"entity"`
+	EntityID string          `json:"entityId"`
+	Field    string          `json:"field"`
+	Value    json.RawMessage `json:"value"`
+	TS       int64           `json:"ts"`
+	Device   string          `json:"device"`
+}
+
+// SyncRequest is the body of POST /api/v1/sync.
+type SyncRequest struct {
+	Device   string   `json:"device"`
+	Cursor   int64    `json:"cursor"`
+	Ops      []Op     `json:"ops"`
+	Features []string `json:"features,omitempty"`
+}
+
+// SyncRejection is an op the server refused, and why.
+type SyncRejection struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+// SyncResponse is the answer to a push-only exchange.
+type SyncResponse struct {
+	Applied    int             `json:"applied"`
+	Duplicates int             `json:"duplicates"`
+	Rejected   []SyncRejection `json:"rejected"`
+	ServerTime int64           `json:"serverTime"`
 }
 
 // QuickAddLabel is a label named in a quick-add line. ID is empty when no

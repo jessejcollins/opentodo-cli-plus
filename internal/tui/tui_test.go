@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,8 +11,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -41,6 +44,9 @@ func newHarness(t *testing.T, encrypted bool) *harness {
 	}
 	st, err := store.New(c, me, srv.Key())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Device, err = pushsync.Open(c, filepath.Join(t.TempDir(), "device.json"), srv.URL); err != nil {
 		t.Fatal(err)
 	}
 	m := New(Options{Store: st, Now: func() time.Time { return now }, UpcomingDays: 14})
@@ -119,6 +125,16 @@ func (h *harness) listed(title string) bool {
 		}
 	}
 	return false
+}
+
+// groupOf returns the group the task titled title is listed in, or "".
+func (h *harness) groupOf(title string) string {
+	for _, l := range h.model().lines {
+		if l.kind == lineTask && l.task.Title == title {
+			return l.group
+		}
+	}
+	return ""
 }
 
 // selectTask moves the cursor onto the task titled title.
@@ -402,5 +418,97 @@ func TestMoveToProjectPicker(t *testing.T) {
 	home := h.serverTask("Pay rent")["project_id"]
 	if got := h.serverTask("Buy milk")["project_id"]; got != home {
 		t.Fatalf("down+enter: project = %v, want Home %v", got, home)
+	}
+}
+
+func TestFocus(t *testing.T) {
+	h := newHarness(t, true)
+	id := func(title string) string { i, _ := h.srv.TaskByTitle(title); return i }
+	focus := func() string { _, ids := h.srv.Focus(); return ids }
+
+	h.selectTask("Buy milk")
+	h.key("f")
+	if g := h.groupOf("Buy milk"); g != agenda.FocusKey {
+		t.Fatalf("Buy milk in group %q, want the focus:\n%s", g, h.screen())
+	}
+	if date, ids := h.srv.Focus(); date != "2026-12-02" || ids != id("Buy milk") {
+		t.Fatalf("stored focus %q %q", date, ids)
+	}
+	if s := h.screen(); !strings.Contains(s, "Today’s focus") || !strings.Contains(s, "“Buy milk” is in today’s focus") {
+		t.Errorf("screen:\n%s", s)
+	}
+	if s := h.screen(); !strings.Contains(s, "unfocus") {
+		t.Errorf("the bar doesn't offer to take it out:\n%s", s)
+	}
+
+	// From Upcoming: the focus heads Upcoming too, and the task moves into it.
+	h.key("tab")
+	if g := h.groupOf("Buy milk"); g != agenda.FocusKey {
+		t.Fatalf("Upcoming doesn't start with the focus:\n%s", h.screen())
+	}
+	h.selectTask("Renew passport")
+	h.key("f")
+	if g := h.groupOf("Renew passport"); g != agenda.FocusKey {
+		t.Fatalf("in Upcoming, Renew passport is in %q", g)
+	}
+	h.key("tab")
+	if g := h.groupOf("Renew passport"); g != agenda.FocusKey {
+		t.Fatalf("Renew passport in %q", g)
+	}
+
+	// Three at most.
+	h.selectTask("Pay rent")
+	h.key("f")
+	h.selectTask("Standup notes")
+	h.key("f")
+	if !strings.Contains(h.screen(), "holds 3 tasks") {
+		t.Errorf("a fourth wasn't refused:\n%s", h.screen())
+	}
+	want := id("Buy milk") + "," + id("Renew passport") + "," + id("Pay rent")
+	if got := focus(); got != want {
+		t.Fatalf("focus = %q, want %q", got, want)
+	}
+
+	// f again takes one out; u puts it back.
+	h.selectTask("Buy milk")
+	h.key("f")
+	if got := focus(); got != id("Renew passport")+","+id("Pay rent") {
+		t.Fatalf("after taking it out: %q", got)
+	}
+	if g := h.groupOf("Buy milk"); g == agenda.FocusKey {
+		t.Fatal("Buy milk still listed in the focus")
+	}
+	h.key("u")
+	if got := focus(); got != want {
+		t.Fatalf("after undo: %q, want %q", got, want)
+	}
+	if g := h.groupOf("Buy milk"); g != agenda.FocusKey {
+		t.Fatalf("after undo Buy milk is in %q", g)
+	}
+}
+
+func TestMoveOutOfSectionKeepsSelectionInPlace(t *testing.T) {
+	h := newHarness(t, false)
+	// The overdue task moves to today; the selection stays where it was and
+	// lands on the next task, instead of following the task into Today.
+	h.selectTask("Pay rent")
+	next := h.model().lines[h.model().cursor+1]
+	if next.kind != lineTask {
+		next = h.model().lines[h.model().cursor+3] // past the blank line and the next header
+	}
+	h.key("T")
+	if got := h.selectedTitle(); got == "Pay rent" || got != next.task.Title {
+		t.Fatalf("selected %q after T, want %q:\n%s", got, next.task.Title, h.screen())
+	}
+	if g := h.groupOf("Pay rent"); g == "overdue" {
+		t.Fatal("Pay rent is still overdue")
+	}
+	// A task in today's focus stays there whatever its date: the selection stays on it.
+	h.selectTask("Buy milk")
+	h.key("f")
+	h.selectTask("Buy milk")
+	h.key("t")
+	if got := h.selectedTitle(); got != "Buy milk" {
+		t.Fatalf("selected %q after moving a focus task, want it to stay on Buy milk", got)
 	}
 }

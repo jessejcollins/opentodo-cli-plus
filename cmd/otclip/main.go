@@ -19,6 +19,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
 )
@@ -150,6 +151,11 @@ func runTUI(cfgPath string) error {
 	}
 	st, err := store.New(c, me, key)
 	if err != nil {
+		return err
+	}
+	// This installation's device id and clock, for the writes that go through
+	// sync (today's focus).
+	if st.Device, err = pushsync.Open(c, pushsync.Path(filepath.Dir(cfg.Path), cfg.Server), cfg.Server); err != nil {
 		return err
 	}
 	serverQuickAdd := cfg.QuickAdd == "server" || (cfg.QuickAdd == "auto" && !st.Encrypted())

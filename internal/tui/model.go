@@ -101,6 +101,14 @@ type Model struct {
 	cursor, top   int
 	selID         string
 
+	// Today's focus, rebuilt with the lines: its ids in order and as a set.
+	// focusOverride, while set, stands in for the snapshot's focus between
+	// pressing f and the reload that follows the write.
+	focus         []string
+	focusSet      map[string]bool
+	focusOverride []string
+	hasOverride   bool
+
 	loading      bool
 	loadGen      int
 	reloadQueued bool
@@ -245,6 +253,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snap = msg.snap
 		if m.inflight == 0 {
 			clear(m.pending)
+			m.focusOverride, m.hasOverride = nil, false
 		}
 		m.rebuild()
 		var cmd tea.Cmd
@@ -404,6 +413,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Edit):
 		m.target = t
 		return m, m.startInput(modeEdit, t.Title, "")
+	case key.Matches(msg, k.Focus):
+		return m, m.toggleFocus(t)
 	case key.Matches(msg, k.Project):
 		m.target = t
 		m.picks, m.pickSel = m.projectPicks(), 0
@@ -566,10 +577,19 @@ func (m *Model) rebuild() {
 		return
 	}
 	now := m.today()
-	todayGroups := agenda.Today(m.snap.Tasks, now)
-	upcomingGroups := agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays)
+	m.focus = m.snap.FocusIDs(now.Format(time.DateOnly))
+	if m.hasOverride {
+		m.focus = (&store.Snapshot{Tasks: m.snap.Tasks, FocusDate: now.Format(time.DateOnly), Focus: m.focusOverride}).FocusIDs(now.Format(time.DateOnly))
+	}
+	m.focusSet = make(map[string]bool, len(m.focus))
+	for _, id := range m.focus {
+		m.focusSet[id] = true
+	}
+	todayGroups := agenda.Today(m.snap.Tasks, now, m.focus)
+	upcomingGroups := agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays, m.focus)
 	m.counts[viewToday] = countTasks(todayGroups)
-	m.counts[viewUpcoming] = countTasks(upcomingGroups)
+	// Upcoming's count is its own days' tasks, focus or not, not today's focus.
+	m.counts[viewUpcoming] = countTasks(agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays, nil))
 	groups := todayGroups
 	if m.view == viewUpcoming {
 		groups = upcomingGroups
