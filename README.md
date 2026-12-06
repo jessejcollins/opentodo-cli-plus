@@ -18,6 +18,7 @@ without touching the mouse.
   and act on it with the usual keys.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
+  `→` opens a task's subtasks to work on them one by one, and `←` goes back.
 - **Quick-add** in the same language as OpenTodo's
   (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
@@ -219,13 +220,15 @@ something isn't working.
 | `p`                 | move to another project (or the Inbox)                         |
 | `n` or `a`          | new task (quick-add)                                           |
 | `A`                 | add a subtask to the selected task                             |
+| `→` or `l`          | open the selected task's subtasks (see [Subtasks](#subtasks))  |
+| `←` or `h`          | go back from the subtasks                                      |
 | `e`                 | edit the title                                                 |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
 | `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
 | `/`                 | search open tasks by name (see [Searching](#searching))        |
-| `tab` / `shift+tab` | switch between Today and Upcoming (also `l` `h`, `→` `←`)      |
+| `tab` / `shift+tab` | switch between Today and Upcoming                              |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                   |
@@ -343,6 +346,17 @@ agree.
   `● 3/3`.
 - **Details**: `enter` on a task lists its subtasks, open ones first, and
   shows its parent if it has one.
+- **Working on them**: `→` (or `l`) on a task with subtasks shows its
+  subtasks in place of the list: open ones first, then the completed ones
+  under **Done**. The header shows where you are (`› Plan the trip`). The
+  usual keys act on the selected subtask: `c` completes it (or reopens one
+  that's done), `t`, `T`, `m`, `s` and `f` work as anywhere else, and so do
+  `e`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
+  and `p` belong to top-level tasks, so they do nothing here. `→` on a
+  subtask that has its own subtasks goes a level deeper.
+- **Going back**: `←` (or `h`) goes back a level, with the parent selected;
+  `esc` goes all the way back to the list. `tab` and `/` leave the subtasks
+  too, and switch view or search.
 - **Adding**: `A` adds a subtask to the selected task, with the same
   quick-add language as `n`. The subtask goes in its parent's project (a
   `#project` you type is ignored, and otclip says so), and it has no date
