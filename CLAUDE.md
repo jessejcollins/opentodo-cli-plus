@@ -98,7 +98,7 @@ the rest.
 
 The file names carry no version, so the README's
 `releases/latest/download/<name>` links always fetch the newest release.
-Don't rename them. Releases so far: 0.0.1 and 0.0.2, both on 2026-12-06.
+Don't rename them. `gh release list` shows the releases so far.
 
 ## The README picture
 
