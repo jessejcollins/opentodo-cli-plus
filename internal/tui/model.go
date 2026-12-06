@@ -55,6 +55,8 @@ const (
 	modeConfirmDelete
 	modePickProject
 	modeSearch
+	modeAddSubtask
+	modeConfirmParent
 )
 
 type lineKind int
@@ -72,6 +74,7 @@ type line struct {
 	group string
 	count int
 	task  api.Task
+	depth int // how far a subtask is nested under its parent in the group
 }
 
 type undoEntry struct {
@@ -101,6 +104,11 @@ type Model struct {
 	counts        [numViews]int
 	cursor, top   int
 	selID         string
+
+	// Rebuilt with the lines: every task by id, and the subtask progress of
+	// each task that has subtasks.
+	byID     map[string]api.Task
+	progress map[string]agenda.Progress
 
 	// Today's focus, rebuilt with the lines: its ids in order and as a set.
 	// focusOverride, while set, stands in for the snapshot's focus between
@@ -181,6 +189,9 @@ type (
 		err      error
 		undo     *undoEntry
 		selectID string
+		// keepUndo is an undo kept even though err is set: the action was
+		// partly done.
+		keepUndo *undoEntry
 	}
 	previewMsg struct {
 		seq int
@@ -279,6 +290,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			delete(m.pending, msg.id)
 			cmds = append(cmds, m.flash(msg.err.Error(), true))
+			if msg.keepUndo != nil {
+				m.undo = append(m.undo, *msg.keepUndo)
+			}
 		} else {
 			if msg.undo != nil {
 				m.undo = append(m.undo, *msg.undo)
@@ -302,13 +316,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case previewDueMsg:
-		if msg.seq != m.previewSeq || m.mode != modeAdd {
+		if msg.seq != m.previewSeq || !m.adding() {
 			return m, nil
 		}
 		return m, m.serverPreview(msg.seq, m.input.Value())
 
 	case previewMsg:
-		if msg.seq == m.previewSeq && m.mode == modeAdd {
+		if msg.seq == m.previewSeq && m.adding() {
 			p := msg.res
 			m.preview = &p
 		}
@@ -434,6 +448,9 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startInput(modeEdit, t.Title, "")
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(t)
+	case key.Matches(msg, k.AddSubtask):
+		m.target = t
+		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")
 	case key.Matches(msg, k.Project):
 		m.target = t
 		m.picks, m.pickSel = m.projectPicks(), 0
@@ -447,6 +464,9 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// adding reports whether a new task or subtask is being typed.
+func (m Model) adding() bool { return m.mode == modeAdd || m.mode == modeAddSubtask }
 
 func (m *Model) startInput(md mode, value, placeholder string) tea.Cmd {
 	m.mode = md
@@ -484,6 +504,16 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeSearch {
 		return m.updateSearch(msg)
 	}
+	if m.mode == modeConfirmParent {
+		parent := m.target
+		m.endInput()
+		if s := msg.String(); s == "enter" || s == "y" || s == "Y" {
+			if p, ok := m.byID[parent.ID]; ok && p.CompletedAt == nil && p.DeletedAt == nil {
+				return m, m.complete(p)
+			}
+		}
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.endInput()
@@ -497,7 +527,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		switch md {
 		case modeAdd:
-			return m, m.create(value, pv)
+			return m, m.create(value, pv, nil)
+		case modeAddSubtask:
+			return m, m.create(value, pv, &t)
 		case modeMove:
 			return m, m.moveToExpr(t, value)
 		case modeEdit:
@@ -511,7 +543,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	before := m.input.Value()
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	if m.mode == modeAdd && m.input.Value() != before {
+	if m.adding() && m.input.Value() != before {
 		return m, tea.Batch(cmd, m.schedulePreview())
 	}
 	if m.mode == modePickProject && m.input.Value() != before {
@@ -599,25 +631,34 @@ func (m *Model) rebuild() {
 		return
 	}
 	now := m.today()
-	m.focus = m.snap.FocusIDs(now.Format(time.DateOnly))
-	if m.hasOverride {
-		m.focus = (&store.Snapshot{Tasks: m.snap.Tasks, FocusDate: now.Format(time.DateOnly), Focus: m.focusOverride}).FocusIDs(now.Format(time.DateOnly))
+	m.byID = make(map[string]api.Task, len(m.snap.Tasks))
+	for _, t := range m.snap.Tasks {
+		m.byID[t.ID] = t
 	}
+	m.progress = agenda.ProgressOf(m.snap.Tasks)
+	// Kept subtasks (open under a completed task) are listed nowhere, as in
+	// OpenTodo; they still count in their parent's progress.
+	tasks := agenda.WithoutKept(m.snap.Tasks)
+	focusFrom := &store.Snapshot{Tasks: tasks, FocusDate: m.snap.FocusDate, Focus: m.snap.Focus}
+	if m.hasOverride {
+		focusFrom.FocusDate, focusFrom.Focus = now.Format(time.DateOnly), m.focusOverride
+	}
+	m.focus = focusFrom.FocusIDs(now.Format(time.DateOnly))
 	m.focusSet = make(map[string]bool, len(m.focus))
 	for _, id := range m.focus {
 		m.focusSet[id] = true
 	}
-	todayGroups := agenda.Today(m.snap.Tasks, now, m.focus)
-	upcomingGroups := agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays, m.focus)
+	todayGroups := agenda.Today(tasks, now, m.focus)
+	upcomingGroups := agenda.Upcoming(tasks, now, m.opt.UpcomingDays, m.focus)
 	m.counts[viewToday] = countTasks(todayGroups)
 	// Upcoming's count is its own days' tasks, focus or not, not today's focus.
-	m.counts[viewUpcoming] = countTasks(agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays, nil))
+	m.counts[viewUpcoming] = countTasks(agenda.Upcoming(tasks, now, m.opt.UpcomingDays, nil))
 	groups := todayGroups
 	if m.view == viewUpcoming {
 		groups = upcomingGroups
 	}
 	if m.searchOn {
-		groups = []agenda.Group{agenda.Search(m.snap.Tasks, now, m.query)}
+		groups = []agenda.Group{agenda.Search(tasks, now, m.query)}
 	}
 
 	prevIdx := m.cursor
@@ -636,8 +677,10 @@ func (m *Model) rebuild() {
 		default:
 			m.lines = append(m.lines, line{kind: lineNote, text: "No open task matches"})
 		}
-		for _, t := range g.Tasks {
-			m.lines = append(m.lines, line{kind: lineTask, group: g.Key, task: t})
+		// A subtask listed in the same group as its parent goes under it.
+		nested, depth := agenda.Nest(g.Tasks)
+		for i, t := range nested {
+			m.lines = append(m.lines, line{kind: lineTask, group: g.Key, task: t, depth: depth[i]})
 		}
 	}
 	if len(groups) == 0 {
@@ -677,6 +720,30 @@ func (m *Model) advance() {
 	if m.cursor == before {
 		m.moveCursor(-1)
 	}
+}
+
+// stepOff moves the selection off the tasks in leaving, which are about to
+// leave the view: to the next task that stays, else the previous one.
+func (m *Model) stepOff(leaving map[string]bool) {
+	if t, ok := m.selected(); !ok || !leaving[t.ID] {
+		return
+	}
+	start := m.cursor
+	for _, dir := range []int{1, -1} {
+		m.cursor = start
+		for {
+			prev := m.cursor
+			m.moveCursor(dir)
+			if m.cursor == prev {
+				break
+			}
+			if t, ok := m.selected(); ok && !leaving[t.ID] {
+				return
+			}
+		}
+	}
+	m.cursor = start
+	m.ensureVisible()
 }
 
 func countTasks(gs []agenda.Group) int {

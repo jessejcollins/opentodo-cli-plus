@@ -102,7 +102,8 @@ func (s *Store) reseal(x api.Task, shared bool, fields map[string]any) error {
 	return nil
 }
 
-// descendants returns the open subtasks below id, at any depth.
+// descendants returns the live (not deleted) subtasks below id at any depth,
+// completed ones included, parents before their own subtasks.
 func descendants(snap *Snapshot, id string) []api.Task {
 	if snap == nil {
 		return nil

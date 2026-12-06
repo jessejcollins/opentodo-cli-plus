@@ -45,6 +45,8 @@ without touching the mouse.
   **undo**.
 - **Search** with `/`: find any open task by name, even one in neither view,
   and act on it with the usual keys.
+- **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
+  with `A`, and completed or deleted along with their parent, as in OpenTodo.
 - **Quick-add** in the same language as OpenTodo's
   (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
@@ -215,7 +217,10 @@ something isn't working.
   marker (`↻`) for repeating tasks, how overdue it is (`Dec 3`) and its time
   (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
   labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
-  come) and the estimate (`◷ 15m`).
+  come), the estimate (`◷ 15m`) and, for a task with
+  [subtasks](#subtasks), how many are done (`◔ 1/3`).
+- A **subtask** listed in the same group as its parent is indented under it.
+  Listed anywhere else, it names its parent (`↳ Plan the trip`).
 - The **selected task** has a bar at its left and a slightly different
   background, darker or lighter to suit your terminal's theme.
 - The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
@@ -234,7 +239,7 @@ something isn't working.
 
 | Key                 | Action                                                         |
 | ------------------- | -------------------------------------------------------------- |
-| `c` or `x`          | complete (a repeating task moves on to its next date)          |
+| `c` or `x`          | complete, with its open subtasks (a repeating task moves on)   |
 | `t`                 | move to tomorrow                                               |
 | `T`                 | move to today                                                  |
 | `s`                 | skip this occurrence (repeating tasks only)                    |
@@ -242,11 +247,12 @@ something isn't working.
 | `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, …    |
 | `p`                 | move to another project (or the Inbox)                         |
 | `n` or `a`          | new task (quick-add)                                           |
+| `A`                 | add a subtask to the selected task                             |
 | `e`                 | edit the title                                                 |
 | `1` `2` `3` `4`     | set the priority                                               |
-| `D` or `delete`     | delete (asks first; the task goes to OpenTodo's Trash)         |
+| `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
-| `enter` or `space`  | show or hide details: notes, project, labels, repeat rule      |
+| `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
 | `/`                 | search open tasks by name (see [Searching](#searching))        |
 | `tab` / `shift+tab` | switch between Today and Upcoming (also `l` `h`, `→` `←`)      |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
@@ -276,7 +282,8 @@ it was.
   in the next 14 days (`upcoming_days`), grouped by day. A repeating task
   appears once, on its next date. Its count is those days' tasks.
 
-Completed, deleted and undated tasks don't appear in either view.
+Completed, deleted and undated tasks don't appear in either view, and
+neither do [kept subtasks](#subtasks).
 
 ### Repeating tasks
 
@@ -350,6 +357,41 @@ Two things otclip doesn't know about your OpenTodo settings:
   slot. otclip lists it in the order the tasks were added. A task added from
   otclip gets a slot by its estimate in the app, as it would from an older
   version of the app.
+
+### Subtasks
+
+otclip shows and handles subtasks the way OpenTodo does, so the app and otclip
+agree.
+
+- **Listed**: a subtask appears in Today and Upcoming by its own date, like
+  any task. When its parent is in the same group (the same day, say), it's
+  indented under the parent; otherwise it names the parent
+  (`↳ Plan the trip`). A task with subtasks shows how many of its direct
+  subtasks are done, with a ring that fills up: `○ 0/3`, `◔ 1/3`, `◑ 2/3`,
+  `● 3/3`.
+- **Details**: `enter` on a task lists its subtasks, open ones first, and
+  shows its parent if it has one.
+- **Adding**: `A` adds a subtask to the selected task, with the same
+  quick-add language as `n`. The subtask goes in its parent's project (a
+  `#project` you type is ignored, and otclip says so), and it has no date
+  unless you type one, so an undated subtask shows only in its parent's
+  progress and details.
+- **Completing**: `c` on a task also completes its open subtasks, at every
+  depth, unless you've turned off **Complete subtasks with parent** in
+  OpenTodo's **Settings → General → Tasks**. `u` reopens everything that the
+  `c` completed. Completing a repeating task moves it to its next date and
+  leaves its subtasks alone.
+- **The last subtask**: completing the last open subtask of a task offers to
+  complete the parent too. Press `enter` to complete it, or any other key to
+  keep it open.
+- **Kept subtasks**: with **Complete subtasks with parent** turned off, a
+  completed task's open subtasks are *kept*. Like OpenTodo, otclip leaves them
+  out of its lists and counts; they still show in the parent's progress.
+- **Deleting**: `D` on a task moves its subtasks to the Trash as well, and the
+  question says how many. `u` brings them all back.
+- **Moving** to another project takes the subtasks along (see
+  [Moving to a project](#moving-to-a-project)). Moving to another date with `t`,
+  `T` or `m` moves only the task.
 
 ### Searching
 
@@ -526,7 +568,7 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
-| boxes or `?` instead of `○ ↻ ⚑ ◷`                 | use a terminal font with Unicode symbols                                       |
+| boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳`         | use a terminal font with Unicode symbols                                       |
 
 `otclip status` shows the config file in use, the server, your account, the
 token's scope, and whether encryption is off, locked, unlocked or stale.
@@ -546,7 +588,7 @@ go run ./cmd/otclip
 | `internal/api`        | the OpenTodo REST client (`/api/v1`)                            |
 | `internal/store`      | loads and decrypts data, encrypts what is written               |
 | `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
-| `internal/agenda`     | builds the Today and Upcoming views; date parsing               |
+| `internal/agenda`     | builds the views, search and subtask nesting; date parsing      |
 | `internal/quickadd`   | the built-in quick-add parser                                   |
 | `internal/tui`        | the Bubble Tea interface                                        |
 | `internal/config`     | the config file, environment variables and token sources        |

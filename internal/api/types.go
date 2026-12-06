@@ -108,6 +108,9 @@ type Me struct {
 		KeyVersion int  `json:"keyVersion"`
 	} `json:"encryption"`
 	DayParts bool `json:"day_parts"`
+	// KeepOpenSubtasks is true when completing a task leaves its open
+	// subtasks open (Settings → General → Tasks → Complete subtasks with parent).
+	KeepOpenSubtasks bool `json:"keep_open_subtasks"`
 	// ClosedList carries today's focus as stored: the day it was picked on and
 	// up to three comma-separated task ids (ids only, never content).
 	ClosedList struct {

@@ -60,6 +60,8 @@ type Snapshot struct {
 	// ids in order (completed or deleted ones included). See FocusIDs.
 	FocusDate string
 	Focus     []string
+	// KeepOpenSubtasks: completing a task leaves its open subtasks open.
+	KeepOpenSubtasks bool
 }
 
 // FocusIDs returns the focus for day: the stored ids of open, live tasks, in
@@ -97,7 +99,7 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 	go func() { defer wg.Done(); tasks, errs[0] = s.API.Tasks(ctx) }()
 	go func() { defer wg.Done(); projects, errs[1] = s.API.Projects(ctx) }()
 	go func() { defer wg.Done(); labels, errs[2] = s.API.Labels(ctx) }()
-	go func() { defer wg.Done(); me, errs[3] = s.API.Me(ctx) }() // today's focus
+	go func() { defer wg.Done(); me, errs[3] = s.API.Me(ctx) }() // today's focus, subtask setting
 	wg.Wait()
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, err
@@ -110,6 +112,7 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 	}
 	snap.FocusDate = me.ClosedList.FocusDate
 	snap.Focus = me.FocusIDs(snap.FocusDate)
+	snap.KeepOpenSubtasks = me.KeepOpenSubtasks
 	for _, p := range projects {
 		if p.Deleted != nil {
 			continue
@@ -197,6 +200,9 @@ func (s *Store) Rename(ctx context.Context, snap *Snapshot, t api.Task, title st
 type Draft struct {
 	Title  string
 	Fields api.QuickAddFields
+	// ParentID makes the task a subtask. The caller sets Fields.ProjectID to
+	// the parent's project: the server refuses a subtask in another one.
+	ParentID string
 }
 
 // Create creates a task from d. For an encrypted account the server assigns
@@ -221,6 +227,7 @@ func (s *Store) Create(ctx context.Context, snap *Snapshot, d Draft) (*api.Task,
 	set("estimate_minutes", f.Estimate, f.Estimate != nil)
 	set("recurrence", f.Recurrence, f.Recurrence != nil)
 	set("sector", f.Sector, f.Sector != nil)
+	set("parent_id", d.ParentID, d.ParentID != "")
 
 	var warnings []string
 	if len(f.Labels) > 0 {

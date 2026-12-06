@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -41,46 +40,76 @@ func quote(t api.Task) string {
 	return "“" + title + "”"
 }
 
+// complete completes t and, unless the account keeps them open, its open
+// subtasks. When t is the last open subtask of its parent, it then offers
+// to complete the parent too, as OpenTodo does.
 func (m *Model) complete(t api.Task) tea.Cmd {
-	m.advance()
-	st, now := m.st, m.today()
-	return m.run(t.ID, "✓ done", func(ctx context.Context) actionMsg {
-		res, err := st.API.CompleteTask(ctx, t.ID)
-		if err != nil {
+	// Tasks already being completed are left to the action doing it.
+	skip := map[string]bool{}
+	for id, label := range m.pending {
+		if strings.HasPrefix(label, "✓") {
+			skip[id] = true
+		}
+	}
+	leaving := map[string]bool{t.ID: true}
+	if !t.IsSeries() && !m.snap.KeepOpenSubtasks {
+		for _, sub := range m.snap.Descendants(t.ID) {
+			if sub.CompletedAt == nil && !skip[sub.ID] {
+				leaving[sub.ID] = true
+				m.pending[sub.ID] = "✓ done"
+			}
+		}
+	}
+	m.stepOff(leaving)
+	parent, askParent := m.lastSubtaskOf(t, skip)
+
+	st, snap, now := m.st, m.snap, m.today()
+	cmd := m.run(t.ID, "✓ done", func(ctx context.Context) actionMsg {
+		res, err := st.Complete(ctx, snap, t, skip)
+		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("complete %s: %w", quote(t), err)}
 		}
+		undo := &undoEntry{desc: "complete " + quote(t), run: res.Undo}
+		if err != nil {
+			// Partly done: keep the undo for what was completed.
+			return actionMsg{err: fmt.Errorf("complete %s: %w (u undoes it)", quote(t), err), keepUndo: undo}
+		}
 		ok := "Completed " + quote(t)
-		undo := &undoEntry{desc: "complete " + quote(t), run: func(ctx context.Context) error {
-			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"completed_at": nil})
-			return err
-		}}
-		if t.IsSeries() && res.CompletedAt == nil && t.Due != nil {
-			if res.Due != nil {
-				ok += " · next " + agenda.DayTitle(res.Due.Date, now)
-			}
-			// The series moved on and a done record was written for the
-			// occurrence: undo reopens that record, as the app does.
-			oldDate := t.Due.Date
-			undo.run = func(ctx context.Context) error {
-				return reopenRecord(ctx, st, t.ID, oldDate)
-			}
+		if res.Subtasks > 0 {
+			ok += " and " + plural(res.Subtasks, "subtask")
+		}
+		if res.Next != "" {
+			ok += " · next " + agenda.DayTitle(res.Next, now)
 		}
 		return actionMsg{ok: ok, undo: undo}
 	})
+	if askParent {
+		m.target = parent
+		m.mode = modeConfirmParent
+		m.ensureVisible()
+	}
+	return cmd
 }
 
-func reopenRecord(ctx context.Context, st *store.Store, seriesID, date string) error {
-	tasks, err := st.API.Tasks(ctx)
-	if err != nil {
-		return err
+// lastSubtaskOf returns t's parent when completing t leaves the parent with
+// no open subtask (skip holds those already being completed).
+func (m *Model) lastSubtaskOf(t api.Task, skip map[string]bool) (api.Task, bool) {
+	if t.ParentID == nil || t.IsSeries() {
+		return api.Task{}, false
 	}
-	for _, r := range tasks {
-		if r.SeriesID != nil && *r.SeriesID == seriesID && r.OccurrenceDate != nil && *r.OccurrenceDate == date && r.CompletedAt != nil {
-			_, err := st.API.UpdateTask(ctx, r.ID, map[string]any{"completed_at": nil})
-			return err
+	p, ok := m.byID[*t.ParentID]
+	if !ok || p.CompletedAt != nil || p.DeletedAt != nil {
+		return api.Task{}, false
+	}
+	if _, busy := m.pending[p.ID]; busy {
+		return api.Task{}, false
+	}
+	for _, c := range agenda.Children(m.snap.Tasks, p.ID) {
+		if c.ID != t.ID && c.CompletedAt == nil && !skip[c.ID] {
+			return api.Task{}, false
 		}
 	}
-	return errors.New("couldn't find the completed occurrence to reopen")
+	return p, true
 }
 
 // moveTo reschedules t to date (YYYY-MM-DD), keeping its time of day. For a
@@ -277,17 +306,29 @@ func (m *Model) rename(t api.Task, title string) tea.Cmd {
 	})
 }
 
+// deleteTask moves t and its subtasks to the Trash, as OpenTodo does.
 func (m *Model) deleteTask(t api.Task) tea.Cmd {
-	m.advance()
-	st := m.st
+	leaving := map[string]bool{t.ID: true}
+	for _, sub := range m.snap.Descendants(t.ID) {
+		leaving[sub.ID] = true
+		m.pending[sub.ID] = "✗ deleting"
+	}
+	m.stepOff(leaving)
+	st, snap := m.st, m.snap
 	return m.run(t.ID, "✗ deleting", func(ctx context.Context) actionMsg {
-		if err := st.API.DeleteTask(ctx, t.ID); err != nil {
+		res, err := st.Delete(ctx, snap, t)
+		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("delete %s: %w", quote(t), err)}
 		}
-		return actionMsg{ok: "Moved " + quote(t) + " to the Trash", undo: &undoEntry{desc: "delete " + quote(t), run: func(ctx context.Context) error {
-			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"deleted_at": nil})
-			return err
-		}}}
+		undo := &undoEntry{desc: "delete " + quote(t), run: res.Undo}
+		if err != nil {
+			return actionMsg{err: fmt.Errorf("delete %s: %w (u undoes it)", quote(t), err), keepUndo: undo}
+		}
+		ok := "Moved " + quote(t) + " to the Trash"
+		if res.Subtasks > 0 {
+			ok = "Moved " + quote(t) + " and " + plural(res.Subtasks, "subtask") + " to the Trash"
+		}
+		return actionMsg{ok: ok, undo: undo}
 	})
 }
 
@@ -305,9 +346,10 @@ func (m *Model) runUndo() tea.Cmd {
 	})
 }
 
-// create adds a task from a quick-add line. pv is the preview shown when
-// enter was pressed; it is reused when it matches the line.
-func (m *Model) create(line string, pv *previewState) tea.Cmd {
+// create adds a task from a quick-add line, as a subtask of parent when it
+// isn't nil. pv is the preview shown when enter was pressed; it is reused
+// when it matches the line.
+func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd {
 	st, snap, now, view := m.st, m.snap, m.today(), m.view
 	server := m.opt.ServerQuickAdd
 	return m.run("", "", func(ctx context.Context) actionMsg {
@@ -325,13 +367,26 @@ func (m *Model) create(line string, pv *previewState) tea.Cmd {
 			draft.Title = line
 		}
 		f := &draft.Fields
-		if view == viewToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
+		var notes []string
+		if parent != nil {
+			// A subtask lives in its parent's project, and has no date
+			// unless one is typed.
+			if f.ProjectID != nil && ptrString(f.ProjectID) != ptrString(parent.ProjectID) {
+				notes = append(notes, "subtasks stay in their parent’s project")
+			}
+			f.ProjectID = parent.ProjectID
+			draft.ParentID = parent.ID
+		} else if view == viewToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
 			f.Due = &api.Due{Date: now.Format(time.DateOnly)}
 		}
 		t, warnings, err := st.Create(ctx, snap, draft)
 		if err != nil {
+			if parent != nil {
+				return actionMsg{err: fmt.Errorf("add subtask: %w", err)}
+			}
 			return actionMsg{err: fmt.Errorf("add task: %w", err)}
 		}
+		warnings = append(notes, warnings...)
 		where := "the Inbox"
 		switch {
 		case f.Due != nil:
@@ -340,6 +395,12 @@ func (m *Model) create(line string, pv *previewState) tea.Cmd {
 			where = "#" + snap.Projects[*f.ProjectID].Name
 		}
 		ok := "Added “" + draft.Title + "” · " + where
+		if parent != nil {
+			ok = "Added subtask “" + draft.Title + "” to " + quote(*parent)
+			if f.Due != nil {
+				ok += " · " + agenda.DayTitle(f.Due.Date, now)
+			}
+		}
 		if len(warnings) > 0 {
 			ok += " (" + strings.Join(warnings, "; ") + ")"
 		}
@@ -385,6 +446,13 @@ func (m *Model) serverPreview(seq int, line string) tea.Cmd {
 		p.err = nil // fell back to the local parser; still a usable preview
 		return previewMsg{seq: seq, res: p}
 	}
+}
+
+func ptrString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func plural(n int, word string) string {

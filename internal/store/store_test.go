@@ -196,10 +196,10 @@ func TestMoveToProjectTakesSubtasks(t *testing.T) {
 	snap, _ := st.Load(ctx)
 	work := projectID(t, snap, "Work")
 	res, err := st.MoveToProject(ctx, snap, findTask(snap, "Plan the trip"), work)
-	if err != nil || res.Subtasks != 1 || res.Detached {
+	if err != nil || res.Subtasks != 3 || res.Detached {
 		t.Fatalf("move: %+v, %v", res, err)
 	}
-	for _, title := range []string{"Plan the trip", "Book flights"} {
+	for _, title := range []string{"Plan the trip", "Book flights", "Book a hotel", "Check passport dates"} {
 		if _, raw := srv.TaskByTitle(title); raw["project_id"] != work {
 			t.Errorf("%s in %v", title, raw["project_id"])
 		}
@@ -312,5 +312,113 @@ func TestSetFocusNeedsAFullToken(t *testing.T) {
 	err := st.SetFocus(context.Background(), "2026-12-02", []string{"x"})
 	if err == nil || !strings.Contains(err.Error(), "Full access") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCompleteTakesOpenSubtasks(t *testing.T) {
+	srv, st := setup(t, false)
+	ctx := context.Background()
+	snap, _ := st.Load(ctx)
+	_, before := srv.TaskByTitle("Check passport dates")
+	res, err := st.Complete(ctx, snap, findTask(snap, "Plan the trip"), nil)
+	if err != nil || res.Subtasks != 2 || res.Next != "" {
+		t.Fatalf("complete: %+v, %v", res, err)
+	}
+	for _, title := range []string{"Plan the trip", "Book flights", "Book a hotel"} {
+		if _, raw := srv.TaskByTitle(title); raw["completed_at"] == nil {
+			t.Errorf("%s still open", title)
+		}
+	}
+	// One completed earlier is left as it was.
+	if _, raw := srv.TaskByTitle("Check passport dates"); raw["completed_at"] != before["completed_at"] {
+		t.Errorf("completed subtask rewritten: %v", raw["completed_at"])
+	}
+	if err := res.Undo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"Plan the trip", "Book flights", "Book a hotel"} {
+		if _, raw := srv.TaskByTitle(title); raw["completed_at"] != nil {
+			t.Errorf("undo left %s completed", title)
+		}
+	}
+	if _, raw := srv.TaskByTitle("Check passport dates"); raw["completed_at"] == nil {
+		t.Error("undo reopened a subtask completed earlier")
+	}
+}
+
+func TestCompleteSkipsSubtasksAlreadyBeingCompleted(t *testing.T) {
+	srv, st := setup(t, false)
+	ctx := context.Background()
+	snap, _ := st.Load(ctx)
+	hotel := findTask(snap, "Book a hotel")
+	res, err := st.Complete(ctx, snap, findTask(snap, "Plan the trip"), map[string]bool{hotel.ID: true})
+	if err != nil || res.Subtasks != 1 {
+		t.Fatalf("complete: %+v, %v", res, err)
+	}
+	if _, raw := srv.TaskByTitle("Book a hotel"); raw["completed_at"] != nil {
+		t.Error("completed a skipped subtask")
+	}
+}
+
+func TestCompleteKeepsOpenSubtasksWhenAsked(t *testing.T) {
+	srv, st := setupWith(t, false, fakeserver.Options{KeepOpenSubtasks: true})
+	ctx := context.Background()
+	snap, _ := st.Load(ctx)
+	if !snap.KeepOpenSubtasks {
+		t.Fatal("the setting was not read from /me")
+	}
+	res, err := st.Complete(ctx, snap, findTask(snap, "Plan the trip"), nil)
+	if err != nil || res.Subtasks != 0 {
+		t.Fatalf("complete: %+v, %v", res, err)
+	}
+	if _, raw := srv.TaskByTitle("Book flights"); raw["completed_at"] != nil {
+		t.Error("a subtask was completed though the account keeps them open")
+	}
+}
+
+func TestDeleteTakesSubtasks(t *testing.T) {
+	srv, st := setup(t, false)
+	ctx := context.Background()
+	snap, _ := st.Load(ctx)
+	res, err := st.Delete(ctx, snap, findTask(snap, "Plan the trip"))
+	if err != nil || res.Subtasks != 3 {
+		t.Fatalf("delete: %+v, %v", res, err)
+	}
+	all := []string{"Plan the trip", "Book flights", "Book a hotel", "Check passport dates"}
+	for _, title := range all {
+		if _, raw := srv.TaskByTitle(title); raw["deleted_at"] == nil {
+			t.Errorf("%s not deleted", title)
+		}
+	}
+	if err := res.Undo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range all {
+		if _, raw := srv.TaskByTitle(title); raw["deleted_at"] != nil {
+			t.Errorf("undo left %s deleted", title)
+		}
+	}
+}
+
+func TestCreateSubtask(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		srv, st := setup(t, encrypted)
+		ctx := context.Background()
+		snap, _ := st.Load(ctx)
+		trip := findTask(snap, "Plan the trip")
+		d := Draft{Title: "Pack", ParentID: trip.ID}
+		d.Fields.ProjectID = trip.ProjectID
+		created, _, err := st.Create(ctx, snap, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, raw := srv.TaskByTitle("Pack")
+		if raw == nil || raw["parent_id"] != trip.ID || raw["id"] != created.ID {
+			t.Fatalf("encrypted=%v: got %+v", encrypted, raw)
+		}
+		// The server refuses a subtask in another project than its parent's.
+		if _, _, err := st.Create(ctx, snap, Draft{Title: "Stray", ParentID: trip.ID}); err == nil {
+			t.Errorf("encrypted=%v: a subtask outside its parent's project was accepted", encrypted)
+		}
 	}
 }
