@@ -307,6 +307,9 @@ func TestQuickAdd(t *testing.T) {
 		if dueDate(h.serverTask("Inbox thought")) != "2026-12-02" {
 			t.Error("a task added in Today without a date should be due today")
 		}
+		if got := h.selectedTitle(); got != "Inbox thought" {
+			t.Errorf("selected %q, want the task just added", got)
+		}
 		if encrypted {
 			for _, w := range h.srv.Writes {
 				if strings.Contains(w, "Call mom") || strings.Contains(w, "thought") {

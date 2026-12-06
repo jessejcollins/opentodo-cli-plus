@@ -104,6 +104,9 @@ type Model struct {
 	counts        [numViews]int
 	cursor, top   int
 	selID         string
+	// wantSel is a task to select once it is listed, such as one just added,
+	// which appears only after the reload. A key press drops it.
+	wantSel string
 
 	// Rebuilt with the lines: every task by id, and the subtask progress of
 	// each task that has subtasks.
@@ -301,7 +304,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			if msg.selectID != "" {
-				m.selID = msg.selectID
+				m.wantSel = msg.selectID
 			}
 			if msg.ok != "" {
 				cmds = append(cmds, m.flash(msg.ok, false))
@@ -348,6 +351,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.refreshTick())
 
 	case tea.KeyPressMsg:
+		m.wantSel = "" // the user has moved on
 		if m.mode != modeNormal {
 			return m.updateInput(msg)
 		}
@@ -688,7 +692,14 @@ func (m *Model) rebuild() {
 	}
 
 	m.cursor = -1
-	if m.selID != "" {
+	for i, l := range m.lines {
+		if m.wantSel != "" && l.kind == lineTask && l.task.ID == m.wantSel {
+			m.selID, m.wantSel = m.wantSel, ""
+			m.cursor = i
+			break
+		}
+	}
+	if m.cursor < 0 && m.selID != "" {
 		for i, l := range m.lines {
 			if l.kind == lineTask && l.task.ID == m.selID {
 				m.cursor = i

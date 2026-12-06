@@ -6,36 +6,7 @@ built for the daily loop: work through **Today**, push things to tomorrow,
 skip a repeat, pull something forward from **Upcoming**, and capture new tasks
 without touching the mouse.
 
-```text
-  ◆ OpenTodo     Today  6     Upcoming  4              🔒 encrypted  ·  todo.example.com
-  ──────────────────────────────────────────────────────────────────────────────────────
-
-  Overdue  1
-
-  ┃ ○  Pay rent                                                                    Dec 4
-  ┃    #Home
-
-  Today · Sun Dec 6  4
-
-    ○  Standup notes                                                            ↻  09:30
-       #Work
-    ○  Email Sam about the offsite
-       #Work ⚑ due today
-    ○  Water the plants                                                                ↻
-       @errands
-    ○  Buy milk
-       @errands ◷ 15m
-
-  This Evening  1
-
-    ○  Read chapter 3
-       Inbox
-
-  ──────────────────────────────────────────────────────────────────────────────────────
-  ✓  Completed “Book the plumber”
-
-   c  complete    t  tomorrow    T  today    n  new    u  undo    ?  all keys    q  quit
-```
+![otclip's Today view: Overdue, today's tasks and This Evening, with the selected task highlighted and the shortcut bar at the bottom](docs/today.svg)
 
 - **Today and Upcoming views** grouped by day, with overdue tasks first.
 - **Today's focus**: pick up to three tasks with `f`; they head both views,
@@ -306,7 +277,8 @@ Call mom tomorrow 4pm p1 #Family @phone every week
 A preview under the input shows the title and what was understood (date,
 priority, project, labels, repeat rule) before you press `enter`. A task
 added in **Today** without a date is due today. One added in **Upcoming**
-without a date stays undated, so it won't appear in either view.
+without a date stays undated, so it won't appear in either view. A new task
+that appears in the view is selected, ready for the next key.
 
 By default (`quick_add = "auto"`) otclip uses your server's own parser, which
 knows the full grammar. On an **encrypted** account it uses
@@ -593,7 +565,14 @@ go run ./cmd/otclip
 | `internal/tui`        | the Bubble Tea interface                                        |
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
-| `internal/fakeserver` | an in-memory OpenTodo for tests and for trying otclip out       |
+| `internal/fakeserver` | an in-memory OpenTodo for tests, trying otclip and the picture  |
+
+The picture at the top of this file is `docs/today.svg`. To redraw it after
+the interface changes, run `scripts/screenshot.sh`. It drives otclip against
+the fake server with a few key presses and renders the screen with
+[freeze](https://github.com/charmbracelet/freeze)
+(`go install github.com/charmbracelet/freeze@latest`), using the DejaVu Sans
+Mono font (`fonts-dejavu-core` on Debian and Ubuntu).
 
 The interface tests drive the real Bubble Tea model with key presses against
 the fake server, encrypted and not, and check that no plaintext reaches it.
