@@ -429,6 +429,17 @@ OpenTodo's published interoperability vectors.
 When you change behaviour, keys, commands or options, update this README in
 the same change.
 
+### Releases
+
+To release, bump `version` in
+[cmd/otclip/version.go](cmd/otclip/version.go) in its own pull request.
+When it merges, the release workflow
+([.github/workflows/release.yml](.github/workflows/release.yml)) runs the
+tests, builds the programs for Linux, macOS and Windows, tags `vX.Y.Z`, and
+publishes a GitHub release. The release carries the programs, `checksums.txt`,
+and notes listing the pull requests merged since the last release. A merge
+that doesn't change the version releases nothing.
+
 Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea),
 [Bubbles](https://github.com/charmbracelet/bubbles) and
 [Lip Gloss](https://github.com/charmbracelet/lipgloss).

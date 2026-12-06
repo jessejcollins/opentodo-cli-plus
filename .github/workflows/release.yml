@@ -1,0 +1,97 @@
+# Tag and release whenever a version bump lands on main.
+#
+# Bump `version` in cmd/otclip/version.go in a pull request. When it merges,
+# this creates the tag vX.Y.Z and a GitHub release with the programs attached
+# (otclip-<os>-<arch>, .exe on Windows, and checksums.txt) and notes listing the
+# pull requests merged since the previous release. Merges without a bump do
+# nothing. The file names are what the README's download steps use.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # workflow_dispatch can be started on any branch: only main is ever released.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to a commit (a tag can be moved), and the token isn't
+      # left in .git/config: this job can write to the repository. To update:
+      # `gh api repos/actions/<name>/releases/latest`, then the tag's commit in
+      # `git ls-remote --tags https://github.com/actions/<name>`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^const version = "\(.*\)"$/\1/p' cmd/otclip/version.go)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "can't read an X.Y.Z version from cmd/otclip/version.go (got '$version')"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists; nothing to release."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # No build cache: this job can write to the repository, so it builds from
+      # a clean module download rather than a cache other workflows can fill.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.check.outputs.skip == 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Test
+        if: steps.check.outputs.skip == 'false'
+        run: go test ./...
+
+      - name: Build
+        if: steps.check.outputs.skip == 'false'
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*} arch=${target#*/} ext=""
+            if [ "$os" = windows ]; then ext=.exe; fi
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/otclip-$os-$arch$ext" ./cmd/otclip
+          done
+          (cd dist && sha256sum otclip-* > checksums.txt && cat checksums.txt)
+
+      - name: Tag and release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes

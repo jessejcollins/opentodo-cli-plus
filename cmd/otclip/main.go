@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"time"
 
@@ -23,19 +22,6 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
 )
-
-// version is set at build time with -ldflags "-X main.version=…".
-var version = ""
-
-func appVersion() string {
-	if version != "" {
-		return version
-	}
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		return bi.Main.Version
-	}
-	return "dev"
-}
 
 const usage = `otclip: a keyboard-driven terminal client for OpenTodo
 
@@ -84,7 +70,7 @@ func main() {
 	case "status":
 		err = runStatus(*cfgPath)
 	case "version", "--version":
-		fmt.Println("otclip", appVersion())
+		fmt.Println("otclip", version)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -105,7 +91,7 @@ func defaultPathHint() string {
 }
 
 func userAgent() string {
-	return "otclip/" + appVersion() + " (+https://github.com/jessejcollins/opentodo-cli-plus)"
+	return "otclip/" + version + " (+https://github.com/jessejcollins/opentodo-cli-plus)"
 }
 
 // connect loads the config, checks the token and returns the client and account.
