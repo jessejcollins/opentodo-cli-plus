@@ -512,3 +512,61 @@ func TestMoveOutOfSectionKeepsSelectionInPlace(t *testing.T) {
 		t.Fatalf("selected %q after moving a focus task, want it to stay on Buy milk", got)
 	}
 }
+
+func TestSearch(t *testing.T) {
+	h := newHarness(t, true) // titles are decrypted here: searching sends nothing
+	writes := len(h.srv.Writes)
+	h.selectTask("Standup notes")
+
+	// Typing narrows the list to open tasks, from any view or none.
+	h.key("/", "pass")
+	if !h.model().searchOn || !h.listed("Renew passport") || h.listed("Buy milk") {
+		t.Fatalf("searching “pass”:\n%s", h.screen())
+	}
+	if h.selectedTitle() != "Renew passport" {
+		t.Errorf("best match not selected: %q", h.selectedTitle())
+	}
+	h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	h.key("zzz")
+	if !strings.Contains(h.screen(), "No open task matches") {
+		t.Errorf("no empty message:\n%s", h.screen())
+	}
+	// esc while typing cancels: back to Today, on the task selected before.
+	h.key("esc")
+	if h.model().searchOn || h.selectedTitle() != "Standup notes" {
+		t.Fatalf("after esc: search %v, selected %q", h.model().searchOn, h.selectedTitle())
+	}
+
+	// An undated task, in neither view, can be found and acted on.
+	h.key("/", "SOMEDAY", "enter")
+	if h.selectedTitle() != "Someday idea" || h.model().mode != modeNormal {
+		t.Fatalf("selected %q in mode %v:\n%s", h.selectedTitle(), h.model().mode, h.screen())
+	}
+	h.key("T")
+	if due := h.serverTask("Someday idea")["due"]; due == nil {
+		t.Fatal("T in the results didn't move the task")
+	}
+	if h.selectedTitle() != "Someday idea" {
+		t.Errorf("selection left the moved result: %q", h.selectedTitle())
+	}
+	// esc in the results goes to the task where it's now listed: Today.
+	h.key("esc")
+	if h.model().searchOn || h.model().view != viewToday || h.selectedTitle() != "Someday idea" {
+		t.Fatalf("after esc: view %v, selected %q", h.model().view, h.selectedTitle())
+	}
+
+	// From Today, a result listed only in Upcoming switches to Upcoming.
+	h.key("/", "passport", "enter", "esc")
+	if h.model().view != viewUpcoming || h.selectedTitle() != "Renew passport" {
+		t.Fatalf("jump: view %v, selected %q", h.model().view, h.selectedTitle())
+	}
+
+	for _, w := range h.srv.Writes[writes:] {
+		if strings.Contains(w, "pass") || strings.Contains(w, "SOMEDAY") {
+			t.Errorf("search text sent: %s", w)
+		}
+	}
+}

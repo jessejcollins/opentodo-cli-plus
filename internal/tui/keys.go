@@ -14,6 +14,7 @@ type keyMap struct {
 	Project, Focus                          key.Binding
 	New, Edit, Priority, Delete, Undo       key.Binding
 	Details, Compact, Refresh, Help, Quit   key.Binding
+	Search, CloseSearch                     key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -44,7 +45,10 @@ func newKeyMap() keyMap {
 		Compact: key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "compact view")),
 		Refresh: key.NewBinding(key.WithKeys("r", "ctrl+r"), key.WithHelp("r", "refresh")),
 		Help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "all keys")),
-		Quit:    key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		Search:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
+		// esc is handled in updateNormal; this binding only labels it.
+		CloseSearch: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close search")),
+		Quit:        key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
 
@@ -73,6 +77,7 @@ func (m Model) activeKeys() keyMap {
 		}
 	}
 	k.Undo.SetEnabled(len(m.undo) > 0)
+	k.CloseSearch.SetEnabled(m.searchOn)
 	next := (m.view + 1) % numViews
 	k.NextView.SetHelp("tab", next.String())
 	if m.compact {
@@ -83,7 +88,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.Focus, k.NextView, k.MoveTo, k.Project}
+	return []key.Binding{k.CloseSearch, k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project}
 }
 
 type helpSection struct {
@@ -97,6 +102,6 @@ func (k keyMap) fullHelp() []helpSection {
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project}},
 		{"Edit", []key.Binding{k.New, k.Edit, k.Priority, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp}},
-		{"View", []key.Binding{k.NextView, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Search, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
 	}
 }
