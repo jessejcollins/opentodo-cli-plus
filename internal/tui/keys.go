@@ -11,7 +11,7 @@ type keyMap struct {
 	NextView, PrevView                      key.Binding
 
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
-	Project                                 key.Binding
+	Project, Focus                          key.Binding
 	New, Edit, Priority, Delete, Undo       key.Binding
 	Details, Compact, Refresh, Help, Quit   key.Binding
 }
@@ -33,6 +33,7 @@ func newKeyMap() keyMap {
 		Skip:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "skip")),
 		MoveTo:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "move to…")),
 		Project:  key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "project…")),
+		Focus:    key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "focus")),
 		New:      key.NewBinding(key.WithKeys("n", "a"), key.WithHelp("n", "new")),
 		Edit:     key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit title")),
 		Priority: key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4", "priority")),
@@ -53,7 +54,7 @@ func newKeyMap() keyMap {
 func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
-	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project,
+	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Focus,
 		&k.Edit, &k.Priority, &k.Delete, &k.Details} {
 		b.SetEnabled(ok)
 	}
@@ -67,6 +68,9 @@ func (m Model) activeKeys() keyMap {
 		k.Tomorrow.SetEnabled(due != now.AddDate(0, 0, 1).Format(time.DateOnly))
 		_, _, recurring := t.OccurrenceKey()
 		k.Skip.SetEnabled(recurring)
+		if m.focusSet[t.ID] {
+			k.Focus.SetHelp("f", "unfocus")
+		}
 	}
 	k.Undo.SetEnabled(len(m.undo) > 0)
 	next := (m.view + 1) % numViews
@@ -79,7 +83,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.NextView, k.MoveTo, k.Project}
+	return []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.Focus, k.NextView, k.MoveTo, k.Project}
 }
 
 type helpSection struct {
@@ -90,7 +94,7 @@ type helpSection struct {
 // fullHelp is the ? overlay.
 func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
-		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.MoveTo, k.Project}},
+		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project}},
 		{"Edit", []key.Binding{k.New, k.Edit, k.Priority, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp}},
 		{"View", []key.Binding{k.NextView, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},

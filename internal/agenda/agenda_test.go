@@ -45,7 +45,7 @@ func TestToday(t *testing.T) {
 		task("tomorrow", "2026-12-06", nil),
 		task("undated", "", nil),
 	}
-	gs := Today(tasks, today)
+	gs := Today(tasks, today, nil)
 	if len(gs) != 3 {
 		t.Fatalf("got %d groups, want overdue, today, evening", len(gs))
 	}
@@ -66,8 +66,50 @@ func TestToday(t *testing.T) {
 	check(gs[2], "evening", "evening")
 }
 
+func TestTodayFocusComesFirst(t *testing.T) {
+	tasks := []api.Task{
+		task("old", "2026-12-01", nil),
+		task("plain", "2026-12-05", nil),
+		task("later", "2026-12-20", nil),
+		task("undated", "", nil),
+		task("done", "2026-12-05", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
+	}
+	// Stored order is kept; a task of another day or none can be in focus; a
+	// completed, unknown or repeated id is left out.
+	gs := Today(tasks, today, []string{"later", "done", "nope", "old", "undated", "later"})
+	if len(gs) != 2 || gs[0].Key != FocusKey || gs[0].Title != "Today’s focus" {
+		t.Fatalf("got %+v", gs)
+	}
+	if got := ids(gs[0]); len(got) != 3 || got[0] != "later" || got[1] != "old" || got[2] != "undated" {
+		t.Fatalf("focus = %v", got)
+	}
+	// Listed once: "old" leaves Overdue, which is then empty and not shown.
+	if gs[1].Key != "2026-12-05" || len(gs[1].Tasks) != 1 {
+		t.Fatalf("today group = %+v", gs[1])
+	}
+}
+
+func TestUpcomingFocusComesFirst(t *testing.T) {
+	tasks := []api.Task{
+		task("today", "2026-12-05", nil),
+		task("tomorrow", "2026-12-06", nil),
+		task("later", "2026-12-12", nil),
+	}
+	gs := Upcoming(tasks, today, 14, []string{"later", "today"})
+	if len(gs) != 2 || gs[0].Key != FocusKey {
+		t.Fatalf("got %+v", gs)
+	}
+	if got := ids(gs[0]); len(got) != 2 || got[0] != "later" || got[1] != "today" {
+		t.Fatalf("focus = %v", got)
+	}
+	// "later" is listed only in the focus, so its day has no group.
+	if gs[1].Key != "2026-12-06" || len(gs[1].Tasks) != 1 {
+		t.Fatalf("day groups = %+v", gs[1:])
+	}
+}
+
 func TestTodayAlwaysHasTodayGroup(t *testing.T) {
-	gs := Today(nil, today)
+	gs := Today(nil, today, nil)
 	if len(gs) != 1 || gs[0].Title != "Today · Sat Dec 5" {
 		t.Fatalf("got %+v", gs)
 	}
@@ -82,7 +124,7 @@ func TestUpcoming(t *testing.T) {
 		task("too-far", "2026-12-20", nil),
 		task("tomorrow-p1", "2026-12-06", func(t *api.Task) { t.Priority = 1 }),
 	}
-	gs := Upcoming(tasks, today, 14)
+	gs := Upcoming(tasks, today, 14, nil)
 	if len(gs) != 3 {
 		t.Fatalf("got %d groups: %+v", len(gs), gs)
 	}

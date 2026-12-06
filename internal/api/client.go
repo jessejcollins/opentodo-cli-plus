@@ -148,6 +148,13 @@ func (c *Client) Me(ctx context.Context) (*Me, error) {
 	return &me, c.do(ctx, http.MethodGet, "/me", nil, &me)
 }
 
+// Sync sends one push-only exchange: the server applies ops and returns no
+// changes (docs/sync.md, "Push-only devices"). It needs a full-access token.
+func (c *Client) Sync(ctx context.Context, req SyncRequest) (*SyncResponse, error) {
+	var out SyncResponse
+	return &out, c.do(ctx, http.MethodPost, "/sync", req, &out)
+}
+
 // Tasks lists every task the account can see (open and completed, not deleted).
 func (c *Client) Tasks(ctx context.Context) ([]Task, error) {
 	var out struct {

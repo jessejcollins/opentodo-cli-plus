@@ -27,6 +27,7 @@ var (
 	sDim       = lipgloss.NewStyle().Foreground(cDim)
 	sGroup     = lipgloss.NewStyle().Bold(true)
 	sOverdue   = lipgloss.NewStyle().Bold(true).Foreground(cRed)
+	sFocusHead = lipgloss.NewStyle().Bold(true).Foreground(cYellow)
 	sCount     = lipgloss.NewStyle().Foreground(cDim)
 	sBar       = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
 	sSelected  = lipgloss.NewStyle().Bold(true)
@@ -81,6 +82,7 @@ var keycapColors = map[string]color.Color{
 	"t":     draculaOrange,
 	"T":     draculaYellow,
 	"s":     draculaPink,
+	"f":     draculaYellow,
 	"m":     draculaCyan,
 	"p":     draculaCyan,
 	"n":     draculaPurple,

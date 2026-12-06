@@ -168,8 +168,11 @@ func (m Model) renderRow(i, w int) []string {
 		out = []string{sDim.Italic(true).Render("     " + l.text)}
 	case lineHeader:
 		st := sGroup
-		if l.group == "overdue" {
+		switch l.group {
+		case "overdue":
 			st = sOverdue
+		case agenda.FocusKey:
+			st = sFocusHead
 		}
 		out = []string{st.Render(l.text) + "  " + sCount.Render(fmt.Sprint(l.count))}
 	case lineTask:
@@ -204,8 +207,17 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if t.IsSeries() || t.IsOccurrenceRecord() {
 		when = append(when, sRecur.Render("↻"))
 	}
-	if t.Due != nil && l.group == "overdue" {
+	switch {
+	case t.Due == nil:
+	case l.group == "overdue":
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case l.group == agenda.FocusKey && t.Due.Date < today:
+		// The focus can hold a task of any day: say when it is due.
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case l.group == agenda.FocusKey && t.Due.Date > today:
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
+	case l.group == agenda.FocusKey && m.view == viewUpcoming:
+		when = append(when, sDim.Render("today")) // Upcoming lists no other day of today
 	}
 	if t.Due != nil && t.Due.Time != "" {
 		when = append(when, sTime.Render(t.Due.Time))

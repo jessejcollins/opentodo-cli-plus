@@ -8,12 +8,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/quickadd"
 )
 
@@ -27,7 +29,10 @@ const lockedText = "🔒 encrypted"
 type Store struct {
 	API *api.Client
 	Me  *api.Me
-	key []byte // nil unless the account is encrypted and unlocked
+	// Device writes what the REST API has no route for (today's focus); nil
+	// turns those writes off.
+	Device *pushsync.Device
+	key    []byte // nil unless the account is encrypted and unlocked
 }
 
 // New returns a store. key must be the unlocked account key when
@@ -51,6 +56,31 @@ type Snapshot struct {
 	LabelNames    []quickadd.Name
 	DecryptErrors int
 	LoadedAt      time.Time
+	// Focus is today's focus as stored: the day it was picked on and its task
+	// ids in order (completed or deleted ones included). See FocusIDs.
+	FocusDate string
+	Focus     []string
+}
+
+// FocusIDs returns the focus for day: the stored ids of open, live tasks, in
+// order. A focus picked on another day is empty.
+func (s *Snapshot) FocusIDs(day string) []string {
+	if s == nil || s.FocusDate != day {
+		return nil
+	}
+	open := make(map[string]bool, len(s.Tasks))
+	for _, t := range s.Tasks {
+		if t.CompletedAt == nil && t.DeletedAt == nil {
+			open[t.ID] = true
+		}
+	}
+	var ids []string
+	for _, id := range s.Focus {
+		if open[id] && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // Load fetches tasks, projects and labels concurrently.
@@ -60,12 +90,14 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		tasks    []api.Task
 		projects []api.Project
 		labels   []api.Label
-		errs     [3]error
+		me       *api.Me
+		errs     [4]error
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); tasks, errs[0] = s.API.Tasks(ctx) }()
 	go func() { defer wg.Done(); projects, errs[1] = s.API.Projects(ctx) }()
 	go func() { defer wg.Done(); labels, errs[2] = s.API.Labels(ctx) }()
+	go func() { defer wg.Done(); me, errs[3] = s.API.Me(ctx) }() // today's focus
 	wg.Wait()
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, err
@@ -76,6 +108,8 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		Labels:   make(map[string]api.Label, len(labels)),
 		LoadedAt: time.Now(),
 	}
+	snap.FocusDate = me.ClosedList.FocusDate
+	snap.Focus = me.FocusIDs(snap.FocusDate)
 	for _, p := range projects {
 		if p.Deleted != nil {
 			continue
