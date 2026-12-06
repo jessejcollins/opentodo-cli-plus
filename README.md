@@ -186,8 +186,9 @@ something isn't working.
 - The **header** shows the two views with their task counts, a spinner while
   otclip talks to the server, 🔒 when encryption is on, and your server.
 - Each **task** shows its title on the first line. At the right are a repeat
-  marker (`↻`) for repeating tasks, how overdue it is (`Dec 3`) and its time
-  (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
+  marker (`↻` for a repeating task, `↻¹` for
+  [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
+  and its time (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
   labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
   come), the estimate (`◷ 15m`) and, for a task with
   [subtasks](#subtasks), how many are done (`◔ 1/3`).
@@ -264,10 +265,21 @@ neither do [kept subtasks](#subtasks).
 otclip follows OpenTodo's rules, so the app and otclip agree:
 
 - `c` completes the **current occurrence**; the series moves to its next date.
-- `t`, `T` and `m` move **this occurrence only**; the series keeps its rhythm.
+- `t`, `T` and `m` move the **whole series**, which then repeats from its new
+  date: a weekly task moved from Saturday to Monday comes back every Monday. Its
+  deadline and start move by as many days. `u` moves it back.
+- A series can't move onto a day whose occurrence is already done, skipped or
+  on its own (`↻¹`, below), as in OpenTodo: otclip says so and leaves the
+  series where it is.
 - `s` skips the occurrence. Skips don't count towards "for N times".
 - `u` after a complete reopens that occurrence; after a skip it moves the
   series back.
+
+An occurrence can also stand **on its own**, apart from its series: one that
+was moved alone in OpenTodo's app, or a completed one you reopened with `u`.
+It shows `↻¹` instead of `↻`, and its details say so (`this occurrence only,
+moved from Fri Dec 4 · the series repeats every day`). `c`, `t`, `T` and `m`
+act on that occurrence alone.
 
 ### Quick-add
 

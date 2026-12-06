@@ -273,7 +273,7 @@ func TestMoveToTomorrowAndToday(t *testing.T) {
 	if got := dueDate(h.serverTask("Email Sam about the offsite")); got != "2026-12-03" {
 		t.Fatalf("due = %s", got)
 	}
-	// A recurring task moves only this occurrence.
+	// A recurring task moves as a whole: the series itself is due tomorrow.
 	h.selectTask("Standup notes")
 	h.key("t")
 	if got := dueDate(h.serverTask("Standup notes")); got != "2026-12-03" {
@@ -924,5 +924,109 @@ func TestSubtaskViewDoneWhileSavingShowsDone(t *testing.T) {
 	h.m = m
 	if !strings.Contains(h.screen(), "○  Book flights") {
 		t.Errorf("subtask being reopened not drawn open:\n%s", h.screen())
+	}
+}
+
+// records returns the occurrence records of the series titled title, as the
+// interface last loaded them.
+func (h *harness) records(title string) []api.Task {
+	h.t.Helper()
+	id, _ := h.srv.TaskByTitle(title)
+	var out []api.Task
+	for _, t := range h.model().snap.Tasks {
+		if t.SeriesID != nil && *t.SeriesID == id {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func TestMoveRepeatingTaskMovesTheSeries(t *testing.T) {
+	h := newHarness(t, true)
+	id, _ := h.srv.TaskByTitle("Weekly review") // every week, due Sat Dec 5
+	if _, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"deadline": "2026-12-06"}); err != nil {
+		t.Fatal(err)
+	}
+	h.key("r", "tab")
+	h.selectTask("Weekly review")
+	h.key("m", "mon", "enter")
+	series := h.serverTask("Weekly review")
+	if dueDate(series) != "2026-12-07" || series["deadline"] != "2026-12-08" {
+		t.Fatalf("series due %s, deadline %v; want Dec 7 and Dec 8", dueDate(series), series["deadline"])
+	}
+	if s := h.screen(); !strings.Contains(s, "repeats from there") {
+		t.Errorf("no note that the series moved:\n%s", s)
+	}
+	h.key("r")
+	if recs := h.records("Weekly review"); len(recs) != 0 {
+		t.Fatalf("a move wrote occurrence records: %+v", recs)
+	}
+	// It repeats from its new day.
+	h.selectTask("Weekly review")
+	h.key("c")
+	if got := dueDate(h.serverTask("Weekly review")); got != "2026-12-14" {
+		t.Fatalf("after complete, series due = %s", got)
+	}
+	h.key("u", "u") // reopen, then undo the move
+	series = h.serverTask("Weekly review")
+	if dueDate(series) != "2026-12-05" || series["deadline"] != "2026-12-06" {
+		t.Fatalf("after undo, due %s, deadline %v", dueDate(series), series["deadline"])
+	}
+}
+
+func TestRepeatingTaskCannotMoveOntoATakenDay(t *testing.T) {
+	h := newHarness(t, true)
+	h.selectTask("Water the plants") // every day, due today
+	h.key("c")                       // today's occurrence is done; the series is due tomorrow
+	h.key("tab")
+	h.selectTask("Water the plants")
+	h.key("T")
+	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
+		t.Fatalf("series moved onto its done day: due %s", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "that day's occurrence is already done") {
+		t.Errorf("no reason given:\n%s", s)
+	}
+	// The server refuses it too, for a client that didn't check.
+	id, _ := h.srv.TaskByTitle("Water the plants")
+	_, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"due": map[string]any{"date": "2026-12-02"}})
+	if e, ok := err.(*api.Error); !ok || e.Code != "series_date_taken" || takenState(e.Message) != "done" {
+		t.Fatalf("server answer: %v", err)
+	}
+}
+
+func TestSingleOccurrenceIsMarked(t *testing.T) {
+	h := newHarness(t, true)
+	// Another app moved Friday's occurrence of a daily series to Saturday.
+	id, _ := h.srv.TaskByTitle("Water the plants")
+	if _, err := h.model().st.API.UpdateOccurrence(context.Background(), id, "2026-12-04", map[string]any{"due": map[string]any{"date": "2026-12-05"}}); err != nil {
+		t.Fatal(err)
+	}
+	marker := func() string {
+		for _, l := range strings.Split(h.screen(), "\n") {
+			if strings.Contains(l, "Water the plants") {
+				return strings.Fields(l)[len(strings.Fields(l))-1]
+			}
+		}
+		return ""
+	}
+	h.key("r")
+	if got := marker(); got != "↻" { // the series, due today
+		t.Errorf("the series is marked %q:\n%s", got, h.screen())
+	}
+	h.key("tab")
+	if got := marker(); got != "↻¹" { // the occurrence, on Saturday
+		t.Fatalf("the moved occurrence is marked %q:\n%s", got, h.screen())
+	}
+	m := h.model()
+	for i, l := range m.lines {
+		if l.kind == lineTask && l.task.IsOccurrenceRecord() {
+			m.cursor, m.selID = i, l.task.ID
+		}
+	}
+	h.m = m
+	h.key("enter")
+	if s := h.screen(); !strings.Contains(s, "this occurrence only, moved from Fri Dec 4 · the series repeats every day") {
+		t.Errorf("details don't explain the occurrence:\n%s", s)
 	}
 }

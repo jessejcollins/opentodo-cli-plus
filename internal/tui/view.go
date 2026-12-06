@@ -230,8 +230,11 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if pending {
 		when = append(when, sPending.Render(pendingLabel))
 	}
-	if t.IsSeries() || t.IsOccurrenceRecord() {
+	switch {
+	case t.IsSeries():
 		when = append(when, sRecur.Render("↻"))
+	case t.IsOccurrenceRecord():
+		when = append(when, sRecur.Render("↻¹")) // one occurrence, on its own
 	}
 	switch {
 	case t.Due == nil:
@@ -374,6 +377,24 @@ func (m Model) parentOf(t api.Task) (api.Task, bool) {
 	return p, ok && p.DeletedAt == nil
 }
 
+// occurrenceNote describes an occurrence record in its details: it is one
+// occurrence alone, the day it stands for when it was moved, and how the
+// series repeats.
+func (m Model) occurrenceNote(t api.Task) string {
+	note := "this occurrence only"
+	if d := t.OccurrenceDate; d != nil && (t.Due == nil || t.Due.Date != *d) {
+		day := agenda.DayTitle(*d, m.today())
+		if i := strings.Index(day, " · "); i > 0 {
+			day = day[i+len(" · "):] // the date, not "Tomorrow"
+		}
+		note += ", moved from " + day
+	}
+	if s, ok := m.byID[*t.SeriesID]; ok && s.IsSeries() && s.DeletedAt == nil {
+		note += " · the series repeats " + *s.Recurrence
+	}
+	return note
+}
+
 func (m Model) renderDetails(t api.Task, w int) string {
 	now := m.today()
 	inner := max(10, w-4)
@@ -399,7 +420,7 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	if t.IsSeries() {
 		add("Repeats", *t.Recurrence)
 	} else if t.IsOccurrenceRecord() {
-		add("Repeats", "one occurrence of a series")
+		add("Repeats", m.occurrenceNote(t))
 	}
 	add("Project", m.projectName(t.ProjectID))
 	if m.snap != nil && len(t.Labels) > 0 {
@@ -502,7 +523,7 @@ func (m Model) renderFooter(w int) string {
 	case modeMove:
 		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
 		bottom = keyHint("enter", "move") + "   " + keyHint("esc", "cancel") +
-			sDim.Render("    repeating tasks move this occurrence only")
+			sDim.Render("    a repeating task moves as a whole, and repeats from there")
 	case modeEdit:
 		top = sPrompt.Render("✎ Title  ") + m.input.View()
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
