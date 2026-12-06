@@ -282,3 +282,43 @@ func TestWithoutKept(t *testing.T) {
 		t.Fatalf("got %v, want %s", got, want)
 	}
 }
+
+func TestShiftDate(t *testing.T) {
+	for _, c := range []struct{ date, from, to, want string }{
+		{"2026-12-06", "2026-12-05", "2026-12-07", "2026-12-08"},
+		{"2026-12-06", "2026-12-05", "2026-12-01", "2026-12-02"},
+		{"2027-01-01", "2026-03-28", "2026-03-30", "2027-01-03"}, // across a DST change
+		{"bad", "2026-12-05", "2026-12-07", "bad"},
+	} {
+		if got := ShiftDate(c.date, c.from, c.to); got != c.want {
+			t.Errorf("ShiftDate(%s, %s, %s) = %s, want %s", c.date, c.from, c.to, got, c.want)
+		}
+	}
+}
+
+func TestSeriesDateTaken(t *testing.T) {
+	s := func(v string) *string { return &v }
+	done := int64(1)
+	series := api.Task{ID: "s", Recurrence: s("every day"), Due: &api.Due{Date: "2026-12-05"}}
+	tasks := []api.Task{
+		series,
+		{ID: "a", SeriesID: s("s"), OccurrenceDate: s("2026-12-01"), CompletedAt: &done},
+		{ID: "b", SeriesID: s("s"), OccurrenceDate: s("2026-12-02"), CompletedAt: &done, Skipped: true},
+		{ID: "c", SeriesID: s("s"), OccurrenceDate: s("2026-12-03"), Due: &api.Due{Date: "2026-12-09"}},
+		{ID: "d", SeriesID: s("s"), OccurrenceDate: s("2026-12-04"), DeletedAt: &done},
+		{ID: "e", SeriesID: s("other"), OccurrenceDate: s("2026-12-06"), CompletedAt: &done},
+	}
+	for date, want := range map[string]string{
+		"2026-12-01": "done", "2026-12-02": "skipped", "2026-12-03": "moved",
+		"2026-12-04": "", "2026-12-06": "", "2026-12-09": "",
+	} {
+		if got := SeriesDateTaken(tasks, series, date); got != want {
+			t.Errorf("%s: %q, want %q", date, got, want)
+		}
+	}
+	after := series
+	after.Recurrence = s("every 3 days after completion")
+	if got := SeriesDateTaken(tasks, after, "2026-12-01"); got != "" {
+		t.Errorf("a completion-relative rule has no taken dates: %q", got)
+	}
+}

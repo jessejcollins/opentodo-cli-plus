@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -112,8 +113,9 @@ func (m *Model) lastSubtaskOf(t api.Task, skip map[string]bool) (api.Task, bool)
 	return p, true
 }
 
-// moveTo reschedules t to date (YYYY-MM-DD), keeping its time of day. For a
-// recurring series only the current occurrence moves; the series goes on.
+// moveTo reschedules t to date (YYYY-MM-DD), keeping its time of day. A
+// recurring series moves as a whole and repeats from its new date, with its
+// deadline and start moved by as many days, as OpenTodo's app moves it.
 func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	now := m.today()
 	if t.Due != nil && t.Due.Date == date {
@@ -122,6 +124,12 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	dayName := agenda.DayTitle(date, now)
 	if i := strings.Index(dayName, " · "); i > 0 {
 		dayName = dayName[:i]
+	}
+	series := t.IsSeries() && t.Due != nil
+	if series && m.snap != nil {
+		if why := agenda.SeriesDateTaken(m.snap.Tasks, t, date); why != "" {
+			return m.flash(seriesDateRefusal(t, dayName, why), true)
+		}
 	}
 	// The selection stays in its section: when the task leaves it (overdue
 	// to today, or another day in Upcoming), select the next task in place.
@@ -132,31 +140,55 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	if t.Due != nil {
 		newDue.Time, newDue.TZ = t.Due.Time, t.Due.TZ
 	}
-	var oldDue any // nil clears the due date on undo
+	fields, old := map[string]any{"due": newDue}, map[string]any{"due": nil} // nil clears on undo
 	if t.Due != nil {
-		oldDue = *t.Due
+		old["due"] = *t.Due
+	}
+	ok := "Moved " + quote(t) + " to " + dayName
+	if series {
+		ok += ", and it repeats from there"
+		if t.Deadline != nil {
+			fields["deadline"], old["deadline"] = agenda.ShiftDate(*t.Deadline, t.Due.Date, date), *t.Deadline
+		}
+		if t.Start != nil && *t.Start != "someday" {
+			fields["start"], old["start"] = agenda.ShiftDate(*t.Start, t.Due.Date, date), *t.Start
+		}
 	}
 	st := m.st
 	return m.run(t.ID, "→ "+dayName, func(ctx context.Context) actionMsg {
-		ok := "Moved " + quote(t) + " to " + dayName
-		if t.IsSeries() && t.Due != nil {
-			rec, err := st.API.UpdateOccurrence(ctx, t.ID, t.Due.Date, map[string]any{"due": newDue})
-			if err != nil {
-				return actionMsg{err: fmt.Errorf("move %s: %w", quote(t), err)}
+		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
+			var e *api.Error
+			if errors.As(err, &e) && e.Code == "series_date_taken" {
+				return actionMsg{err: errors.New(seriesDateRefusal(t, dayName, takenState(e.Message)))}
 			}
-			return actionMsg{ok: ok + " (this occurrence)", undo: &undoEntry{desc: "move " + quote(t), run: func(ctx context.Context) error {
-				_, err := st.API.UpdateTask(ctx, rec.ID, map[string]any{"due": oldDue})
-				return err
-			}}}
-		}
-		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"due": newDue}); err != nil {
 			return actionMsg{err: fmt.Errorf("move %s: %w", quote(t), err)}
 		}
 		return actionMsg{ok: ok, undo: &undoEntry{desc: "move " + quote(t), run: func(ctx context.Context) error {
-			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"due": oldDue})
+			_, err := st.API.UpdateTask(ctx, t.ID, old)
 			return err
 		}}}
 	})
+}
+
+// takenState reads the state from the server's series_date_taken message.
+func takenState(msg string) string {
+	for _, s := range [][2]string{{"already done", "done"}, {"was skipped", "skipped"}, {"was moved", "moved"}} {
+		if strings.Contains(msg, s[0]) {
+			return s[1]
+		}
+	}
+	return ""
+}
+
+// seriesDateRefusal explains why series t can't move to day: its occurrence
+// there is done, skipped or already on its own, as a record (why), or, when the
+// server refused and didn't say, one of those.
+func seriesDateRefusal(t api.Task, day, why string) string {
+	what := map[string]string{"done": "is already done", "skipped": "was skipped", "moved": "is already on its own (↻¹)"}[why]
+	if what == "" {
+		what = "is already done, skipped or on its own"
+	}
+	return "Can't move " + quote(t) + " to " + day + ": that day's occurrence " + what
 }
 
 // groupAfter is the group of the current view t would be listed in once due

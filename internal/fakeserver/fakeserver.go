@@ -319,6 +319,11 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 		t["deleted_at"] = float64(time.Now().UnixMilli())
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPatch:
+		if state := s.dateTaken(t, body["due"]); state != "" {
+			fail(w, 409, "series_date_taken", "task.due: the occurrence of that date "+state+
+				", so this recurring task cannot move there; choose another date")
+			return
+		}
 		if c, ok := body["completed_at"]; ok && c != nil && t["recurrence"] != nil && t["completed_at"] == nil {
 			// Completing a series: record the occurrence, move the series on.
 			due := t["due"].(map[string]any)
@@ -335,6 +340,35 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 	default:
 		fail(w, 405, "method_not_allowed", "")
 	}
+}
+
+// dateTaken says why series t can't be moved to due, as OpenTodo refuses it:
+// the occurrence there "is already done", "was skipped" or "was moved". It is
+// "" when t isn't a series, due doesn't change its date, or the date is free.
+func (s *Server) dateTaken(t map[string]any, due any) string {
+	d, ok := due.(map[string]any)
+	if !ok || t["recurrence"] == nil {
+		return ""
+	}
+	date, _ := d["date"].(string)
+	if cur, _ := t["due"].(map[string]any); cur != nil && cur["date"] == date {
+		return ""
+	}
+	for _, id := range s.order {
+		r := s.tasks[id]
+		if r["series_id"] != t["id"] || r["occurrence_date"] != date || r["deleted_at"] != nil {
+			continue
+		}
+		switch {
+		case r["skipped"] == true:
+			return "was skipped"
+		case r["completed_at"] != nil:
+			return "is already done"
+		default:
+			return "was moved"
+		}
+	}
+	return ""
 }
 
 // record0 creates the occurrence record of series t on date.
