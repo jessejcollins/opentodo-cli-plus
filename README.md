@@ -1,30 +1,35 @@
-# otclip: OpenTodo in your terminal
+# otclip: OpenTodo CLI Plus
 
-otclip is a fast, keyboard-driven terminal client for
-[OpenTodo](https://open-todo.app), the self-hosted task manager. It is built for
-the daily loop: work through **Today**, push things to tomorrow, skip a repeat,
-pull something forward from **Upcoming**, and capture new tasks without
-touching the mouse.
+OpenTodo in your terminal. otclip is a fast, keyboard-driven terminal client
+for [OpenTodo](https://open-todo.app), the self-hosted task manager. It is
+built for the daily loop: work through **Today**, push things to tomorrow,
+skip a repeat, pull something forward from **Upcoming**, and capture new tasks
+without touching the mouse.
 
 ```text
-  ◆ OpenTodo     Today  6     Upcoming  4                🔒 encrypted  ·  todo.example.com
+  ◆ OpenTodo     Today  6     Upcoming  4              🔒 encrypted  ·  todo.example.com
   ──────────────────────────────────────────────────────────────────────────────────────
 
   Overdue  1
 
-  ┃ ○  Pay rent                                                                  Dec 3
+  ┃ ○  Pay rent                                                                    Dec 4
   ┃    #Home
 
-  Today · Sat Dec 5  4
+  Today · Sun Dec 6  4
 
-    ○  Standup notes                                                          ↻  09:30
+    ○  Standup notes                                                            ↻  09:30
        #Work
     ○  Email Sam about the offsite
        #Work ⚑ due today
-    ○  Water the plants                                                              ↻
+    ○  Water the plants                                                                ↻
        @errands
     ○  Buy milk
        @errands ◷ 15m
+
+  This Evening  1
+
+    ○  Read chapter 3
+       Inbox
 
   ──────────────────────────────────────────────────────────────────────────────────────
   ✓  Completed “Book the plumber”
@@ -34,7 +39,8 @@ touching the mouse.
 
 - **Today and Upcoming views** grouped by day, with overdue tasks first.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
-  to any date, set priority, rename and delete, all with **undo**.
+  to any date or another project, set priority, rename and delete, all with
+  **undo**.
 - **Quick-add** in the same language as OpenTodo's
   (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
@@ -59,7 +65,8 @@ touching the mouse.
 - An OpenTodo server (otclip is developed against OpenTodo v1.15) and an
   account on it.
 - An API token for that account (see [Set up](#set-up-with-otclip-init)).
-- To build from source: Go 1.26 or later.
+- Nothing else to install if you [download otclip](#download-a-ready-made-program).
+  To build it from source instead: Go 1.26 or later.
 - A terminal with Unicode symbols and colour. Most of otclip uses your
   terminal's own palette, so it follows your light or dark theme; the
   keycaps and labels use Dracula colours, which look best with true colour
@@ -67,6 +74,51 @@ touching the mouse.
   approximated elsewhere.
 
 ## Install
+
+### Download a ready-made program
+
+Each [release](https://github.com/jessejcollins/opentodo-cli-plus/releases)
+has otclip ready to run, so you don't need Go or a build. Pick the file for
+your system:
+
+| System                     | File                       |
+| -------------------------- | -------------------------- |
+| Linux, x86-64              | `otclip-linux-amd64`       |
+| Linux, ARM 64-bit (Pi…)    | `otclip-linux-arm64`       |
+| macOS, Apple silicon       | `otclip-darwin-arm64`      |
+| macOS, Intel               | `otclip-darwin-amd64`      |
+| Windows, x86-64            | `otclip-windows-amd64.exe` |
+| Windows, ARM               | `otclip-windows-arm64.exe` |
+
+On **Linux or macOS**, set `FILE` to the file for your system, then download
+it, check it against the release's `checksums.txt`, and install it as
+`otclip` in `~/.local/bin` (make sure that folder is on your `PATH`, or use
+`/usr/local/bin`):
+
+```sh
+FILE=otclip-linux-amd64
+URL=https://github.com/jessejcollins/opentodo-cli-plus/releases/latest/download
+curl -fL -O "$URL/$FILE" -O "$URL/checksums.txt"
+grep " $FILE\$" checksums.txt | sha256sum -c    # macOS: | shasum -a 256 -c
+chmod +x "$FILE" && mkdir -p ~/.local/bin && mv "$FILE" ~/.local/bin/otclip
+otclip version
+```
+
+The check prints the file name and `OK`; if it prints anything else, don't
+use the file. On macOS, a file downloaded with a browser instead of `curl` is
+blocked the first time ("cannot be verified"); clear that with
+`xattr -d com.apple.quarantine otclip`.
+
+On **Windows**, download the `.exe`, rename it to `otclip.exe`, and put it in
+a folder on your `PATH`. Run it in Windows Terminal. Windows may warn about an
+unrecognised app the first time; choose **More info → Run anyway**.
+
+To update, install the new release the same way. Your settings and stored
+encryption key are kept.
+
+### Build from source
+
+With Go 1.26 or later:
 
 ```sh
 go install github.com/jessejcollins/opentodo-cli-plus/cmd/otclip@latest
@@ -165,9 +217,9 @@ something isn't working.
 - The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
 - The **bar** at the bottom shows each key as a coloured keycap, using the
   [Dracula](https://draculatheme.com) palette: green to complete, orange for
-  tomorrow, yellow for today, pink to skip, cyan to move, purple for a new
-  task and red to delete. It shows only the shortcuts that apply to the selected
-  task. `s` appears only for repeating tasks, `T` disappears when a task is
+  tomorrow, yellow for today, pink to skip, cyan to move or edit, purple for a
+  new task and red to delete. It shows only the shortcuts that apply to the
+  selected task, as many as fit the width. `s` appears only for repeating tasks, `T` disappears when a task is
   already due today, `t` when it's already due tomorrow, and `u` appears once
   there is something to undo. Press `?` for every key.
 - Press `v` for a **compact view** with one line per task, and `v` again to go
@@ -175,28 +227,28 @@ something isn't working.
 
 ### Keys
 
-| Key                 | Action                                                      |
-| ------------------- | ----------------------------------------------------------- |
-| `c` or `x`          | complete (a repeating task moves on to its next date)       |
-| `t`                 | move to tomorrow                                            |
-| `T`                 | move to today                                               |
-| `s`                 | skip this occurrence (repeating tasks only)                 |
-| `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, … |
-| `p`                 | move to another project (or the Inbox)                      |
-| `n` or `a`          | new task (quick-add)                                        |
-| `e`                 | edit the title                                              |
-| `1` `2` `3` `4`     | set the priority                                            |
-| `D`                 | delete (asks first; the task goes to OpenTodo's Trash)      |
-| `u`                 | undo the last change (repeatable)                           |
-| `enter`             | show or hide details: notes, project, labels, repeat rule   |
-| `tab` / `shift+tab` | switch between Today and Upcoming                           |
-| `j` `k` or `↓` `↑`  | move down and up                                            |
-| `g` / `G`           | first / last task                                           |
-| `ctrl+d` / `ctrl+u` | half a page down / up                                       |
-| `v`                 | compact or roomy view                                       |
-| `r`                 | refresh now (otclip also refreshes every 2 minutes)         |
-| `?`                 | all keys                                                    |
-| `q`                 | quit                                                        |
+| Key                 | Action                                                         |
+| ------------------- | -------------------------------------------------------------- |
+| `c` or `x`          | complete (a repeating task moves on to its next date)          |
+| `t`                 | move to tomorrow                                               |
+| `T`                 | move to today                                                  |
+| `s`                 | skip this occurrence (repeating tasks only)                    |
+| `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, …    |
+| `p`                 | move to another project (or the Inbox)                         |
+| `n` or `a`          | new task (quick-add)                                           |
+| `e`                 | edit the title                                                 |
+| `1` `2` `3` `4`     | set the priority                                               |
+| `D` or `delete`     | delete (asks first; the task goes to OpenTodo's Trash)         |
+| `u` or `ctrl+z`     | undo the last change (repeatable)                              |
+| `enter` or `space`  | show or hide details: notes, project, labels, repeat rule      |
+| `tab` / `shift+tab` | switch between Today and Upcoming (also `l` `h`, `→` `←`)      |
+| `j` `k` or `↓` `↑`  | move down and up                                               |
+| `g` / `G`           | first / last task (also `home` / `end`)                        |
+| `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                   |
+| `v`                 | compact or roomy view                                          |
+| `r` or `ctrl+r`     | refresh now (otclip also refreshes every 2 minutes by default) |
+| `?`                 | all keys                                                       |
+| `q`                 | quit                                                           |
 
 Actions are **optimistic**. The task is marked at once (`✓ done`,
 `→ Tomorrow`) and the selection moves to the next task, so `c c c` completes
@@ -235,11 +287,11 @@ Call mom tomorrow 4pm p1 #Family @phone every week
 
 A preview under the input shows the title and what was understood (date,
 priority, project, labels, repeat rule) before you press `enter`. A task
-added in **Today** without a date is due today. In **Upcoming** it goes to
-the Inbox unless you give it a date.
+added in **Today** without a date is due today. One added in **Upcoming**
+without a date stays undated, so it won't appear in either view.
 
 By default (`quick_add = "auto"`) otclip uses your server's own parser, which
-knows the full grammar and your language. On an **encrypted** account it uses
+knows the full grammar. On an **encrypted** account it uses
 a built-in parser instead, because sending the line to the server would
 reveal the title. The built-in parser understands:
 
@@ -329,8 +381,8 @@ otclip looks for the API token in this order and uses the first it finds:
 
 1. **`OPENTODO_TOKEN`** in the environment. otclip stores nothing. This is
    handy for a one-off run: `OPENTODO_TOKEN=ot_… otclip`.
-2. **`token_command`**: a command run through your shell. The first line it
-   prints is the token. Some examples:
+2. **`token_command`**: a command, run with `sh -c` (`cmd /C` on Windows).
+   The first line it prints is the token. Some examples:
 
    ```sh
    pass show opentodo/token                         # pass
@@ -357,8 +409,8 @@ you set in OpenTodo, not your login password. otclip then:
 1. fetches your wrapped key record from the server,
 2. derives a key from the passphrase on your machine (PBKDF2-SHA-256, at
    least 600,000 iterations) and unwraps your account key with it (AES-KW),
-3. stores the account key in an owner-only file under
-   `~/.config/otclip/keys/`, the same approach as the official `ot` CLI.
+3. stores the account key in an owner-only file in a `keys` folder next to
+   the config file, the same approach as OpenTodo's official `ot` CLI.
 
 The passphrase is never stored or sent anywhere. If you've lost it, use
 `otclip unlock --recovery` with your recovery key.
