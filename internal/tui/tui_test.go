@@ -182,8 +182,8 @@ func TestTodayView(t *testing.T) {
 				t.Errorf("encrypted=%v: screen lacks %q:\n%s", encrypted, want, s)
 			}
 		}
-		if c := h.model().counts; c[viewToday] != 6 || c[viewUpcoming] != 4 {
-			t.Errorf("encrypted=%v: counts = %v, want 6 today and 4 upcoming", encrypted, c)
+		if c := h.model().counts; c[viewToday] != 6 || c[viewUpcoming] != 5 {
+			t.Errorf("encrypted=%v: counts = %v, want 6 today and 5 upcoming", encrypted, c)
 		}
 		for _, absent := range []string{"Already done", "Someday idea", "Dentist", "enc:"} {
 			if strings.Contains(s, absent) {
@@ -568,5 +568,164 @@ func TestSearch(t *testing.T) {
 		if strings.Contains(w, "pass") || strings.Contains(w, "SOMEDAY") {
 			t.Errorf("search text sent: %s", w)
 		}
+	}
+}
+
+// line returns the listed line of the task titled title.
+func (h *harness) line(title string) line {
+	h.t.Helper()
+	for _, l := range h.model().lines {
+		if l.kind == lineTask && l.task.Title == title {
+			return l
+		}
+	}
+	h.t.Fatalf("task %q not listed:\n%s", title, h.screen())
+	return line{}
+}
+
+func TestSubtasksNestWithProgress(t *testing.T) {
+	h := newHarness(t, true)
+	h.key("tab") // Upcoming: Plan the trip and its subtask Book a hotel share Dec 12
+	if l := h.line("Plan the trip"); l.depth != 0 {
+		t.Fatalf("parent at depth %d", l.depth)
+	}
+	m := h.model()
+	for i, l := range m.lines {
+		if l.kind == lineTask && l.task.Title == "Plan the trip" {
+			if next := m.lines[i+1]; next.task.Title != "Book a hotel" || next.depth != 1 {
+				t.Fatalf("after the parent: %q at depth %d", next.task.Title, next.depth)
+			}
+		}
+	}
+	s := h.screen()
+	if !strings.Contains(s, "◔ 1/3") {
+		t.Errorf("no progress on the parent:\n%s", s)
+	}
+	if strings.Contains(s, "↳ Plan the trip") {
+		t.Errorf("a nested subtask names its parent:\n%s", s)
+	}
+	// Details list the subtasks, done or not.
+	h.selectTask("Plan the trip")
+	h.key("enter")
+	s = h.screen()
+	for _, want := range []string{"1 of 3 done", "○ Book a hotel", "○ Book flights", "✓ Check passport dates"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("details lack %q:\n%s", want, s)
+		}
+	}
+	// Listed away from its parent, a subtask names it.
+	h.key("esc", "/", "hotel", "enter")
+	if !strings.Contains(h.screen(), "↳ Plan the trip") {
+		t.Errorf("search result doesn't name its parent:\n%s", h.screen())
+	}
+}
+
+func TestCompleteParentTakesSubtasks(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("c")
+	if s := h.screen(); !strings.Contains(s, "Completed “Plan the trip” and 2 subtasks") {
+		t.Errorf("no confirmation:\n%s", s)
+	}
+	for _, title := range []string{"Plan the trip", "Book a hotel", "Book flights"} {
+		if h.serverTask(title)["completed_at"] == nil {
+			t.Errorf("%s still open", title)
+		}
+	}
+	if h.listed("Book a hotel") {
+		t.Error("completed subtask still listed")
+	}
+	h.key("u")
+	for _, title := range []string{"Plan the trip", "Book a hotel", "Book flights"} {
+		if h.serverTask(title)["completed_at"] != nil {
+			t.Errorf("undo left %s completed", title)
+		}
+	}
+	if !h.listed("Book a hotel") {
+		t.Error("reopened subtask not listed")
+	}
+}
+
+func TestLastSubtaskOffersToCompleteParent(t *testing.T) {
+	for _, answer := range []string{"enter", "n"} {
+		h := newHarness(t, false)
+		id, _ := h.srv.TaskByTitle("Book flights")
+		if _, err := h.model().st.API.CompleteTask(context.Background(), id); err != nil {
+			t.Fatal(err)
+		}
+		h.key("r", "tab")
+		h.selectTask("Book a hotel")
+		h.key("c")
+		if s := h.screen(); !strings.Contains(s, "All subtasks done. Complete “Plan the trip” too?") {
+			t.Fatalf("no offer:\n%s", s)
+		}
+		h.key(answer)
+		parentDone := h.serverTask("Plan the trip")["completed_at"] != nil
+		if parentDone != (answer == "enter") {
+			t.Errorf("answer %s: parent completed = %v", answer, parentDone)
+		}
+		if h.model().mode != modeNormal {
+			t.Errorf("answer %s: still asking", answer)
+		}
+	}
+}
+
+func TestKeptSubtasksAreNotListed(t *testing.T) {
+	h := newHarness(t, false)
+	// Something completed only the parent: its open subtasks are kept.
+	id, _ := h.srv.TaskByTitle("Plan the trip")
+	if _, err := h.model().st.API.CompleteTask(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	h.key("r", "tab")
+	if h.listed("Book a hotel") {
+		t.Error("a kept subtask is listed")
+	}
+	if c := h.model().counts[viewUpcoming]; c != 3 {
+		t.Errorf("upcoming count = %d, want 3", c)
+	}
+}
+
+func TestAddSubtask(t *testing.T) {
+	h := newHarness(t, true)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("A")
+	if s := h.screen(); !strings.Contains(s, "+ Subtask of “Plan the trip”") || !strings.Contains(s, "in #Home") {
+		t.Fatalf("no subtask prompt:\n%s", s)
+	}
+	h.key("Pack the bags #Work", "enter")
+	trip, _ := h.srv.TaskByTitle("Plan the trip")
+	_, home := h.srv.TaskByTitle("Plan the trip")
+	got := h.serverTask("Pack the bags")
+	if got["parent_id"] != trip || got["project_id"] != home["project_id"] || got["due"] != nil {
+		t.Fatalf("created %+v", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "Added subtask “Pack the bags” to “Plan the trip”") || !strings.Contains(s, "parent’s project") {
+		t.Errorf("no confirmation:\n%s", s)
+	}
+	if !strings.Contains(h.screen(), "◔ 1/4") {
+		t.Errorf("progress not updated:\n%s", h.screen())
+	}
+}
+
+func TestDeleteParentTakesSubtasks(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("D")
+	if s := h.screen(); !strings.Contains(s, "Delete “Plan the trip” and its 3 subtasks?") {
+		t.Fatalf("no warning:\n%s", s)
+	}
+	h.key("y")
+	for _, title := range []string{"Plan the trip", "Book a hotel", "Book flights", "Check passport dates"} {
+		if h.serverTask(title)["deleted_at"] == nil {
+			t.Errorf("%s not deleted", title)
+		}
+	}
+	h.key("u")
+	if h.serverTask("Book a hotel")["deleted_at"] != nil || !h.listed("Book a hotel") {
+		t.Error("undo did not restore the subtask")
 	}
 }

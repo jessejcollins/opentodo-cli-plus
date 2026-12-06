@@ -258,8 +258,15 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if t.Estimate != nil && *t.Estimate > 0 {
 		what = append(what, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
 	}
+	if pr, ok := m.progress[t.ID]; ok {
+		what = append(what, progressRing(pr))
+	}
+	if p, ok := m.parentOf(t); ok && l.depth == 0 {
+		// Listed away from its parent: say whose subtask it is.
+		what = append(what, sDim.Render("↳ "+ansi.Truncate(p.Title, 30, "…")))
+	}
 
-	prefix := bar + box + "  "
+	prefix := bar + strings.Repeat("   ", min(l.depth, 4)) + box + "  "
 	right := strings.Join(when, "  ")
 	style := func(title string) string {
 		switch {
@@ -320,6 +327,30 @@ func (m Model) highlight(lines []string, selected bool, w int) []string {
 	return out
 }
 
+// progressRing is a task's subtask progress, “◔ 1/3”, with a ring that fills
+// as OpenTodo's does.
+func progressRing(p agenda.Progress) string {
+	ring := "○"
+	switch {
+	case p.Total > 0 && p.Done >= p.Total:
+		return sOK.Render(fmt.Sprintf("● %d/%d", p.Done, p.Total))
+	case 2*p.Done >= p.Total && p.Done > 0:
+		ring = "◑"
+	case p.Done > 0:
+		ring = "◔"
+	}
+	return sDim.Render(fmt.Sprintf("%s %d/%d", ring, p.Done, p.Total))
+}
+
+// parentOf returns t's parent when it has one that isn't deleted.
+func (m Model) parentOf(t api.Task) (api.Task, bool) {
+	if t.ParentID == nil || *t.ParentID == "" {
+		return api.Task{}, false
+	}
+	p, ok := m.byID[*t.ParentID]
+	return p, ok && p.DeletedAt == nil
+}
+
 func (m Model) renderDetails(t api.Task, w int) string {
 	now := m.today()
 	inner := max(10, w-4)
@@ -347,13 +378,7 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	} else if t.IsOccurrenceRecord() {
 		add("Repeats", "one occurrence of a series")
 	}
-	project := "Inbox"
-	if t.ProjectID != nil && m.snap != nil {
-		if p, ok := m.snap.Projects[*t.ProjectID]; ok {
-			project = p.Name
-		}
-	}
-	add("Project", project)
+	add("Project", m.projectName(t.ProjectID))
 	if m.snap != nil && len(t.Labels) > 0 {
 		var ls []string
 		for _, id := range t.Labels {
@@ -367,6 +392,32 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	if t.Estimate != nil {
 		add("Estimate", formatMinutes(*t.Estimate))
 	}
+	if p, ok := m.parentOf(t); ok {
+		v := p.Title
+		if p.CompletedAt != nil {
+			v += sDim.Render("  (completed)")
+		}
+		add("Parent", v)
+	}
+	if pr, ok := m.progress[t.ID]; ok && m.snap != nil {
+		add("Subtasks", fmt.Sprintf("%d of %d done", pr.Done, pr.Total)+sDim.Render("   A adds one"))
+		const shown = 6
+		subs := agenda.Children(m.snap.Tasks, t.ID)
+		for i, c := range subs {
+			if i == shown {
+				rows = append(rows, strings.Repeat(" ", 10)+sDim.Render(fmt.Sprintf("… and %d more", len(subs)-shown)))
+				break
+			}
+			mark, title := prioColor[clampPrio(c.Priority)].Render("○"), c.Title
+			if c.CompletedAt != nil {
+				mark, title = sOK.Render("✓"), sDim.Render(c.Title)
+			}
+			if _, ok := m.progress[c.ID]; ok {
+				title += "  " + progressRing(m.progress[c.ID])
+			}
+			rows = append(rows, strings.Repeat(" ", 10)+mark+" "+ansi.Truncate(title, max(1, inner-12), "…"))
+		}
+	}
 	if d := strings.TrimSpace(t.Description); d != "" {
 		wrapped := lipgloss.NewStyle().Width(inner).Render(d)
 		ls := strings.Split(wrapped, "\n")
@@ -378,14 +429,28 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	return sDetails.Width(w).Render(strings.Join(rows, "\n"))
 }
 
+// projectName is a project's name, or "Inbox" for none.
+func (m Model) projectName(id *string) string {
+	if id != nil && m.snap != nil {
+		if p, ok := m.snap.Projects[*id]; ok {
+			return "#" + p.Name
+		}
+	}
+	return "Inbox"
+}
+
 func (m Model) renderFooter(w int) string {
 	rule := sRule.Render(strings.Repeat("─", w))
 	var top, bottom string
 	switch m.mode {
-	case modeAdd:
+	case modeAdd, modeAddSubtask:
 		top = sPrompt.Render("+ New task  ") + m.input.View()
 		hint := keyHint("enter", "add") + "   " + keyHint("esc", "cancel")
-		if m.view == viewToday {
+		switch {
+		case m.mode == modeAddSubtask:
+			top = sPrompt.Render("+ Subtask of "+quote(m.target)+"  ") + m.input.View()
+			hint += sDim.Render("    in " + m.projectName(m.target.ProjectID) + ", no date unless you type one")
+		case m.view == viewToday:
 			hint += sDim.Render("    no date → today")
 		}
 		if !m.opt.ServerQuickAdd {
@@ -423,8 +488,15 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    type to filter")
 	case modeConfirmDelete:
-		top = sErr.Render("Delete " + quote(m.target) + "?")
+		what := quote(m.target)
+		if n := len(m.snap.Descendants(m.target.ID)); n > 0 {
+			what += " and its " + plural(n, "subtask")
+		}
+		top = sErr.Render("Delete " + what + "?")
 		bottom = keyHint("y", "delete") + "   " + keyHint("any other key", "cancel")
+	case modeConfirmParent:
+		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
+		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")
 	default:
 		switch {
 		case m.status != "" && m.statusErr:

@@ -34,6 +34,7 @@ type Server struct {
 	key      []byte
 	nextID   int
 	scope    string
+	keepOpen bool
 	// review is the personal review row's registers (today's focus), written
 	// through sync with last-writer-wins on (ts, device).
 	review  map[string]register
@@ -54,6 +55,8 @@ type Options struct {
 	Iterations int // default 600000
 	// Scope is the token's access level: "full" (default) or "read".
 	Scope string
+	// KeepOpenSubtasks is the account's "keep open subtasks" setting.
+	KeepOpenSubtasks bool
 }
 
 type register struct {
@@ -64,7 +67,7 @@ type register struct {
 
 // New starts a fake server seeded with a realistic week of tasks.
 func New(opt Options) (*Server, error) {
-	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full")}
+	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks}
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
@@ -178,6 +181,8 @@ func (s *Server) seed(today time.Time) {
 	add("Weekly review", map[string]any{"due": map[string]any{"date": d(3)}, "recurrence": "every week", "project_id": work})
 	trip := add("Plan the trip", map[string]any{"due": map[string]any{"date": d(10)}, "project_id": home})
 	add("Book flights", map[string]any{"parent_id": trip, "project_id": home})
+	add("Book a hotel", map[string]any{"parent_id": trip, "project_id": home, "due": map[string]any{"date": d(10)}})
+	add("Check passport dates", map[string]any{"parent_id": trip, "project_id": home, "completed_at": today.UnixMilli()})
 	add("Someday idea", map[string]any{})
 }
 
@@ -217,8 +222,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/me":
 		me := map[string]any{"user": map[string]any{"id": "u1", "name": "Ada", "email": "ada@example.com"},
-			"auth":       map[string]any{"method": "token", "scope": s.scope},
-			"encryption": map[string]any{"enabled": s.record != nil, "keyVersion": 0},
+			"auth":               map[string]any{"method": "token", "scope": s.scope},
+			"keep_open_subtasks": s.keepOpen,
+			"encryption":         map[string]any{"enabled": s.record != nil, "keyVersion": 0},
 			"closed_list": map[string]any{"limit": 0, "focus_date": s.review["focus_date"].value, "focus": s.review["focus"].value,
 				"slots_date": "", "slots": ""}}
 		if s.record != nil {
@@ -271,6 +277,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"tasks": out})
 	case path == "/tasks" && r.Method == http.MethodPost:
 		delete(body, "id")
+		if p, ok := body["parent_id"].(string); ok && p != "" {
+			parent, ok := s.tasks[p]
+			switch {
+			case !ok || parent["deleted_at"] != nil:
+				fail(w, 400, "invalid_input", "parent task not found")
+				return
+			case parent["project_id"] != body["project_id"]:
+				fail(w, 400, "invalid_input", "parent must be in the same project")
+				return
+			}
+		}
 		id := s.id("t")
 		t := map[string]any{"id": id, "title": "", "priority": 4, "labels": []any{}, "position": float64(time.Now().UnixMilli()),
 			"completed_at": nil, "deleted_at": nil}

@@ -1,6 +1,7 @@
 package agenda
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -199,5 +200,85 @@ func TestSearch(t *testing.T) {
 	}
 	if g := Search(tasks, today, "   "); len(g.Tasks) != 0 {
 		t.Fatalf("an empty query matched %v", ids(g))
+	}
+}
+
+func child(id, parent, due string, f func(*api.Task)) api.Task {
+	return task(id, due, func(t *api.Task) {
+		t.ParentID = ptr(parent)
+		if f != nil {
+			f(t)
+		}
+	})
+}
+
+func TestNest(t *testing.T) {
+	tasks := []api.Task{
+		task("a", "", nil),
+		child("a2", "a", "", nil),
+		child("b1", "b", "", nil), // parent listed after it
+		task("b", "", nil),
+		child("a1", "a", "", nil),
+		child("a1x", "a1", "", nil),
+		child("orphan", "elsewhere", "", nil),
+		child("loop1", "loop2", "", nil),
+		child("loop2", "loop1", "", nil),
+	}
+	got, depth := Nest(tasks)
+	want := []string{"a", "a2", "a1", "a1x", "b", "b1", "orphan", "loop1", "loop2"}
+	wantDepth := []int{0, 1, 1, 2, 0, 1, 0, 0, 1}
+	if len(got) != len(want) {
+		t.Fatalf("got %d tasks", len(got))
+	}
+	for i := range want {
+		if got[i].ID != want[i] || depth[i] != wantDepth[i] {
+			t.Fatalf("at %d: %s depth %d; want %s depth %d", i, got[i].ID, depth[i], want[i], wantDepth[i])
+		}
+	}
+}
+
+func TestProgressAndChildren(t *testing.T) {
+	done := func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }
+	tasks := []api.Task{
+		task("p", "", nil),
+		child("c3", "p", "", func(t *api.Task) { t.Position = 3 }),
+		child("c1", "p", "", func(t *api.Task) { done(t); t.Position = 1 }),
+		child("c2", "p", "", func(t *api.Task) { t.Position = 2 }),
+		child("gone", "p", "", func(t *api.Task) { t.DeletedAt = ptr(int64(1)) }),
+		child("g", "c2", "", nil),
+	}
+	pr := ProgressOf(tasks)
+	if pr["p"] != (Progress{Done: 1, Total: 3}) || pr["c2"] != (Progress{Total: 1}) {
+		t.Fatalf("progress = %+v", pr)
+	}
+	if _, ok := pr["c3"]; ok {
+		t.Error("a task without subtasks has progress")
+	}
+	kids := Children(tasks, "p")
+	if len(kids) != 3 || kids[0].ID != "c2" || kids[1].ID != "c3" || kids[2].ID != "c1" {
+		t.Fatalf("children = %v", kids)
+	}
+}
+
+func TestWithoutKept(t *testing.T) {
+	done := func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }
+	tasks := []api.Task{
+		task("done", "2026-12-05", done),
+		child("kept", "done", "2026-12-05", nil),
+		child("kept-deep", "kept", "2026-12-05", nil),
+		child("finished", "done", "2026-12-05", done),
+		task("deleted", "", func(t *api.Task) { t.DeletedAt = ptr(int64(1)); done(t) }),
+		child("free", "deleted", "2026-12-05", nil), // a deleted parent ends the walk
+		child("missing", "nowhere", "2026-12-05", nil),
+		task("open", "", nil),
+		child("listed", "open", "2026-12-05", nil),
+	}
+	var got []string
+	for _, x := range WithoutKept(tasks) {
+		got = append(got, x.ID)
+	}
+	want := "done finished deleted free missing open listed"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("got %v, want %s", got, want)
 	}
 }
