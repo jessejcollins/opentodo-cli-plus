@@ -1,0 +1,406 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
+)
+
+var now = time.Date(2026, 12, 2, 10, 0, 0, 0, time.Local) // a Wednesday
+
+type harness struct {
+	t   *testing.T
+	srv *fakeserver.Server
+	m   tea.Model
+}
+
+func newHarness(t *testing.T, encrypted bool) *harness {
+	t.Helper()
+	opt := fakeserver.Options{Today: now}
+	if encrypted {
+		opt.Passphrase, opt.Iterations = "pw", 1000
+	}
+	srv, err := fakeserver.New(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+	c, _ := api.New(srv.URL, fakeserver.Token, "test")
+	me, err := c.Me(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.New(c, me, srv.Key())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Store: st, Now: func() time.Time { return now }, UpcomingDays: 14})
+	h := &harness{t: t, srv: srv, m: m}
+	h.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	h.drain(m.Init())
+	return h
+}
+
+// drain runs commands and feeds their messages back, the way the Bubble Tea
+// runtime would. Timers (status, refresh, debounce) and spinner frames are
+// dropped so the test does not wait on them.
+func (h *harness) drain(cmd tea.Cmd) {
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
+		}
+		ch := make(chan tea.Msg, 1)
+		go func() { ch <- c() }()
+		var msg tea.Msg
+		select {
+		case msg = <-ch:
+		case <-time.After(120 * time.Millisecond):
+			continue
+		}
+		switch msg := msg.(type) {
+		case nil, spinner.TickMsg:
+			continue
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+			continue
+		}
+		var next tea.Cmd
+		h.m, next = h.m.Update(msg)
+		queue = append(queue, next)
+	}
+}
+
+func (h *harness) send(msg tea.Msg) {
+	var cmd tea.Cmd
+	h.m, cmd = h.m.Update(msg)
+	h.drain(cmd)
+}
+
+func (h *harness) key(keys ...string) {
+	for _, k := range keys {
+		switch k {
+		case "enter":
+			h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+		case "esc":
+			h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+		case "tab":
+			h.send(tea.KeyPressMsg{Code: tea.KeyTab})
+		default:
+			for _, r := range k {
+				h.send(tea.KeyPressMsg{Code: r, Text: string(r)})
+			}
+		}
+	}
+}
+
+func (h *harness) screen() string {
+	return ansi.Strip(h.m.View().Content)
+}
+
+func (h *harness) model() Model { return h.m.(Model) }
+
+// listed reports whether a task titled title is in the current view.
+func (h *harness) listed(title string) bool {
+	for _, l := range h.model().lines {
+		if l.kind == lineTask && l.task.Title == title {
+			return true
+		}
+	}
+	return false
+}
+
+// selectTask moves the cursor onto the task titled title.
+func (h *harness) selectTask(title string) {
+	h.t.Helper()
+	m := h.model()
+	for i, l := range m.lines {
+		if l.kind == lineTask && l.task.Title == title {
+			m.cursor, m.selID = i, l.task.ID
+			h.m = m
+			return
+		}
+	}
+	h.t.Fatalf("task %q not listed:\n%s", title, h.screen())
+}
+
+func (h *harness) selectedTitle() string {
+	t, _ := h.model().selected()
+	return t.Title
+}
+
+func (h *harness) serverTask(title string) map[string]any {
+	h.t.Helper()
+	_, t := h.srv.TaskByTitle(title)
+	if t == nil {
+		h.t.Fatalf("no task %q on the server", title)
+	}
+	return t
+}
+
+func dueDate(t map[string]any) string {
+	if d, ok := t["due"].(map[string]any); ok {
+		return d["date"].(string)
+	}
+	return ""
+}
+
+func TestTodayView(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		s := h.screen()
+		for _, want := range []string{"Overdue", "Pay rent", "Today · Wed Dec 2", "Standup notes", "09:30",
+			"This Evening", "Read chapter 3", "#Work", "@errands", "Upcoming"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("encrypted=%v: screen lacks %q:\n%s", encrypted, want, s)
+			}
+		}
+		if c := h.model().counts; c[viewToday] != 6 || c[viewUpcoming] != 4 {
+			t.Errorf("encrypted=%v: counts = %v, want 6 today and 4 upcoming", encrypted, c)
+		}
+		for _, absent := range []string{"Already done", "Someday idea", "Dentist", "enc:"} {
+			if strings.Contains(s, absent) {
+				t.Errorf("encrypted=%v: screen shows %q", encrypted, absent)
+			}
+		}
+	}
+}
+
+func TestCompleteAndUndo(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Buy milk")
+	h.key("c")
+	if h.serverTask("Buy milk")["completed_at"] == nil {
+		t.Fatal("not completed on the server")
+	}
+	if h.listed("Buy milk") {
+		t.Fatal("completed task still listed")
+	}
+	if !strings.Contains(h.screen(), "Completed “Buy milk”") {
+		t.Errorf("no confirmation:\n%s", h.screen())
+	}
+	h.key("u")
+	if h.serverTask("Buy milk")["completed_at"] != nil {
+		t.Fatal("undo did not reopen the task")
+	}
+	if !h.listed("Buy milk") {
+		t.Fatal("reopened task not listed")
+	}
+}
+
+func TestRapidCompleteMovesDown(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Standup notes")
+	first := h.selectedTitle()
+	h.key("c")
+	second := h.selectedTitle()
+	if second == first || second == "" {
+		t.Fatalf("selection did not move on: %q", second)
+	}
+	h.key("c")
+	if h.serverTask(second)["completed_at"] == nil && dueDate(h.serverTask(second)) == "2026-12-02" {
+		t.Fatalf("second c did not act on %q", second)
+	}
+}
+
+func TestRecurringCompleteSkipAndUndo(t *testing.T) {
+	h := newHarness(t, true)
+	h.selectTask("Water the plants")
+	h.key("s")
+	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
+		t.Fatalf("after skip, series due = %s", got)
+	}
+	h.key("u")
+	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-02" {
+		t.Fatalf("after undo, series due = %s", got)
+	}
+	h.selectTask("Water the plants")
+	h.key("c")
+	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
+		t.Fatalf("after complete, series due = %s", got)
+	}
+	if !strings.Contains(h.screen(), "next Tomorrow") {
+		t.Errorf("no next-occurrence note:\n%s", h.screen())
+	}
+	h.key("u")
+	// The done record is reopened and shows up again today, titled like its series.
+	if !h.listed("Water the plants") {
+		t.Fatalf("reopened occurrence not listed:\n%s", h.screen())
+	}
+
+	h.selectTask("Buy milk")
+	h.key("s")
+	if !strings.Contains(h.screen(), "doesn't repeat") {
+		t.Errorf("skip on a plain task should explain:\n%s", h.screen())
+	}
+}
+
+func TestMoveToTomorrowAndToday(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Email Sam about the offsite")
+	h.key("t")
+	if got := dueDate(h.serverTask("Email Sam about the offsite")); got != "2026-12-03" {
+		t.Fatalf("due = %s", got)
+	}
+	// A recurring task moves only this occurrence.
+	h.selectTask("Standup notes")
+	h.key("t")
+	if got := dueDate(h.serverTask("Standup notes")); got != "2026-12-03" {
+		t.Fatalf("series due = %s", got)
+	}
+	h.key("tab")
+	if !strings.Contains(h.screen(), "Dentist appointment") {
+		t.Fatalf("upcoming view:\n%s", h.screen())
+	}
+	h.selectTask("Renew passport")
+	h.key("T")
+	if got := dueDate(h.serverTask("Renew passport")); got != "2026-12-02" {
+		t.Fatalf("due = %s", got)
+	}
+	h.selectTask("Plan the trip")
+	h.key("m", "fri", "enter")
+	if got := dueDate(h.serverTask("Plan the trip")); got != "2026-12-04" {
+		t.Fatalf("m fri: due = %s", got)
+	}
+}
+
+func TestQuickAdd(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		h.key("n", "Call mom tomorrow 4pm p1 #Home")
+		if s := h.screen(); !strings.Contains(s, "→ Call mom") || !strings.Contains(s, "Home") {
+			t.Errorf("no preview:\n%s", s)
+		}
+		h.key("enter")
+		task := h.serverTask("Call mom")
+		if dueDate(task) != "2026-12-03" || task["priority"] != float64(1) {
+			t.Errorf("created %+v", task)
+		}
+		h.key("n", "Inbox thought", "enter")
+		if dueDate(h.serverTask("Inbox thought")) != "2026-12-02" {
+			t.Error("a task added in Today without a date should be due today")
+		}
+		if encrypted {
+			for _, w := range h.srv.Writes {
+				if strings.Contains(w, "Call mom") || strings.Contains(w, "thought") {
+					t.Errorf("plaintext title sent: %s", w)
+				}
+			}
+		}
+	}
+}
+
+func TestShortcutBarFollowsSelection(t *testing.T) {
+	h := newHarness(t, false)
+	bar := func() string {
+		s := strings.Split(strings.TrimRight(h.screen(), " \n"), "\n")
+		return s[len(s)-1]
+	}
+	h.selectTask("Buy milk") // due today, doesn't repeat
+	if b := bar(); strings.Contains(b, " skip") || strings.Contains(b, " today") || !strings.Contains(b, "tomorrow") {
+		t.Errorf("plain task due today: %q", b)
+	}
+	h.selectTask("Water the plants") // repeats
+	if b := bar(); !strings.Contains(b, " skip") {
+		t.Errorf("repeating task: %q", b)
+	}
+	h.selectTask("Pay rent") // overdue
+	if b := bar(); !strings.Contains(b, " today") {
+		t.Errorf("overdue task: %q", b)
+	}
+	if strings.Contains(bar(), " undo") {
+		t.Error("undo offered with nothing to undo")
+	}
+}
+
+func TestCompactToggle(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("v")
+	if !h.model().compact {
+		t.Fatal("v did not switch to the compact view")
+	}
+	if !strings.Contains(h.screen(), "Standup notes  ↻  09:30") {
+		t.Errorf("compact row:\n%s", h.screen())
+	}
+}
+
+func TestEditPriorityDelete(t *testing.T) {
+	h := newHarness(t, true)
+	h.selectTask("Buy milk")
+	h.key("e")
+	for range len("Buy milk") {
+		h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+	h.key("Buy oat milk", "enter")
+	h.serverTask("Buy oat milk")
+	h.selectTask("Buy oat milk")
+	h.key("2")
+	if h.serverTask("Buy oat milk")["priority"] != float64(2) {
+		t.Fatal("priority not set")
+	}
+	h.selectTask("Buy oat milk")
+	h.key("D", "n")
+	if h.serverTask("Buy oat milk")["deleted_at"] != nil {
+		t.Fatal("deleted without confirmation")
+	}
+	h.key("D", "y")
+	if h.serverTask("Buy oat milk")["deleted_at"] == nil {
+		t.Fatal("not deleted")
+	}
+	h.key("u")
+	if h.serverTask("Buy oat milk")["deleted_at"] != nil {
+		t.Fatal("undo did not restore")
+	}
+}
+
+func TestMoveToProjectPicker(t *testing.T) {
+	h := newHarness(t, true)
+	h.selectTask("Buy milk")
+	h.key("p")
+	if s := h.screen(); !strings.Contains(s, "#Home") || !strings.Contains(s, "#Work") || !strings.Contains(s, "Inbox") {
+		t.Fatalf("picker:\n%s", s)
+	}
+	h.key("wo")
+	if picks := h.model().filteredPicks(); len(picks) != 1 || picks[0].name != "Work" {
+		t.Errorf("filter didn't narrow the list: %+v", picks)
+	}
+	h.key("enter")
+	work := h.serverTask("Email Sam about the offsite")["project_id"]
+	if got := h.serverTask("Buy milk")["project_id"]; got != work {
+		t.Fatalf("project = %v, want %v", got, work)
+	}
+	if !strings.Contains(h.screen(), "Moved “Buy milk” to #Work") {
+		t.Errorf("no confirmation:\n%s", h.screen())
+	}
+	h.key("u")
+	if got := h.serverTask("Buy milk")["project_id"]; got != nil {
+		t.Fatalf("undo: project = %v", got)
+	}
+
+	// Arrow keys choose; esc cancels without a change.
+	h.selectTask("Buy milk")
+	h.key("p")
+	h.send(tea.KeyPressMsg{Code: tea.KeyDown})
+	h.key("esc")
+	if got := h.serverTask("Buy milk")["project_id"]; got != nil {
+		t.Fatalf("esc moved the task to %v", got)
+	}
+	h.key("p")
+	h.send(tea.KeyPressMsg{Code: tea.KeyDown})
+	h.key("enter")
+	home := h.serverTask("Pay rent")["project_id"]
+	if got := h.serverTask("Buy milk")["project_id"]; got != home {
+		t.Fatalf("down+enter: project = %v, want Home %v", got, home)
+	}
+}

@@ -1,0 +1,207 @@
+// Package config loads otclip's settings from a TOML file in the user's config
+// directory and from environment variables. Secrets never live in this
+// repository: the token comes from $OPENTODO_TOKEN, a token_command (a
+// password manager, for example) or the user's own config file.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// Environment variables read by Load.
+const (
+	EnvServer = "OPENTODO_SERVER"
+	EnvToken  = "OPENTODO_TOKEN"
+	EnvConfig = "OTCLIP_CONFIG"
+)
+
+// Config is the file format.
+type Config struct {
+	// Server is the OpenTodo server's address, e.g. https://todo.example.com.
+	Server string `toml:"server"`
+	// Token is an API token (ot_…). Prefer TokenCommand or $OPENTODO_TOKEN.
+	Token string `toml:"token,omitempty"`
+	// TokenCommand is run through the shell; its trimmed stdout is the token.
+	TokenCommand string `toml:"token_command,omitempty"`
+	// UpcomingDays is how far ahead the Upcoming view looks (default 14).
+	UpcomingDays int `toml:"upcoming_days,omitempty"`
+	// RefreshInterval re-fetches tasks in the background, e.g. "2m"; "0" turns it off.
+	RefreshInterval string `toml:"refresh_interval,omitempty"`
+	// QuickAdd picks the parser for new tasks: "auto" (the server's, except on
+	// an encrypted account), "server" or "local".
+	QuickAdd string `toml:"quick_add,omitempty"`
+}
+
+// Resolved is a loaded, validated configuration ready to use.
+type Resolved struct {
+	Path            string // the config file that was read (may not exist)
+	Server          string
+	Token           string
+	UpcomingDays    int
+	RefreshInterval time.Duration
+	QuickAdd        string // auto, server or local
+	Warnings        []string
+}
+
+// DefaultPath returns $OTCLIP_CONFIG or <user config dir>/otclip/config.toml.
+func DefaultPath() (string, error) {
+	if p := os.Getenv(EnvConfig); p != "" {
+		return p, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("finding your config directory: %w", err)
+	}
+	return filepath.Join(dir, "otclip", "config.toml"), nil
+}
+
+// Read parses the file at path. A missing file is an empty config.
+func Read(path string) (Config, error) {
+	var c Config
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if _, err := toml.Decode(string(data), &c); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// Write saves c to path, readable only by the user.
+func Write(path string, c Config) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	buf.WriteString("# otclip configuration. See https://github.com/jessejcollins/opentodo-cli-plus#configuration\n")
+	if err := toml.NewEncoder(&buf).Encode(c); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Load reads the config file at path (DefaultPath when empty), applies
+// environment overrides and resolves the token.
+func Load(path string) (*Resolved, error) {
+	if path == "" {
+		p, err := DefaultPath()
+		if err != nil {
+			return nil, err
+		}
+		path = p
+	}
+	c, err := Read(path)
+	if err != nil {
+		return nil, err
+	}
+	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd}
+	switch r.QuickAdd {
+	case "":
+		r.QuickAdd = "auto"
+	case "auto", "server", "local":
+	default:
+		return nil, fmt.Errorf("%s: quick_add must be auto, server or local", path)
+	}
+	if v := os.Getenv(EnvServer); v != "" {
+		r.Server = v
+	}
+	if r.Server == "" {
+		return nil, fmt.Errorf("no server configured: run `otclip init`, or set %s", EnvServer)
+	}
+	if r.UpcomingDays <= 0 {
+		r.UpcomingDays = 14
+	}
+	r.RefreshInterval = 2 * time.Minute
+	if c.RefreshInterval != "" {
+		d, err := time.ParseDuration(c.RefreshInterval)
+		if c.RefreshInterval == "0" {
+			d, err = 0, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: refresh_interval: %w", path, err)
+		}
+		r.RefreshInterval = d
+	}
+
+	switch {
+	case os.Getenv(EnvToken) != "":
+		r.Token = os.Getenv(EnvToken)
+	case c.TokenCommand != "":
+		tok, err := runTokenCommand(c.TokenCommand)
+		if err != nil {
+			return nil, err
+		}
+		r.Token = tok
+	case c.Token != "":
+		r.Token = c.Token
+		if w := checkPrivate(path); w != "" {
+			r.Warnings = append(r.Warnings, w)
+		}
+	}
+	r.Token = strings.TrimSpace(r.Token)
+	if r.Token == "" {
+		return nil, fmt.Errorf("no API token: run `otclip init`, set %s, or set token_command in %s", EnvToken, path)
+	}
+	return r, nil
+}
+
+func runTokenCommand(command string) (string, error) {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/C", command)
+	} else {
+		cmd = exec.Command("sh", "-c", command)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.Stdin = os.Stdin // lets a password manager prompt
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg != "" {
+			return "", fmt.Errorf("token_command failed: %w: %s", err, msg)
+		}
+		return "", fmt.Errorf("token_command failed: %w", err)
+	}
+	tok := strings.TrimSpace(string(out))
+	if i := strings.IndexByte(tok, '\n'); i >= 0 { // e.g. `pass show` prints extra lines
+		tok = strings.TrimSpace(tok[:i])
+	}
+	if tok == "" {
+		return "", errors.New("token_command printed nothing")
+	}
+	return tok, nil
+}
+
+func checkPrivate(path string) string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return fmt.Sprintf("%s holds your API token but is readable by others; run: chmod 600 %q", path, path)
+	}
+	return ""
+}

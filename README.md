@@ -1,1 +1,440 @@
-# opentodo-cli
+# otclip: OpenTodo in your terminal
+
+otclip is a fast, keyboard-driven terminal client for
+[OpenTodo](https://open-todo.app), the self-hosted task manager. It is built for
+the daily loop: work through **Today**, push things to tomorrow, skip a repeat,
+pull something forward from **Upcoming**, and capture new tasks without
+touching the mouse.
+
+```text
+  ◆ OpenTodo     Today  6     Upcoming  4                🔒 encrypted  ·  todo.example.com
+  ──────────────────────────────────────────────────────────────────────────────────────
+
+  Overdue  1
+
+  ┃ ○  Pay rent                                                                  Dec 3
+  ┃    #Home
+
+  Today · Sat Dec 5  4
+
+    ○  Standup notes                                                          ↻  09:30
+       #Work
+    ○  Email Sam about the offsite
+       #Work ⚑ due today
+    ○  Water the plants                                                              ↻
+       @errands
+    ○  Buy milk
+       @errands ◷ 15m
+
+  ──────────────────────────────────────────────────────────────────────────────────────
+  ✓  Completed “Book the plumber”
+
+   c  complete    t  tomorrow    T  today    n  new    u  undo    ?  all keys    q  quit
+```
+
+- **Today and Upcoming views** grouped by day, with overdue tasks first.
+- **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
+  to any date, set priority, rename and delete, all with **undo**.
+- **Quick-add** in the same language as OpenTodo's
+  (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
+- **End-to-end encryption**: otclip decrypts and encrypts on your machine and
+  never sends plaintext content to the server.
+- **No secrets in the repository**: the token comes from your password
+  manager, an environment variable or a private file.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Install](#install)
+- [Set up with `otclip init`](#set-up-with-otclip-init)
+- [Using otclip](#using-otclip)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [End-to-end encryption](#end-to-end-encryption)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+
+## Requirements
+
+- An OpenTodo server (otclip is developed against OpenTodo v1.15) and an
+  account on it.
+- An API token for that account (see [Set up](#set-up-with-otclip-init)).
+- To build from source: Go 1.26 or later.
+- A terminal with Unicode symbols and colour. Most of otclip uses your
+  terminal's own palette, so it follows your light or dark theme; the
+  keycaps and labels use Dracula colours, which look best with true colour
+  (Windows Terminal, iTerm2, kitty, GNOME Terminal and most others) and are
+  approximated elsewhere.
+
+## Install
+
+```sh
+go install github.com/jessejcollins/opentodo-cli-plus/cmd/otclip@latest
+```
+
+This puts `otclip` in `$(go env GOPATH)/bin`, usually `~/go/bin`. Make sure that
+directory is on your `PATH`.
+
+Or build from a clone:
+
+```sh
+git clone https://github.com/jessejcollins/opentodo-cli-plus.git
+cd opentodo-cli-plus
+go build -o otclip ./cmd/otclip
+```
+
+> If your shell says `go: command not found`, Go isn't installed or isn't on
+> your `PATH`. Install it from [go.dev/dl](https://go.dev/dl/). Distribution
+> packages such as Ubuntu's `golang-go` are often too old.
+
+## Set up with `otclip init`
+
+### 1. Create an API token
+
+In OpenTodo's web app, open **Settings → Integrations → API tokens → New token**.
+Give it a name (for example `otclip on laptop`) and the access level **Full**.
+A **Read** token can browse, but every change will be refused. Copy the token
+(it starts with `ot_`); OpenTodo shows it only once.
+
+### 2. Run `otclip init`
+
+`init` asks three things, checks the connection, and unlocks encryption if your
+account uses it:
+
+```text
+$ otclip init
+Configuring otclip (/home/you/.config/otclip/config.toml)
+
+OpenTodo server address (e.g. https://todo.example.com): todo.example.com
+
+otclip needs an API token. Create one in OpenTodo under
+Settings → Integrations → API tokens (access level "Full").
+
+Where should otclip read it from?
+  1) store it in the config file (readable only by you)
+  2) a command that prints it, e.g. `pass show opentodo` or `op read op://…`
+  3) the OPENTODO_TOKEN environment variable (nothing is stored)
+Choose [1]: 1
+API token (input hidden):
+
+Saved /home/you/.config/otclip/config.toml
+Connected to https://todo.example.com as Ada (token scope: full).
+
+This account uses end-to-end encryption.
+Encryption passphrase (input hidden):
+Unlocking…
+Unlocked. The account key is stored in /home/you/.config/otclip/keys/3f9a….json (readable only by you).
+Run `otclip lock` to remove it.
+
+All set. Run `otclip` to start.
+```
+
+- **Server address**: `https://` is added if you leave it out.
+- **Where the token comes from**: pick whichever suits you (see
+  [Token sources](#token-sources)). Option 1 is the simplest. Option 2 keeps
+  the token in your password manager. Option 3 stores nothing and reads
+  `OPENTODO_TOKEN` every time otclip starts.
+- **Encryption**: the passphrase step only appears if your account uses
+  end-to-end encryption.
+
+Run `otclip init` again at any time to change the server or token. Your
+current values are offered as defaults.
+
+### 3. Start
+
+```sh
+otclip
+```
+
+`otclip status` prints what otclip is connected to, which is handy when
+something isn't working.
+
+## Using otclip
+
+### The screen
+
+- The **header** shows the two views with their task counts, a spinner while
+  otclip talks to the server, 🔒 when encryption is on, and your server.
+- Each **task** shows its title on the first line. At the right are a repeat
+  marker (`↻`) for repeating tasks, how overdue it is (`Dec 3`) and its time
+  (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
+  labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
+  come) and the estimate (`◷ 15m`).
+- The **selected task** has a bar at its left and a slightly different
+  background, darker or lighter to suit your terminal's theme.
+- The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
+- The **bar** at the bottom shows each key as a coloured keycap, using the
+  [Dracula](https://draculatheme.com) palette: green to complete, orange for
+  tomorrow, yellow for today, pink to skip, cyan to move, purple for a new
+  task and red to delete. It shows only the shortcuts that apply to the selected
+  task. `s` appears only for repeating tasks, `T` disappears when a task is
+  already due today, `t` when it's already due tomorrow, and `u` appears once
+  there is something to undo. Press `?` for every key.
+- Press `v` for a **compact view** with one line per task, and `v` again to go
+  back.
+
+### Keys
+
+| Key                 | Action                                                      |
+| ------------------- | ----------------------------------------------------------- |
+| `c` or `x`          | complete (a repeating task moves on to its next date)       |
+| `t`                 | move to tomorrow                                            |
+| `T`                 | move to today                                               |
+| `s`                 | skip this occurrence (repeating tasks only)                 |
+| `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, … |
+| `p`                 | move to another project (or the Inbox)                      |
+| `n` or `a`          | new task (quick-add)                                        |
+| `e`                 | edit the title                                              |
+| `1` `2` `3` `4`     | set the priority                                            |
+| `D`                 | delete (asks first; the task goes to OpenTodo's Trash)      |
+| `u`                 | undo the last change (repeatable)                           |
+| `enter`             | show or hide details: notes, project, labels, repeat rule   |
+| `tab` / `shift+tab` | switch between Today and Upcoming                           |
+| `j` `k` or `↓` `↑`  | move down and up                                            |
+| `g` / `G`           | first / last task                                           |
+| `ctrl+d` / `ctrl+u` | half a page down / up                                       |
+| `v`                 | compact or roomy view                                       |
+| `r`                 | refresh now (otclip also refreshes every 2 minutes)         |
+| `?`                 | all keys                                                    |
+| `q`                 | quit                                                        |
+
+Actions are **optimistic**. The task is marked at once (`✓ done`,
+`→ Tomorrow`) and the selection moves to the next task, so `c c c` completes
+three tasks in a row. The list refreshes once the server has confirmed. If
+something fails, the error shows in red at the bottom and the task is left as
+it was.
+
+### The views
+
+- **Today** lists open tasks due today or earlier, plus tasks whose deadline
+  has come. **Overdue** comes first, then today's tasks, then **This Evening**.
+  Within a day, tasks sort by part of day (morning, unspecified, afternoon),
+  then time, priority, and your manual order from OpenTodo.
+- **Upcoming** lists open tasks due in the next 14 days (`upcoming_days`),
+  grouped by day. A repeating task appears once, on its next date.
+
+Completed, deleted and undated tasks don't appear in either view.
+
+### Repeating tasks
+
+otclip follows OpenTodo's rules, so the app and otclip agree:
+
+- `c` completes the **current occurrence**; the series moves to its next date.
+- `t`, `T` and `m` move **this occurrence only**; the series keeps its rhythm.
+- `s` skips the occurrence. Skips don't count towards "for N times".
+- `u` after a complete reopens that occurrence; after a skip it moves the
+  series back.
+
+### Quick-add
+
+Press `n` and type a task the way you would in OpenTodo:
+
+```text
+Call mom tomorrow 4pm p1 #Family @phone every week
+```
+
+A preview under the input shows the title and what was understood (date,
+priority, project, labels, repeat rule) before you press `enter`. A task
+added in **Today** without a date is due today. In **Upcoming** it goes to
+the Inbox unless you give it a date.
+
+By default (`quick_add = "auto"`) otclip uses your server's own parser, which
+knows the full grammar and your language. On an **encrypted** account it uses
+a built-in parser instead, because sending the line to the server would
+reveal the title. The built-in parser understands:
+
+| You type                                                                   | Meaning                                        |
+| -------------------------------------------------------------------------- | ---------------------------------------------- |
+| `p1` … `p4`                                                                | priority                                       |
+| `#project`                                                                 | an existing project (`-` and `_` match spaces) |
+| `@label`                                                                   | a label, created if it doesn't exist           |
+| `every …`                                                                  | a repeat rule, to the end of the line          |
+| `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title              |
+| `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                       |
+
+Set `quick_add` to `"server"` or `"local"` to choose yourself.
+
+### Moving to a project
+
+Press `p` to pick a project. The list shows the Inbox and your open
+projects in OpenTodo's order, with the task's current one marked. Type to
+filter (`wo` finds `#Work`), use `↑` `↓` to choose, `enter` to move and
+`esc` to cancel. `u` moves it back.
+
+- The task's **subtasks** move with it.
+- A **subtask** moved on its own leaves its parent and becomes a task of its
+  own in the new project, because OpenTodo keeps subtasks in their parent's
+  project.
+- The task leaves its **section**, since sections belong to a project.
+- A **repeating** task moves as a whole series.
+- On an **encrypted** account, moving a task into a project someone else
+  shares with you writes its title and notes in plaintext, so the people you
+  share with can read them, as OpenTodo does. Moving it back to one of your own
+  projects encrypts them again.
+
+### Moving to a date
+
+`m` accepts `today`, `tomorrow`, weekday names (`fri`, `friday`, `next fri`),
+offsets (`+3`, `3`, `+3d`, `+2w`) and dates (`12-24`, `12/24`, `2026-12-24`).
+Anything else, such as `next week` or `in 10 days`, is read by the server's
+date parser. Only the date expression is sent, never the task.
+
+## Commands
+
+| Command                    | What it does                                                            |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `otclip`                   | open the Today / Upcoming view                                          |
+| `otclip init`              | set the server and token, check the connection, unlock encryption       |
+| `otclip unlock`            | unlock an encrypted account on this machine (asks for the passphrase)   |
+| `otclip unlock --recovery` | unlock with your recovery key instead                                   |
+| `otclip lock`              | delete the stored encryption key                                        |
+| `otclip status`            | show the config file, server, account, token scope and encryption state |
+| `otclip version`           | print the version                                                       |
+
+Every command accepts `--config FILE` to use another config file.
+
+## Configuration
+
+`otclip init` writes the config file for you, in your user config directory:
+
+| System  | Path                                               |
+| ------- | -------------------------------------------------- |
+| Linux   | `~/.config/otclip/config.toml`                     |
+| macOS   | `~/Library/Application Support/otclip/config.toml` |
+| Windows | `%AppData%\otclip\config.toml`                     |
+
+See [config.example.toml](config.example.toml) for a commented example. All
+options:
+
+| Option             | Default  | Meaning                                                         |
+| ------------------ | -------- | --------------------------------------------------------------- |
+| `server`           | none     | your OpenTodo server, e.g. `"https://todo.example.com"`         |
+| `token_command`    | none     | a command that prints the API token                             |
+| `token`            | none     | the API token itself (keep the file `chmod 600`)                |
+| `upcoming_days`    | `14`     | how many days ahead Upcoming looks                              |
+| `refresh_interval` | `"2m"`   | background refresh, e.g. `"30s"` or `"5m"`; `"0"` turns it off  |
+| `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Quick-add](#quick-add)) |
+
+Environment variables override the file:
+
+| Variable          | Meaning                                               |
+| ----------------- | ----------------------------------------------------- |
+| `OPENTODO_SERVER` | the server address                                    |
+| `OPENTODO_TOKEN`  | the API token (wins over `token` and `token_command`) |
+| `OTCLIP_CONFIG`   | the config file to use                                |
+
+### Token sources
+
+otclip looks for the API token in this order and uses the first it finds:
+
+1. **`OPENTODO_TOKEN`** in the environment. otclip stores nothing. This is
+   handy for a one-off run: `OPENTODO_TOKEN=ot_… otclip`.
+2. **`token_command`**: a command run through your shell. The first line it
+   prints is the token. Some examples:
+
+   ```sh
+   pass show opentodo/token                         # pass
+   op read "op://Personal/OpenTodo/token"           # 1Password CLI
+   security find-generic-password -s opentodo -w    # macOS Keychain
+   secret-tool lookup service opentodo              # GNOME Keyring
+   ```
+
+3. **`token`** in the config file. otclip writes the file readable only by
+   you, and warns if that ever changes.
+
+This repository never contains a server address or token, and its
+`.gitignore` excludes config and key files.
+
+## End-to-end encryption
+
+OpenTodo can encrypt your task content so that the server only stores
+ciphertext. otclip fully supports this.
+
+**Unlocking.** The first time you run otclip (or `otclip init`, or
+`otclip unlock`), it asks for your **encryption passphrase**. This is the one
+you set in OpenTodo, not your login password. otclip then:
+
+1. fetches your wrapped key record from the server,
+2. derives a key from the passphrase on your machine (PBKDF2-SHA-256, at
+   least 600,000 iterations) and unwraps your account key with it (AES-KW),
+3. stores the account key in an owner-only file under
+   `~/.config/otclip/keys/`, the same approach as the official `ot` CLI.
+
+The passphrase is never stored or sent anywhere. If you've lost it, use
+`otclip unlock --recovery` with your recovery key.
+
+**Reading and writing.**
+
+- Task titles and notes, project names and label names are decrypted
+  locally (AES-256-GCM; both `enc:v1` and `enc:v2` values).
+- Titles and new label names are encrypted before they're sent. A new task is
+  created first and its title is then written encrypted for its id, so the
+  server never sees it in plaintext.
+- Quick-add lines are parsed on your machine (see [Quick-add](#quick-add)).
+- Tasks in projects that someone else shares with you stay in plaintext, as
+  in OpenTodo.
+
+**Locking.** `otclip lock` deletes the stored key. If you change your
+passphrase in OpenTodo, the stored key keeps working, but `otclip status`
+reports it as stale; run `otclip unlock` to refresh it. If encryption is
+turned off and on again, you'll need to run `otclip unlock` again.
+
+**Safety checks.** otclip refuses a key record with fewer than 600,000 or
+more than 10,000,000 iterations, or one older than the record it was unlocked
+from. A value it can't decrypt shows as `[Cannot decrypt]`.
+
+## Troubleshooting
+
+| Problem                                           | What to do                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `no server configured`                            | run `otclip init`, or set `OPENTODO_SERVER`                                    |
+| `no API token`                                    | run `otclip init`, set `OPENTODO_TOKEN`, or set `token_command`                |
+| `… rejected the API token`                        | the token was revoked or mistyped: create a new one and run `otclip init`      |
+| `token_command failed`                            | run the command yourself to see its error (is your password manager unlocked?) |
+| changes fail with `insufficient_scope`            | the token is read-only: create a **Full** token                                |
+| `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
+| `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
+| `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
+| boxes or `?` instead of `○ ↻ ⚑ ◷`                 | use a terminal font with Unicode symbols                                       |
+
+`otclip status` shows the config file in use, the server, your account, the
+token's scope, and whether encryption is off, locked, unlocked or stale.
+
+## Development
+
+```sh
+go test ./...                                     # all tests
+go run ./internal/fakeserver/cmd -passphrase pw   # an in-memory OpenTodo
+# paste the export line it prints into another terminal, then:
+go run ./cmd/otclip
+```
+
+| Path                  | What's there                                                    |
+| --------------------- | --------------------------------------------------------------- |
+| `cmd/otclip`          | the command: `init`, `unlock`, `lock`, `status`, the interface  |
+| `internal/api`        | the OpenTodo REST client (`/api/v1`)                            |
+| `internal/store`      | loads and decrypts data, encrypts what is written               |
+| `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
+| `internal/agenda`     | builds the Today and Upcoming views; date parsing               |
+| `internal/quickadd`   | the built-in quick-add parser                                   |
+| `internal/tui`        | the Bubble Tea interface                                        |
+| `internal/config`     | the config file, environment variables and token sources        |
+| `internal/fakeserver` | an in-memory OpenTodo for tests and for trying otclip out       |
+
+The interface tests drive the real Bubble Tea model with key presses against
+the fake server, encrypted and not, and check that no plaintext reaches it.
+The encryption code is checked against the RFC 3394 key-wrap vector and
+OpenTodo's published interoperability vectors.
+
+When you change behaviour, keys, commands or options, update this README in
+the same change.
+
+Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea),
+[Bubbles](https://github.com/charmbracelet/bubbles) and
+[Lip Gloss](https://github.com/charmbracelet/lipgloss).
+
+otclip is an independent project and is not affiliated with OpenTodo.
+
+## License
+
+[MIT](LICENSE)

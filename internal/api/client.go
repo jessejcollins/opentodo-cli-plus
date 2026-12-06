@@ -1,0 +1,252 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Client talks to one OpenTodo server with a bearer token.
+type Client struct {
+	base      string // e.g. https://todo.example.com/api/v1
+	token     string
+	http      *http.Client
+	userAgent string
+}
+
+// New returns a client for the server at serverURL (scheme and host, with or
+// without a trailing slash or /api/v1).
+func New(serverURL, token, userAgent string) (*Client, error) {
+	u, err := url.Parse(strings.TrimSpace(serverURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("invalid server URL %q: want something like https://todo.example.com", serverURL)
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return nil, fmt.Errorf("invalid server URL %q: scheme must be https or http", serverURL)
+	}
+	p := strings.TrimSuffix(u.Path, "/")
+	p = strings.TrimSuffix(p, "/api/v1")
+	u.Path = p + "/api/v1"
+	u.RawQuery, u.Fragment = "", ""
+	return &Client{
+		base:      u.String(),
+		token:     token,
+		http:      &http.Client{Timeout: 20 * time.Second},
+		userAgent: userAgent,
+	}, nil
+}
+
+// Error is an error answer from the server.
+type Error struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string {
+	switch {
+	case e.Message != "" && e.Code != "":
+		return fmt.Sprintf("%s (%s, HTTP %d)", e.Message, e.Code, e.Status)
+	case e.Message != "":
+		return fmt.Sprintf("%s (HTTP %d)", e.Message, e.Status)
+	default:
+		return fmt.Sprintf("HTTP %d", e.Status)
+	}
+}
+
+// IsUnauthorized reports whether err is a 401 from the server.
+func IsUnauthorized(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusUnauthorized
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rdr)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Accept", "application/json")
+	if c.userAgent != "" {
+		req.Header.Set("User-Agent", c.userAgent)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode >= 300 {
+		e := &Error{Status: resp.StatusCode}
+		var env struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(data, &env) == nil {
+			e.Code, e.Message = env.Error.Code, env.Error.Message
+		}
+		if e.Status == http.StatusUnauthorized && e.Message == "" {
+			e.Message = "not signed in: check your API token"
+		}
+		return e
+	}
+	if out == nil || len(bytes.TrimSpace(data)) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("decoding %s %s: %w", method, path, err)
+	}
+	return nil
+}
+
+// KeyRecord returns the account's wrapped encryption key record, or nil when
+// the account does not use end-to-end encryption. out receives the "keys" object.
+func (c *Client) KeyRecord(ctx context.Context, out any) (bool, error) {
+	var env struct {
+		Keys json.RawMessage `json:"keys"`
+	}
+	err := c.do(ctx, http.MethodGet, "/encryption/keys", nil, &env)
+	var e *Error
+	if errors.As(err, &e) && (e.Code == "encryption_disabled" || e.Status == http.StatusNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(env.Keys) == 0 || string(env.Keys) == "null" {
+		return false, nil
+	}
+	return true, json.Unmarshal(env.Keys, out)
+}
+
+// Me returns the signed-in account.
+func (c *Client) Me(ctx context.Context) (*Me, error) {
+	var me Me
+	return &me, c.do(ctx, http.MethodGet, "/me", nil, &me)
+}
+
+// Tasks lists every task the account can see (open and completed, not deleted).
+func (c *Client) Tasks(ctx context.Context) ([]Task, error) {
+	var out struct {
+		Tasks []Task `json:"tasks"`
+	}
+	return out.Tasks, c.do(ctx, http.MethodGet, "/tasks", nil, &out)
+}
+
+// Projects lists the account's projects.
+func (c *Client) Projects(ctx context.Context) ([]Project, error) {
+	var out struct {
+		Projects []Project `json:"projects"`
+	}
+	return out.Projects, c.do(ctx, http.MethodGet, "/projects", nil, &out)
+}
+
+// Labels lists the account's labels.
+func (c *Client) Labels(ctx context.Context) ([]Label, error) {
+	var out struct {
+		Labels []Label `json:"labels"`
+	}
+	return out.Labels, c.do(ctx, http.MethodGet, "/labels", nil, &out)
+}
+
+// CreateLabel creates a label from a POST /labels body (name, color). An
+// existing label of the same plaintext name is returned instead.
+func (c *Client) CreateLabel(ctx context.Context, body map[string]any) (*Label, error) {
+	var l Label
+	return &l, c.do(ctx, http.MethodPost, "/labels", body, &l)
+}
+
+// UpdateLabel applies a partial update to a label.
+func (c *Client) UpdateLabel(ctx context.Context, id string, fields map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/labels/"+url.PathEscape(id), fields, nil)
+}
+
+// CreateTask creates a task from a POST /tasks body.
+func (c *Client) CreateTask(ctx context.Context, body map[string]any) (*Task, error) {
+	var t Task
+	return &t, c.do(ctx, http.MethodPost, "/tasks", body, &t)
+}
+
+// UpdateTask applies a partial update. A nil value in fields clears that field.
+func (c *Client) UpdateTask(ctx context.Context, id string, fields map[string]any) (*Task, error) {
+	var t Task
+	return &t, c.do(ctx, http.MethodPatch, "/tasks/"+url.PathEscape(id), fields, &t)
+}
+
+// DeleteTask moves a task to the Trash.
+func (c *Client) DeleteTask(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/tasks/"+url.PathEscape(id), nil, nil)
+}
+
+// CompleteTask completes a task. On a recurring series this records the
+// current occurrence as done and moves the series to its next date; the
+// returned task is then the series with its new due.
+func (c *Client) CompleteTask(ctx context.Context, id string) (*Task, error) {
+	return c.UpdateTask(ctx, id, map[string]any{"completed_at": NowMillis()})
+}
+
+// SkipOccurrence skips one occurrence of a series. On the series' current
+// occurrence the series moves on and the answer is the series itself.
+func (c *Client) SkipOccurrence(ctx context.Context, seriesID, date string) (*Task, error) {
+	var t Task
+	p := "/tasks/" + url.PathEscape(seriesID) + "/occurrences/" + url.PathEscape(date) + "/skip"
+	return &t, c.do(ctx, http.MethodPost, p, nil, &t)
+}
+
+// UpdateOccurrence moves or edits one occurrence of a series alone and returns
+// the occurrence's record.
+func (c *Client) UpdateOccurrence(ctx context.Context, seriesID, date string, fields map[string]any) (*Task, error) {
+	var t Task
+	p := "/tasks/" + url.PathEscape(seriesID) + "/occurrences/" + url.PathEscape(date)
+	return &t, c.do(ctx, http.MethodPatch, p, fields, &t)
+}
+
+// CreateReminder adds a reminder to a task.
+func (c *Client) CreateReminder(ctx context.Context, body map[string]any) error {
+	return c.do(ctx, http.MethodPost, "/reminders", body, nil)
+}
+
+// AddLink attaches a URL to a task.
+func (c *Client) AddLink(ctx context.Context, taskID, link string) error {
+	name := link
+	if u, err := url.Parse(link); err == nil && u.Host != "" {
+		name = u.Host
+	}
+	return c.do(ctx, http.MethodPost, "/tasks/"+url.PathEscape(taskID)+"/attachments",
+		map[string]any{"url": link, "name": name}, nil)
+}
+
+// ParseQuickAdd reads a line with the server's quick-add grammar. It writes nothing.
+func (c *Client) ParseQuickAdd(ctx context.Context, line string, now time.Time) (*QuickAddResult, error) {
+	var r QuickAddResult
+	body := map[string]any{
+		"line":  line,
+		"today": now.Format(time.DateOnly),
+		"now":   now.Format("15:04"),
+		"url":   strings.TrimSuffix(c.base, "/api/v1") + "/",
+	}
+	return &r, c.do(ctx, http.MethodPost, "/quick-add/parse", body, &r)
+}

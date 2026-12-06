@@ -1,0 +1,372 @@
+// Package fakeserver is an in-memory stand-in for the parts of the OpenTodo
+// API that otclip uses. It backs the tests and `go run ./internal/fakeserver/cmd`
+// for trying the interface without a real server. Its recurrence handling
+// only knows "every day", "every weekday" and "every week".
+package fakeserver
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+)
+
+// Token is the bearer token the fake server accepts.
+const Token = "ot_fake"
+
+// Server is a running fake.
+type Server struct {
+	*httptest.Server
+	mu       sync.Mutex
+	tasks    map[string]map[string]any
+	order    []string
+	projects []map[string]any
+	labels   []map[string]any
+	record   *e2ee.KeyRecord
+	key      []byte
+	nextID   int
+	// Writes holds the body of every POST and PATCH, for tests that check
+	// what left the client.
+	Writes []string
+}
+
+// Options configure the fake.
+type Options struct {
+	Today time.Time
+	// Passphrase turns on end-to-end encryption: seeded content is stored
+	// encrypted under a random account key wrapped with this passphrase.
+	Passphrase string
+	Iterations int // default 600000
+}
+
+// New starts a fake server seeded with a realistic week of tasks.
+func New(opt Options) (*Server, error) {
+	s := &Server{tasks: map[string]map[string]any{}}
+	if opt.Today.IsZero() {
+		opt.Today = time.Now()
+	}
+	if opt.Passphrase != "" {
+		key := make([]byte, e2ee.KeySize)
+		for i := range key {
+			key[i] = byte(i*7 + 3)
+		}
+		it := opt.Iterations
+		if it == 0 {
+			it = 600_000
+		}
+		rec, err := e2ee.NewPassphraseRecord(opt.Passphrase, key, it)
+		if err != nil {
+			return nil, err
+		}
+		rec.CreatedAt = 1
+		s.record, s.key = &rec, key
+	}
+	s.seed(opt.Today)
+	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
+	return s, nil
+}
+
+// Task returns a copy of a stored task, for assertions.
+func (s *Server) Task(id string) map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]any{}
+	for k, v := range s.tasks[id] {
+		out[k] = v
+	}
+	return out
+}
+
+// TaskByTitle finds a task by its plaintext title (decrypting when needed).
+func (s *Server) TaskByTitle(title string) (string, map[string]any) {
+	s.mu.Lock()
+	ids := append([]string(nil), s.order...)
+	s.mu.Unlock()
+	for _, id := range ids {
+		t := s.Task(id)
+		if s.plain("task", id, "title", t["title"]) == title {
+			return id, t
+		}
+	}
+	return "", nil
+}
+
+func (s *Server) plain(entity, id, field string, v any) string {
+	str, _ := v.(string)
+	if s.key != nil && e2ee.IsCiphertext(str) {
+		if pt, err := e2ee.Open(s.key, entity, id, field, str); err == nil {
+			return pt
+		}
+	}
+	return str
+}
+
+func (s *Server) seal(entity, id, field, v string) string {
+	if s.key == nil || v == "" {
+		return v
+	}
+	out, err := e2ee.Seal(s.key, entity, id, field, v)
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func (s *Server) id(prefix string) string {
+	s.nextID++
+	return fmt.Sprintf("%s-%04d", prefix, s.nextID)
+}
+
+func (s *Server) seed(today time.Time) {
+	d := func(n int) string { return today.AddDate(0, 0, n).Format(time.DateOnly) }
+	home, work, family := s.id("p"), s.id("p"), s.id("p")
+	s.projects = []map[string]any{
+		{"id": home, "name": s.seal("project", home, "name", "Home"), "position": 1},
+		{"id": work, "name": s.seal("project", work, "name", "Work"), "position": 2},
+		// Shared with us by someone else: never encrypted.
+		{"id": family, "name": "Family", "position": 3, "owner_id": "u2", "role": "editor"},
+	}
+	errands := s.id("l")
+	s.labels = []map[string]any{{"id": errands, "name": s.seal("label", errands, "name", "errands")}}
+	add := func(title string, f map[string]any) string {
+		id := s.id("t")
+		t := map[string]any{"id": id, "title": s.seal("task", id, "title", title), "priority": 4,
+			"position": float64(len(s.order)), "labels": []any{}, "completed_at": nil, "deleted_at": nil}
+		for k, v := range f {
+			t[k] = v
+		}
+		if desc, ok := t["description"].(string); ok {
+			t["description"] = s.seal("task", id, "description", desc)
+		}
+		s.tasks[id] = t
+		s.order = append(s.order, id)
+		return id
+	}
+	add("Pay rent", map[string]any{"due": map[string]any{"date": d(-2)}, "priority": 1, "project_id": home})
+	add("Standup notes", map[string]any{"due": map[string]any{"date": d(0), "time": "09:30"}, "recurrence": "every weekday", "project_id": work})
+	add("Water the plants", map[string]any{"due": map[string]any{"date": d(0)}, "recurrence": "every day", "labels": []any{errands}})
+	add("Email Sam about the offsite", map[string]any{"due": map[string]any{"date": d(0)}, "deadline": d(0), "priority": 2, "project_id": work,
+		"description": "Dates, budget and who is presenting."})
+	add("Buy milk", map[string]any{"due": map[string]any{"date": d(0)}, "labels": []any{errands}, "estimate_minutes": 15})
+	add("Read chapter 3", map[string]any{"due": map[string]any{"date": d(0)}, "evening": true})
+	add("Already done", map[string]any{"due": map[string]any{"date": d(0)}, "completed_at": today.UnixMilli()})
+	add("Dentist appointment", map[string]any{"due": map[string]any{"date": d(1), "time": "14:00"}, "priority": 3})
+	add("Renew passport", map[string]any{"due": map[string]any{"date": d(5)}, "priority": 2, "project_id": home})
+	add("Weekly review", map[string]any{"due": map[string]any{"date": d(3)}, "recurrence": "every week", "project_id": work})
+	trip := add("Plan the trip", map[string]any{"due": map[string]any{"date": d(10)}, "project_id": home})
+	add("Book flights", map[string]any{"parent_id": trip, "project_id": home})
+	add("Someday idea", map[string]any{})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, c, msg string) {
+	writeJSON(w, code, map[string]any{"error": map[string]any{"code": c, "message": msg}})
+}
+
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer "+Token {
+		fail(w, 401, "unauthorized", "")
+		return
+	}
+	var body map[string]any
+	if r.Method == http.MethodPost || r.Method == http.MethodPatch {
+		raw := map[string]any{}
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil && err.Error() != "EOF" {
+			fail(w, 400, "bad_request", err.Error())
+			return
+		}
+		b, _ := json.Marshal(raw)
+		s.mu.Lock()
+		s.Writes = append(s.Writes, r.Method+" "+r.URL.Path+" "+string(b))
+		s.mu.Unlock()
+		body = raw
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	switch {
+	case path == "/me":
+		me := map[string]any{"user": map[string]any{"id": "u1", "name": "Ada", "email": "ada@example.com"},
+			"auth":       map[string]any{"method": "token", "scope": "full"},
+			"encryption": map[string]any{"enabled": s.record != nil, "keyVersion": 0}}
+		if s.record != nil {
+			me["encryption"].(map[string]any)["keyVersion"] = s.record.Version
+		}
+		writeJSON(w, 200, me)
+	case path == "/encryption/keys":
+		if s.record == nil {
+			fail(w, 409, "encryption_disabled", "no key record")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"keys": s.record})
+	case path == "/projects":
+		writeJSON(w, 200, map[string]any{"projects": s.projects})
+	case path == "/labels" && r.Method == http.MethodGet:
+		writeJSON(w, 200, map[string]any{"labels": s.labels})
+	case path == "/labels" && r.Method == http.MethodPost:
+		id := s.id("l")
+		l := map[string]any{"id": id, "name": body["name"]}
+		if l["name"] == nil {
+			l["name"] = ""
+		}
+		s.labels = append(s.labels, l)
+		writeJSON(w, 201, l)
+	case len(parts) == 2 && parts[0] == "labels" && r.Method == http.MethodPatch:
+		for _, l := range s.labels {
+			if l["id"] == parts[1] {
+				for k, v := range body {
+					l[k] = v
+				}
+				writeJSON(w, 200, l)
+				return
+			}
+		}
+		fail(w, 404, "not_found", "no such label")
+	case path == "/reminders":
+		writeJSON(w, 201, map[string]any{"id": s.id("r")})
+	case path == "/quick-add/parse":
+		line, _ := body["line"].(string)
+		writeJSON(w, 200, map[string]any{"title": line, "fields": map[string]any{}, "chips": []any{}, "unmatched": []any{}})
+	case path == "/tasks" && r.Method == http.MethodGet:
+		out := []any{}
+		for _, id := range s.order {
+			if t := s.tasks[id]; t["deleted_at"] == nil {
+				out = append(out, t)
+			}
+		}
+		writeJSON(w, 200, map[string]any{"tasks": out})
+	case path == "/tasks" && r.Method == http.MethodPost:
+		delete(body, "id")
+		id := s.id("t")
+		t := map[string]any{"id": id, "title": "", "priority": 4, "labels": []any{}, "position": float64(time.Now().UnixMilli()),
+			"completed_at": nil, "deleted_at": nil}
+		for k, v := range body {
+			t[k] = v
+		}
+		s.tasks[id] = t
+		s.order = append(s.order, id)
+		writeJSON(w, 201, t)
+	case len(parts) == 2 && parts[0] == "tasks":
+		s.taskRoute(w, r, parts[1], body)
+	case len(parts) >= 4 && parts[0] == "tasks" && parts[2] == "occurrences":
+		s.occurrenceRoute(w, r, parts[1], parts[3], parts[4:], body)
+	default:
+		fail(w, 404, "not_found", "no route "+r.Method+" "+path)
+	}
+}
+
+func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, body map[string]any) {
+	t, ok := s.tasks[id]
+	if !ok {
+		fail(w, 404, "not_found", "no such task")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, 200, t)
+	case http.MethodDelete:
+		t["deleted_at"] = float64(time.Now().UnixMilli())
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodPatch:
+		if c, ok := body["completed_at"]; ok && c != nil && t["recurrence"] != nil && t["completed_at"] == nil {
+			// Completing a series: record the occurrence, move the series on.
+			due := t["due"].(map[string]any)
+			date := due["date"].(string)
+			rec := s.record0(t, date)
+			rec["completed_at"] = c
+			delete(body, "completed_at")
+			s.advance(t)
+		}
+		for k, v := range body {
+			t[k] = v
+		}
+		writeJSON(w, 200, t)
+	default:
+		fail(w, 405, "method_not_allowed", "")
+	}
+}
+
+// record0 creates the occurrence record of series t on date.
+func (s *Server) record0(t map[string]any, date string) map[string]any {
+	id := s.id("t")
+	rec := map[string]any{}
+	for k, v := range t {
+		rec[k] = v
+	}
+	rec["id"], rec["series_id"], rec["occurrence_date"], rec["recurrence"] = id, t["id"], date, nil
+	rec["title"] = "" // like the server on an encrypted account: no title
+	if s.key == nil {
+		rec["title"] = t["title"]
+	}
+	rec["due"] = map[string]any{"date": date}
+	s.tasks[id] = rec
+	s.order = append(s.order, id)
+	return rec
+}
+
+func (s *Server) advance(t map[string]any) {
+	due := t["due"].(map[string]any)
+	d, _ := time.Parse(time.DateOnly, due["date"].(string))
+	switch t["recurrence"] {
+	case "every week":
+		d = d.AddDate(0, 0, 7)
+	case "every weekday":
+		d = d.AddDate(0, 0, 1)
+		for d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
+			d = d.AddDate(0, 0, 1)
+		}
+	default:
+		d = d.AddDate(0, 0, 1)
+	}
+	nd := map[string]any{"date": d.Format(time.DateOnly)}
+	if v, ok := due["time"]; ok {
+		nd["time"] = v
+	}
+	t["due"] = nd
+}
+
+func (s *Server) occurrenceRoute(w http.ResponseWriter, r *http.Request, id, date string, rest []string, body map[string]any) {
+	t, ok := s.tasks[id]
+	if !ok || t["recurrence"] == nil {
+		fail(w, 400, "not_recurring", "not a recurring task")
+		return
+	}
+	cur, _ := t["due"].(map[string]any)["date"].(string)
+	switch {
+	case len(rest) == 1 && rest[0] == "skip" && r.Method == http.MethodPost:
+		if date == cur {
+			s.advance(t)
+			writeJSON(w, 200, t)
+			return
+		}
+		rec := s.record0(t, date)
+		rec["skipped"], rec["completed_at"] = true, float64(time.Now().UnixMilli())
+		writeJSON(w, 200, rec)
+	case len(rest) == 0 && r.Method == http.MethodPatch:
+		rec := s.record0(t, date)
+		for k, v := range body {
+			rec[k] = v
+		}
+		if date == cur {
+			s.advance(t)
+		}
+		writeJSON(w, 200, rec)
+	default:
+		fail(w, 404, "not_found", "no route")
+	}
+}
+
+// Key returns the account key of an encrypted fake, for tests.
+func (s *Server) Key() []byte { return s.key }

@@ -1,0 +1,76 @@
+package quickadd
+
+import (
+	"testing"
+	"time"
+)
+
+var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.Local) // Saturday 10:00
+
+var projects = []Name{{ID: "p1", Name: "Family"}, {ID: "p2", Name: "Home Garden"}}
+var labels = []Name{{ID: "l1", Name: "phone"}}
+
+func TestParse(t *testing.T) {
+	r := Parse("Call mom tomorrow 4pm p1 #Family @phone every week", now, projects, labels)
+	if r.Title != "Call mom" {
+		t.Errorf("title = %q", r.Title)
+	}
+	f := r.Fields
+	if f.Due == nil || f.Due.Date != "2026-12-06" || f.Due.Time != "16:00" {
+		t.Errorf("due = %+v", f.Due)
+	}
+	if f.Priority == nil || *f.Priority != 1 {
+		t.Errorf("priority = %v", f.Priority)
+	}
+	if f.ProjectID == nil || *f.ProjectID != "p1" {
+		t.Errorf("project = %v", f.ProjectID)
+	}
+	if len(f.Labels) != 1 || f.Labels[0].ID != "l1" {
+		t.Errorf("labels = %+v", f.Labels)
+	}
+	if f.Recurrence == nil || *f.Recurrence != "every week" {
+		t.Errorf("recurrence = %v", f.Recurrence)
+	}
+}
+
+func TestParseKeepsTitleWords(t *testing.T) {
+	cases := map[string]string{
+		"Review today's notes":          "Review today's notes",
+		"Fix bug #123":                  "Fix bug #123", // not a project: stays
+		"Sat down with the team on":     "Sat down with the team on",
+		"Buy 3 apples":                  "Buy 3 apples",
+		"Water the #home-garden plants": "Water the plants",
+	}
+	for in, want := range cases {
+		if r := Parse(in, now, projects, labels); r.Title != want {
+			t.Errorf("Parse(%q).Title = %q, want %q", in, r.Title, want)
+		}
+	}
+}
+
+func TestParseDateAndTime(t *testing.T) {
+	cases := []struct{ in, date, time string }{
+		{"Dentist on fri at 2:30pm", "2026-12-11", "14:30"},
+		{"Standup 09:15", "2026-12-06", "09:15"}, // already past today → tomorrow
+		{"Lunch 12pm", "2026-12-05", "12:00"},
+		{"Pay rent 12-31", "2026-12-31", ""},
+		{"Plan next mon", "2026-12-07", ""},
+		{"Later +2w", "2026-12-19", ""},
+	}
+	for _, c := range cases {
+		r := Parse(c.in, now, projects, labels)
+		if r.Fields.Due == nil || r.Fields.Due.Date != c.date || r.Fields.Due.Time != c.time {
+			t.Errorf("Parse(%q).Due = %+v, want %s %s", c.in, r.Fields.Due, c.date, c.time)
+		}
+	}
+	if r := Parse("tomorrow", now, nil, nil); r.Title != "tomorrow" || r.Fields.Due != nil {
+		t.Errorf("a lone date word is the title: %+v", r)
+	}
+}
+
+func TestParseNewLabel(t *testing.T) {
+	r := Parse("Pick up parcel @errands", now, projects, labels)
+	if len(r.Fields.Labels) != 1 || r.Fields.Labels[0].ID != "" || r.Fields.Labels[0].Name != "errands" {
+		t.Errorf("labels = %+v", r.Fields.Labels)
+	}
+}

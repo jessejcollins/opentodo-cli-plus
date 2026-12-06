@@ -1,0 +1,444 @@
+// Command otclip is a keyboard-driven terminal client for OpenTodo.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"golang.org/x/term"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
+)
+
+// version is set at build time with -ldflags "-X main.version=…".
+var version = ""
+
+func appVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "dev"
+}
+
+const usage = `otclip: a keyboard-driven terminal client for OpenTodo
+
+Usage:
+  otclip [--config FILE]       open the Today / Upcoming view
+  otclip init                  set the server and API token
+  otclip unlock [--recovery]   unlock an end-to-end encrypted account on this machine
+  otclip lock                  forget the stored encryption key
+  otclip status                show the connection and encryption state
+  otclip version
+
+Environment:
+  OPENTODO_SERVER   server address (overrides the config file)
+  OPENTODO_TOKEN    API token (overrides token and token_command)
+  OTCLIP_CONFIG     config file path
+
+Press ? inside otclip for the keys.
+`
+
+func main() {
+	fs := flag.NewFlagSet("otclip", flag.ContinueOnError)
+	cfgPath := fs.String("config", "", "config file (default: "+defaultPathHint()+")")
+	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		os.Exit(2)
+	}
+	args := fs.Args()
+	cmd := ""
+	if len(args) > 0 {
+		cmd, args = args[0], args[1:]
+	}
+	var err error
+	switch cmd {
+	case "":
+		err = runTUI(*cfgPath)
+	case "init":
+		err = runInit(*cfgPath)
+	case "unlock":
+		recovery := len(args) > 0 && (args[0] == "--recovery" || args[0] == "-recovery")
+		err = runUnlock(*cfgPath, recovery)
+	case "lock":
+		err = runLock(*cfgPath)
+	case "status":
+		err = runStatus(*cfgPath)
+	case "version", "--version":
+		fmt.Println("otclip", appVersion())
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		fmt.Fprintf(os.Stderr, "otclip: unknown command %q\n\n%s", cmd, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "otclip:", err)
+		os.Exit(1)
+	}
+}
+
+func defaultPathHint() string {
+	if p, err := config.DefaultPath(); err == nil {
+		return p
+	}
+	return "<config dir>/otclip/config.toml"
+}
+
+func userAgent() string {
+	return "otclip/" + appVersion() + " (+https://github.com/jessejcollins/opentodo-cli-plus)"
+}
+
+// connect loads the config, checks the token and returns the client and account.
+func connect(ctx context.Context, cfgPath string) (*config.Resolved, *api.Client, *api.Me, error) {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, w := range cfg.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	c, err := api.New(cfg.Server, cfg.Token, userAgent())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	me, err := c.Me(ctx)
+	if err != nil {
+		if api.IsUnauthorized(err) {
+			return nil, nil, nil, fmt.Errorf("%s rejected the API token: create a new one in Settings → Integrations → API tokens, then run `otclip init`", cfg.Server)
+		}
+		return nil, nil, nil, fmt.Errorf("connecting to %s: %w", cfg.Server, err)
+	}
+	return cfg, c, me, nil
+}
+
+func keyPath(cfg *config.Resolved) string {
+	return e2ee.KeyPath(filepath.Dir(cfg.Path), cfg.Server)
+}
+
+func runTUI(cfgPath string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	cfg, c, me, err := connect(ctx, cfgPath)
+	cancel()
+	if err != nil {
+		return err
+	}
+	var key []byte
+	var warnings []string
+	if me.Encryption.Enabled {
+		kf, k, err := e2ee.LoadKey(keyPath(cfg))
+		if err != nil {
+			return err
+		}
+		if k == nil || strings.TrimRight(kf.Server, "/") != strings.TrimRight(cfg.Server, "/") {
+			if !term.IsTerminal(int(os.Stdin.Fd())) {
+				return errors.New("this account uses end-to-end encryption: run `otclip unlock` first")
+			}
+			fmt.Println("This account uses end-to-end encryption. Unlock it on this machine to read your tasks.")
+			if k, err = unlock(cfg, c, false); err != nil {
+				return err
+			}
+		} else if kf.KeyVersion != me.Encryption.KeyVersion {
+			warnings = append(warnings, "your encryption key record changed since you unlocked; run `otclip unlock` if titles don't decrypt")
+		}
+		key = k
+	}
+	st, err := store.New(c, me, key)
+	if err != nil {
+		return err
+	}
+	serverQuickAdd := cfg.QuickAdd == "server" || (cfg.QuickAdd == "auto" && !st.Encrypted())
+	if cfg.QuickAdd == "server" && st.Encrypted() {
+		warnings = append(warnings, "quick_add = \"server\" sends new task titles to the server's parser in plaintext")
+	}
+	host := cfg.Server
+	if u, err := url.Parse(cfg.Server); err == nil && u.Host != "" {
+		host = u.Host
+	}
+	m := tui.New(tui.Options{
+		Store:           st,
+		ServerHost:      host,
+		UpcomingDays:    cfg.UpcomingDays,
+		RefreshInterval: cfg.RefreshInterval,
+		ServerQuickAdd:  serverQuickAdd,
+		Warnings:        warnings,
+	})
+	_, err = tea.NewProgram(m).Run()
+	return err
+}
+
+func runInit(cfgPath string) error {
+	if cfgPath == "" {
+		p, err := config.DefaultPath()
+		if err != nil {
+			return err
+		}
+		cfgPath = p
+	}
+	cur, err := config.Read(cfgPath)
+	if err != nil {
+		return err
+	}
+	in := bufio.NewReader(os.Stdin)
+	fmt.Printf("Configuring otclip (%s)\n\n", cfgPath)
+
+	server := prompt(in, "OpenTodo server address", cur.Server, "https://todo.example.com")
+	if server == "" {
+		return errors.New("a server address is required")
+	}
+	if !strings.Contains(server, "://") {
+		server = "https://" + server
+	}
+	server = strings.TrimRight(server, "/")
+	if _, err := api.New(server, "", ""); err != nil {
+		return err
+	}
+
+	fmt.Println(`
+otclip needs an API token. Create one in OpenTodo under
+Settings → Integrations → API tokens (access level "Full").
+
+Where should otclip read it from?
+  1) store it in the config file (readable only by you)
+  2) a command that prints it, e.g. ` + "`pass show opentodo`" + ` or ` + "`op read op://…`" + `
+  3) the OPENTODO_TOKEN environment variable (nothing is stored)`)
+	choice := prompt(in, "Choose", "1", "")
+	next := cur
+	next.Server = server
+	var token string
+	switch choice {
+	case "1":
+		token, err = readSecret("API token (input hidden): ")
+		if err != nil {
+			return err
+		}
+		token = strings.TrimSpace(token)
+		next.Token, next.TokenCommand = token, ""
+	case "2":
+		next.TokenCommand = prompt(in, "Command", cur.TokenCommand, "")
+		next.Token = ""
+		if next.TokenCommand == "" {
+			return errors.New("a token command is required")
+		}
+	case "3":
+		next.Token, next.TokenCommand = "", ""
+		token = os.Getenv(config.EnvToken)
+		if token == "" {
+			fmt.Println("\nSet OPENTODO_TOKEN in your shell profile, then run `otclip status` to check it.")
+		}
+	default:
+		return fmt.Errorf("unknown choice %q", choice)
+	}
+	if err := config.Write(cfgPath, next); err != nil {
+		return err
+	}
+	fmt.Printf("\nSaved %s\n", cfgPath)
+
+	if choice == "3" && token == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cfg, c, me, err := connect(ctx, cfgPath)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Connected to %s as %s (token scope: %s).\n", cfg.Server, displayName(me), me.Auth.Scope)
+	if me.Auth.Scope == "read" {
+		fmt.Println("warning: a read-only token can list tasks but not change them.")
+	}
+	if me.Encryption.Enabled {
+		fmt.Println("\nThis account uses end-to-end encryption.")
+		if _, err := unlock(cfg, c, false); err != nil {
+			return err
+		}
+	}
+	fmt.Println("\nAll set. Run `otclip` to start.")
+	return nil
+}
+
+func runUnlock(cfgPath string, recovery bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cfg, c, me, err := connect(ctx, cfgPath)
+	if err != nil {
+		return err
+	}
+	if !me.Encryption.Enabled {
+		return errors.New("this account does not use end-to-end encryption; there is nothing to unlock")
+	}
+	_, err = unlock(cfg, c, recovery)
+	return err
+}
+
+// unlock fetches the key record, asks for the passphrase (or recovery key),
+// unwraps the account key and stores it in an owner-only file.
+func unlock(cfg *config.Resolved, c *api.Client, recovery bool) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var rec e2ee.KeyRecord
+	ok, err := c.KeyRecord(ctx, &rec)
+	if err != nil {
+		return nil, fmt.Errorf("reading the encryption key record: %w", err)
+	}
+	if !ok {
+		return nil, errors.New("the server has no encryption key record for this account")
+	}
+	path := keyPath(cfg)
+	if kf, _, _ := e2ee.LoadKey(path); kf != nil && kf.RecordCreatedAt != 0 &&
+		(rec.CreatedAt < kf.RecordCreatedAt || (rec.CreatedAt == kf.RecordCreatedAt && rec.Version < kf.KeyVersion)) {
+		return nil, errors.New("the server sent an older encryption key record than the one stored here; the stored key is kept. Ask the server operator to check the server")
+	}
+	for attempt := 1; attempt <= 3; attempt++ {
+		var key []byte
+		if recovery {
+			secret, err := readSecret("Recovery key: ")
+			if err != nil {
+				return nil, err
+			}
+			key, err = e2ee.UnlockWithRecoveryKey(rec, secret)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				continue
+			}
+		} else {
+			secret, err := readSecret("Encryption passphrase (input hidden): ")
+			if err != nil {
+				return nil, err
+			}
+			fmt.Print("Unlocking… ")
+			key, err = e2ee.UnlockWithPassphrase(rec, secret)
+			fmt.Println()
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				if !errors.Is(err, e2ee.ErrWrongSecret) {
+					return nil, err
+				}
+				continue
+			}
+		}
+		if err := e2ee.SaveKey(path, cfg.Server, rec, key); err != nil {
+			return nil, fmt.Errorf("storing the key: %w", err)
+		}
+		fmt.Printf("Unlocked. The account key is stored in %s (readable only by you).\nRun `otclip lock` to remove it.\n", path)
+		return key, nil
+	}
+	return nil, errors.New("not unlocked")
+}
+
+func runLock(cfgPath string) error {
+	if cfgPath == "" {
+		p, err := config.DefaultPath()
+		if err != nil {
+			return err
+		}
+		cfgPath = p
+	}
+	c, err := config.Read(cfgPath)
+	if err != nil {
+		return err
+	}
+	server := c.Server
+	if v := os.Getenv(config.EnvServer); v != "" {
+		server = v
+	}
+	if server == "" {
+		return errors.New("no server configured")
+	}
+	path := e2ee.KeyPath(filepath.Dir(cfgPath), server)
+	if err := e2ee.RemoveKey(path); err != nil {
+		return err
+	}
+	fmt.Println("Locked: the stored encryption key was removed.")
+	return nil
+}
+
+func runStatus(cfgPath string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cfg, _, me, err := connect(ctx, cfgPath)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("config:     %s\n", cfg.Path)
+	fmt.Printf("server:     %s\n", cfg.Server)
+	fmt.Printf("account:    %s\n", displayName(me))
+	fmt.Printf("token:      %s scope\n", me.Auth.Scope)
+	state := "off"
+	if me.Encryption.Enabled {
+		kf, _, err := e2ee.LoadKey(keyPath(cfg))
+		switch {
+		case err != nil:
+			state = "on, key file problem: " + err.Error()
+		case kf == nil:
+			state = "on, locked (run `otclip unlock`)"
+		case kf.KeyVersion != me.Encryption.KeyVersion:
+			state = "on, stale key (run `otclip unlock`)"
+		default:
+			state = "on, unlocked"
+		}
+	}
+	fmt.Printf("encryption: %s\n", state)
+	return nil
+}
+
+func displayName(me *api.Me) string {
+	if me.User.Name != "" {
+		return me.User.Name
+	}
+	return me.User.Email
+}
+
+func prompt(in *bufio.Reader, label, def, example string) string {
+	switch {
+	case def != "":
+		fmt.Printf("%s [%s]: ", label, def)
+	case example != "":
+		fmt.Printf("%s (e.g. %s): ", label, example)
+	default:
+		fmt.Printf("%s: ", label)
+	}
+	s, _ := in.ReadString('\n')
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func readSecret(label string) (string, error) {
+	fmt.Print(label)
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		s, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && s == "" {
+			return "", err
+		}
+		return strings.TrimRight(s, "\r\n"), nil
+	}
+	b, err := term.ReadPassword(fd)
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil // a passphrase may begin or end with spaces
+}

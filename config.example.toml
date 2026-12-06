@@ -1,0 +1,22 @@
+# otclip configuration: copy to ~/.config/otclip/config.toml (or run `otclip init`).
+# Never commit a real token. Prefer token_command or $OPENTODO_TOKEN.
+
+# Your OpenTodo server.
+server = "https://todo.example.com"
+
+# The API token (Settings → Integrations → API tokens), from one of:
+#   - $OPENTODO_TOKEN (wins over both settings below)
+#   - a command that prints it:
+token_command = "pass show opentodo/token"
+#   - or stored here (keep this file chmod 600):
+# token = "ot_..."
+
+# How many days ahead the Upcoming view looks.
+upcoming_days = 14
+
+# Background refresh interval; "0" turns it off.
+refresh_interval = "2m"
+
+# Quick-add parser: "auto" (the server's, except on an end-to-end encrypted
+# account), "server", or "local".
+quick_add = "auto"

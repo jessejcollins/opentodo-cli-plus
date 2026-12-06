@@ -1,0 +1,644 @@
+// Package tui is otclip's keyboard-driven terminal interface.
+package tui
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
+)
+
+// Options configure the interface.
+type Options struct {
+	Store           *store.Store
+	ServerHost      string
+	UpcomingDays    int
+	RefreshInterval time.Duration
+	// ServerQuickAdd sends quick-add lines to the server's parser. Leave it
+	// off for an encrypted account: the line is the task's plaintext title.
+	ServerQuickAdd bool
+	Warnings       []string
+	Now            func() time.Time
+}
+
+type viewKind int
+
+const (
+	viewToday viewKind = iota
+	viewUpcoming
+	numViews
+)
+
+func (v viewKind) String() string {
+	if v == viewUpcoming {
+		return "Upcoming"
+	}
+	return "Today"
+}
+
+type mode int
+
+const (
+	modeNormal mode = iota
+	modeAdd
+	modeMove
+	modeEdit
+	modeConfirmDelete
+	modePickProject
+)
+
+type lineKind int
+
+const (
+	lineTask lineKind = iota
+	lineHeader
+	lineBlank
+	lineNote
+)
+
+type line struct {
+	kind  lineKind
+	text  string
+	group string
+	count int
+	task  api.Task
+}
+
+type undoEntry struct {
+	desc string
+	run  func(ctx context.Context) error
+}
+
+type previewState struct {
+	line  string
+	draft store.Draft
+	chips []api.QuickAddChip
+	err   error
+}
+
+// Model is the Bubble Tea model.
+type Model struct {
+	opt   Options
+	st    *store.Store
+	keys  keyMap
+	spin  spinner.Model
+	input textinput.Model
+
+	width, height int
+	view          viewKind
+	snap          *store.Snapshot
+	lines         []line
+	counts        [numViews]int
+	cursor, top   int
+	selID         string
+
+	loading      bool
+	loadGen      int
+	reloadQueued bool
+	inflight     int
+	pending      map[string]string
+
+	mode       mode
+	target     api.Task
+	picks      []pick // projects offered by p
+	pickSel    int
+	preview    *previewState
+	previewSeq int
+
+	details   bool
+	compact   bool
+	lightBg   bool // the terminal reported a light background
+	showHelp  bool
+	undo      []undoEntry
+	status    string
+	statusErr bool
+	statusSeq int
+}
+
+// New returns the initial model.
+func New(opt Options) Model {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.UpcomingDays <= 0 {
+		opt.UpcomingDays = 14
+	}
+	ti := textinput.New()
+	ti.Prompt = ""
+	ti.CharLimit = 2000
+	m := Model{
+		opt:     opt,
+		st:      opt.Store,
+		keys:    newKeyMap(),
+		spin:    spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(cMagenta))),
+		input:   ti,
+		pending: map[string]string{},
+		width:   80,
+		height:  24,
+		loading: true,
+		loadGen: 1, // Init's load
+	}
+	if len(opt.Warnings) > 0 {
+		m.status, m.statusErr = strings.Join(opt.Warnings, " · "), true
+	}
+	return m
+}
+
+// Messages.
+type (
+	loadedMsg struct {
+		gen  int
+		snap *store.Snapshot
+		err  error
+	}
+	actionMsg struct {
+		id       string
+		ok       string
+		err      error
+		undo     *undoEntry
+		selectID string
+	}
+	previewMsg struct {
+		seq int
+		res previewState
+	}
+	previewDueMsg  struct{ seq int }
+	clearStatusMsg struct{ seq int }
+	refreshTickMsg struct{}
+)
+
+// Init starts the first load (New already counted it in loadGen).
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(loadCmd(m.st, m.loadGen), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor)
+}
+
+func (m *Model) load() tea.Cmd {
+	m.loading = true
+	m.loadGen++
+	return loadCmd(m.st, m.loadGen)
+}
+
+func loadCmd(st *store.Store, gen int) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		snap, err := st.Load(ctx)
+		return loadedMsg{gen: gen, snap: snap, err: err}
+	}
+}
+
+func (m Model) refreshTick() tea.Cmd {
+	if m.opt.RefreshInterval <= 0 {
+		return nil
+	}
+	return tea.Tick(m.opt.RefreshInterval, func(time.Time) tea.Msg { return refreshTickMsg{} })
+}
+
+func (m *Model) flash(msg string, isErr bool) tea.Cmd {
+	m.status, m.statusErr = msg, isErr
+	m.statusSeq++
+	seq := m.statusSeq
+	d := 4 * time.Second
+	if isErr {
+		d = 10 * time.Second
+	}
+	return tea.Tick(d, func(time.Time) tea.Msg { return clearStatusMsg{seq: seq} })
+}
+
+func (m *Model) today() time.Time { return m.opt.Now() }
+
+// Update handles messages.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.input.SetWidth(max(10, msg.Width-2*padX-16))
+		m.ensureVisible()
+		return m, nil
+
+	case tea.BackgroundColorMsg:
+		m.lightBg = !msg.IsDark()
+		return m, nil
+
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(msg)
+		return m, cmd
+
+	case loadedMsg:
+		if msg.gen != m.loadGen {
+			return m, nil
+		}
+		m.loading = false
+		if msg.err != nil {
+			return m, m.flash("Couldn't load tasks: "+msg.err.Error(), true)
+		}
+		m.snap = msg.snap
+		if m.inflight == 0 {
+			clear(m.pending)
+		}
+		m.rebuild()
+		var cmd tea.Cmd
+		if msg.snap.DecryptErrors > 0 {
+			cmd = m.flash(plural(msg.snap.DecryptErrors, "value")+" could not be decrypted: run `otclip unlock` again if your passphrase changed", true)
+		}
+		if m.reloadQueued && m.inflight == 0 {
+			m.reloadQueued = false
+			return m, tea.Batch(cmd, m.load())
+		}
+		return m, cmd
+
+	case actionMsg:
+		m.inflight--
+		var cmds []tea.Cmd
+		if msg.err != nil {
+			delete(m.pending, msg.id)
+			cmds = append(cmds, m.flash(msg.err.Error(), true))
+		} else {
+			if msg.undo != nil {
+				m.undo = append(m.undo, *msg.undo)
+				if len(m.undo) > 50 {
+					m.undo = m.undo[1:]
+				}
+			}
+			if msg.selectID != "" {
+				m.selID = msg.selectID
+			}
+			if msg.ok != "" {
+				cmds = append(cmds, m.flash(msg.ok, false))
+			}
+		}
+		if m.inflight == 0 {
+			cmds = append(cmds, m.load())
+		} else {
+			m.reloadQueued = true
+		}
+		m.rebuild()
+		return m, tea.Batch(cmds...)
+
+	case previewDueMsg:
+		if msg.seq != m.previewSeq || m.mode != modeAdd {
+			return m, nil
+		}
+		return m, m.serverPreview(msg.seq, m.input.Value())
+
+	case previewMsg:
+		if msg.seq == m.previewSeq && m.mode == modeAdd {
+			p := msg.res
+			m.preview = &p
+		}
+		return m, nil
+
+	case moveResolvedMsg:
+		if msg.err != nil {
+			return m, m.flash(msg.err.Error(), true)
+		}
+		return m, m.moveTo(msg.task, msg.date)
+
+	case clearStatusMsg:
+		if msg.seq == m.statusSeq {
+			m.status = ""
+		}
+		return m, nil
+
+	case refreshTickMsg:
+		var cmd tea.Cmd
+		if m.inflight == 0 && m.mode == modeNormal && !m.loading {
+			cmd = m.load()
+		}
+		return m, tea.Batch(cmd, m.refreshTick())
+
+	case tea.KeyPressMsg:
+		if m.mode != modeNormal {
+			return m.updateInput(msg)
+		}
+		return m.updateNormal(msg)
+	}
+
+	if m.mode != modeNormal {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
+	}
+	return m, nil
+}
+
+func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := m.keys
+	switch {
+	case key.Matches(msg, k.Quit):
+		return m, tea.Quit
+	case key.Matches(msg, k.Help):
+		m.showHelp = !m.showHelp
+		m.ensureVisible()
+		return m, nil
+	case msg.String() == "esc":
+		m.details, m.showHelp = false, false
+		m.ensureVisible()
+		return m, nil
+	case key.Matches(msg, k.Down):
+		m.moveCursor(1)
+	case key.Matches(msg, k.Up):
+		m.moveCursor(-1)
+	case key.Matches(msg, k.Top):
+		m.cursor = -1
+		m.moveCursor(1)
+	case key.Matches(msg, k.Bottom):
+		m.cursor = len(m.lines)
+		m.moveCursor(-1)
+	case key.Matches(msg, k.PageDown):
+		m.moveCursor(max(1, m.listHeight()/2))
+	case key.Matches(msg, k.PageUp):
+		m.moveCursor(-max(1, m.listHeight()/2))
+	case key.Matches(msg, k.NextView):
+		m.switchView(1)
+	case key.Matches(msg, k.PrevView):
+		m.switchView(-1)
+	case key.Matches(msg, k.Details):
+		m.details = !m.details
+		m.ensureVisible()
+	case key.Matches(msg, k.Compact):
+		m.compact = !m.compact
+		m.ensureVisible()
+	case key.Matches(msg, k.Refresh):
+		if m.inflight > 0 {
+			m.reloadQueued = true
+			return m, nil
+		}
+		return m, m.load()
+	case key.Matches(msg, k.New):
+		return m, m.startInput(modeAdd, "", "Call mom tomorrow 4pm p1 #Family every week")
+	case key.Matches(msg, k.Undo):
+		return m, m.runUndo()
+	}
+
+	// Everything below acts on the selected task.
+	t, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	if _, busy := m.pending[t.ID]; busy && !key.Matches(msg, k.Details) {
+		return m, m.flash("Still saving “"+t.Title+"”…", false)
+	}
+	switch {
+	case key.Matches(msg, k.Complete):
+		return m, m.complete(t)
+	case key.Matches(msg, k.Tomorrow):
+		return m, m.moveTo(t, m.today().AddDate(0, 0, 1).Format(time.DateOnly))
+	case key.Matches(msg, k.Today):
+		return m, m.moveTo(t, m.today().Format(time.DateOnly))
+	case key.Matches(msg, k.Skip):
+		return m, m.skip(t)
+	case key.Matches(msg, k.MoveTo):
+		m.target = t
+		return m, m.startInput(modeMove, "", "tomorrow, fri, +3, 12-24, next week…")
+	case key.Matches(msg, k.Edit):
+		m.target = t
+		return m, m.startInput(modeEdit, t.Title, "")
+	case key.Matches(msg, k.Project):
+		m.target = t
+		m.picks, m.pickSel = m.projectPicks(), 0
+		return m, m.startInput(modePickProject, "", "type to filter")
+	case key.Matches(msg, k.Priority):
+		return m, m.setPriority(t, int(msg.String()[0]-'0'))
+	case key.Matches(msg, k.Delete):
+		m.target = t
+		m.mode = modeConfirmDelete
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m *Model) startInput(md mode, value, placeholder string) tea.Cmd {
+	m.mode = md
+	m.preview = nil
+	m.input.Reset()
+	m.input.Placeholder = placeholder
+	m.input.SetValue(value)
+	m.input.CursorEnd()
+	m.ensureVisible()
+	return m.input.Focus()
+}
+
+func (m *Model) endInput() {
+	m.mode = modeNormal
+	m.preview = nil
+	m.previewSeq++
+	m.input.Blur()
+	m.ensureVisible()
+}
+
+func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeConfirmDelete {
+		t := m.target
+		m.endInput()
+		if s := msg.String(); s == "y" || s == "Y" {
+			return m, m.deleteTask(t)
+		}
+		return m, m.flash("Delete cancelled", false)
+	}
+	if m.mode == modePickProject {
+		if model, cmd, handled := m.updatePicker(msg); handled {
+			return model, cmd
+		}
+	}
+	switch msg.String() {
+	case "esc", "ctrl+c":
+		m.endInput()
+		return m, nil
+	case "enter":
+		value := strings.TrimSpace(m.input.Value())
+		md, t, pv := m.mode, m.target, m.preview
+		m.endInput()
+		if value == "" {
+			return m, nil
+		}
+		switch md {
+		case modeAdd:
+			return m, m.create(value, pv)
+		case modeMove:
+			return m, m.moveToExpr(t, value)
+		case modeEdit:
+			if value == t.Title {
+				return m, nil
+			}
+			return m, m.rename(t, value)
+		}
+		return m, nil
+	}
+	before := m.input.Value()
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	if m.mode == modeAdd && m.input.Value() != before {
+		return m, tea.Batch(cmd, m.schedulePreview())
+	}
+	if m.mode == modePickProject && m.input.Value() != before {
+		m.pickSel = 0
+		m.ensureVisible()
+	}
+	return m, cmd
+}
+
+// schedulePreview refreshes the quick-add preview: at once with the local
+// parser, after a short pause with the server's (it allows 60 a minute).
+func (m *Model) schedulePreview() tea.Cmd {
+	m.previewSeq++
+	line := strings.TrimSpace(m.input.Value())
+	if line == "" {
+		m.preview = nil
+		return nil
+	}
+	if !m.opt.ServerQuickAdd {
+		p := m.localPreview(line)
+		m.preview = &p
+		return nil
+	}
+	seq := m.previewSeq
+	return tea.Tick(350*time.Millisecond, func(time.Time) tea.Msg { return previewDueMsg{seq: seq} })
+}
+
+func (m *Model) moveCursor(delta int) {
+	if len(m.lines) == 0 {
+		return
+	}
+	step := 1
+	if delta < 0 {
+		step = -1
+	}
+	moved, i := 0, m.cursor
+	last := -1
+	for n := 0; n < abs(delta); n++ {
+		j := i + step
+		for j >= 0 && j < len(m.lines) && m.lines[j].kind != lineTask {
+			j += step
+		}
+		if j < 0 || j >= len(m.lines) {
+			break
+		}
+		i, last = j, j
+		moved++
+	}
+	if last >= 0 {
+		m.cursor = last
+		m.selID = m.lines[last].task.ID
+	} else if m.cursor < 0 || m.cursor >= len(m.lines) || m.lines[m.cursor].kind != lineTask {
+		m.cursor = m.firstTask()
+	}
+	m.ensureVisible()
+}
+
+func (m *Model) firstTask() int {
+	for i, l := range m.lines {
+		if l.kind == lineTask {
+			return i
+		}
+	}
+	return 0
+}
+
+func (m *Model) switchView(delta int) {
+	m.view = (m.view + viewKind(delta) + numViews) % numViews
+	m.selID = ""
+	m.top, m.cursor = 0, 0
+	m.rebuild()
+}
+
+func (m Model) selected() (api.Task, bool) {
+	if m.cursor < 0 || m.cursor >= len(m.lines) || m.lines[m.cursor].kind != lineTask {
+		return api.Task{}, false
+	}
+	return m.lines[m.cursor].task, true
+}
+
+// rebuild recomputes the visible lines from the snapshot and keeps the
+// selection on the same task when it is still listed.
+func (m *Model) rebuild() {
+	if m.snap == nil {
+		return
+	}
+	now := m.today()
+	todayGroups := agenda.Today(m.snap.Tasks, now)
+	upcomingGroups := agenda.Upcoming(m.snap.Tasks, now, m.opt.UpcomingDays)
+	m.counts[viewToday] = countTasks(todayGroups)
+	m.counts[viewUpcoming] = countTasks(upcomingGroups)
+	groups := todayGroups
+	if m.view == viewUpcoming {
+		groups = upcomingGroups
+	}
+
+	prevIdx := m.cursor
+	m.lines = m.lines[:0]
+	for gi, g := range groups {
+		if gi > 0 {
+			m.lines = append(m.lines, line{kind: lineBlank})
+		}
+		m.lines = append(m.lines, line{kind: lineHeader, text: g.Title, group: g.Key, count: len(g.Tasks)})
+		if len(g.Tasks) == 0 {
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press n to add a task"})
+		}
+		for _, t := range g.Tasks {
+			m.lines = append(m.lines, line{kind: lineTask, group: g.Key, task: t})
+		}
+	}
+	if len(groups) == 0 {
+		m.lines = append(m.lines, line{kind: lineNote, text: "Nothing in the next " + plural(m.opt.UpcomingDays, "day") + "."})
+	}
+
+	m.cursor = -1
+	if m.selID != "" {
+		for i, l := range m.lines {
+			if l.kind == lineTask && l.task.ID == m.selID {
+				m.cursor = i
+				break
+			}
+		}
+	}
+	if m.cursor < 0 {
+		// The selected task left the view: stay at the same position.
+		m.cursor = min(max(prevIdx, 0), len(m.lines)-1)
+		if m.cursor >= 0 && m.lines[m.cursor].kind != lineTask {
+			m.moveCursor(1)
+			if m.lines[m.cursor].kind != lineTask {
+				m.moveCursor(-1)
+			}
+		}
+		if t, ok := m.selected(); ok {
+			m.selID = t.ID
+		}
+	}
+	m.ensureVisible()
+}
+
+// advance moves the selection past t before an action that will take t out
+// of the view, so repeated keys act on the following tasks.
+func (m *Model) advance() {
+	before := m.cursor
+	m.moveCursor(1)
+	if m.cursor == before {
+		m.moveCursor(-1)
+	}
+}
+
+func countTasks(gs []agenda.Group) int {
+	n := 0
+	for _, g := range gs {
+		n += len(g.Tasks)
+	}
+	return n
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

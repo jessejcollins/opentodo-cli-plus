@@ -1,0 +1,98 @@
+package tui
+
+import (
+	"time"
+
+	"charm.land/bubbles/v2/key"
+)
+
+type keyMap struct {
+	Up, Down, Top, Bottom, PageUp, PageDown key.Binding
+	NextView, PrevView                      key.Binding
+
+	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
+	Project                                 key.Binding
+	New, Edit, Priority, Delete, Undo       key.Binding
+	Details, Compact, Refresh, Help, Quit   key.Binding
+}
+
+func newKeyMap() keyMap {
+	return keyMap{
+		Up:       key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("k ↑", "up")),
+		Down:     key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j ↓", "down")),
+		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g", "top")),
+		Bottom:   key.NewBinding(key.WithKeys("G", "end"), key.WithHelp("G", "bottom")),
+		PageUp:   key.NewBinding(key.WithKeys("pgup", "ctrl+u"), key.WithHelp("ctrl+u", "page up")),
+		PageDown: key.NewBinding(key.WithKeys("pgdown", "ctrl+d"), key.WithHelp("ctrl+d", "page down")),
+		NextView: key.NewBinding(key.WithKeys("tab", "l", "right"), key.WithHelp("tab", "next view")),
+		PrevView: key.NewBinding(key.WithKeys("shift+tab", "h", "left"), key.WithHelp("shift+tab", "previous view")),
+
+		Complete: key.NewBinding(key.WithKeys("c", "x"), key.WithHelp("c", "complete")),
+		Tomorrow: key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tomorrow")),
+		Today:    key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "today")),
+		Skip:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "skip")),
+		MoveTo:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "move to…")),
+		Project:  key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "project…")),
+		New:      key.NewBinding(key.WithKeys("n", "a"), key.WithHelp("n", "new")),
+		Edit:     key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit title")),
+		Priority: key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4", "priority")),
+		Delete:   key.NewBinding(key.WithKeys("D", "delete"), key.WithHelp("D", "delete")),
+		Undo:     key.NewBinding(key.WithKeys("u", "ctrl+z"), key.WithHelp("u", "undo")),
+
+		Details: key.NewBinding(key.WithKeys("enter", "space"), key.WithHelp("enter", "details")),
+		Compact: key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "compact view")),
+		Refresh: key.NewBinding(key.WithKeys("r", "ctrl+r"), key.WithHelp("r", "refresh")),
+		Help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "all keys")),
+		Quit:    key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+	}
+}
+
+// activeKeys is the key map with the bindings that do nothing for the current
+// selection turned off, so the shortcut bar only offers what applies: no
+// skip for a task that doesn't repeat, no "today" for a task already due today.
+func (m Model) activeKeys() keyMap {
+	k := m.keys
+	t, ok := m.selected()
+	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project,
+		&k.Edit, &k.Priority, &k.Delete, &k.Details} {
+		b.SetEnabled(ok)
+	}
+	if ok {
+		due := ""
+		if t.Due != nil {
+			due = t.Due.Date
+		}
+		now := m.today()
+		k.Today.SetEnabled(due != now.Format(time.DateOnly))
+		k.Tomorrow.SetEnabled(due != now.AddDate(0, 0, 1).Format(time.DateOnly))
+		_, _, recurring := t.OccurrenceKey()
+		k.Skip.SetEnabled(recurring)
+	}
+	k.Undo.SetEnabled(len(m.undo) > 0)
+	next := (m.view + 1) % numViews
+	k.NextView.SetHelp("tab", next.String())
+	if m.compact {
+		k.Compact.SetHelp("v", "roomy view")
+	}
+	return k
+}
+
+// shortHelp is the bottom bar, most useful first.
+func (k keyMap) shortHelp() []key.Binding {
+	return []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.NextView, k.MoveTo, k.Project}
+}
+
+type helpSection struct {
+	title    string
+	bindings []key.Binding
+}
+
+// fullHelp is the ? overlay.
+func (k keyMap) fullHelp() []helpSection {
+	return []helpSection{
+		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.MoveTo, k.Project}},
+		{"Edit", []key.Binding{k.New, k.Edit, k.Priority, k.Delete, k.Undo}},
+		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp}},
+		{"View", []key.Binding{k.NextView, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
+	}
+}

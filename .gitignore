@@ -1,0 +1,15 @@
+# Build output
+/otclip
+/dist/
+*.exe
+
+# Local configuration and secrets: never commit these
+config.toml
+*.env
+.env*
+keys/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,530 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+)
+
+// View renders the whole screen.
+func (m Model) View() tea.View {
+	header, details, footer := m.chrome()
+	parts := []string{header, m.renderList(m.listHeight())}
+	if details != "" {
+		parts = append(parts, details)
+	}
+	parts = append(parts, footer)
+
+	v := tea.NewView(sApp.Render(strings.Join(parts, "\n")))
+	v.AltScreen = true
+	v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", m.view, m.counts[m.view])
+	return v
+}
+
+// chrome renders everything around the list; listHeight measures it.
+func (m Model) chrome() (header, details, footer string) {
+	w := m.innerWidth()
+	header = m.renderHeader(w)
+	if m.details {
+		if t, ok := m.selected(); ok {
+			details = m.renderDetails(t, w)
+		}
+	}
+	footer = m.renderFooter(w)
+	return
+}
+
+func (m Model) innerWidth() int { return max(20, m.width-2*padX) }
+
+func (m Model) listHeight() int {
+	header, details, footer := m.chrome()
+	used := sApp.GetPaddingTop() + lipgloss.Height(header) + lipgloss.Height(footer)
+	if details != "" {
+		used += lipgloss.Height(details)
+	}
+	return max(1, m.height-used)
+}
+
+// rowHeight is how many screen lines line i takes. In the roomy layout a
+// task has a second line for its project and labels, and a group title has
+// a blank line under it.
+func (m Model) rowHeight(i int) int {
+	if m.compact {
+		return 1
+	}
+	switch m.lines[i].kind {
+	case lineHeader:
+		return 2
+	case lineTask:
+		return 2
+	}
+	return 1
+}
+
+func (m Model) heightOf(from, to int) int {
+	h := 0
+	for i := max(from, 0); i < min(to, len(m.lines)); i++ {
+		h += m.rowHeight(i)
+	}
+	return h
+}
+
+func (m *Model) ensureVisible() {
+	if m.cursor < 0 || len(m.lines) == 0 {
+		m.top = 0
+		return
+	}
+	lh := m.listHeight()
+	target := m.cursor
+	// Keep a group's title in sight when its first task is selected.
+	for target > 0 && m.lines[target-1].kind != lineTask && m.cursor-target < 2 {
+		target--
+	}
+	if target < m.top {
+		m.top = target
+	}
+	for m.top < m.cursor && m.heightOf(m.top, m.cursor+1) > lh {
+		m.top++
+	}
+	// Don't leave the bottom of the screen empty after scrolling back.
+	for m.top > 0 && m.heightOf(m.top-1, len(m.lines)) <= lh {
+		m.top--
+	}
+}
+
+func (m Model) renderHeader(w int) string {
+	left := sBrand.Render("◆ OpenTodo") + "    "
+	for v := viewKind(0); v < numViews; v++ {
+		count := ""
+		if m.snap != nil {
+			count = " " + sCount.Render(fmt.Sprint(m.counts[v]))
+		}
+		if v == m.view {
+			left += sTabActive.Render(v.String()) + count + "    "
+		} else {
+			left += sTab.Render(v.String()) + count + "    "
+		}
+	}
+	var right []string
+	if m.loading || m.inflight > 0 {
+		right = append(right, m.spin.View())
+	}
+	if m.st != nil && m.st.Encrypted() {
+		right = append(right, sDim.Render("🔒 encrypted"))
+	}
+	if m.opt.ServerHost != "" {
+		right = append(right, sDim.Render(m.opt.ServerHost))
+	}
+	r := strings.Join(right, sDim.Render("  ·  "))
+	line := ansi.Truncate(left, w, "…")
+	if gap := w - lipgloss.Width(left) - lipgloss.Width(r); gap >= 1 {
+		line = left + strings.Repeat(" ", gap) + r
+	}
+	return line + "\n" + sRule.Render(strings.Repeat("─", w)) + "\n"
+}
+
+func (m Model) renderList(height int) string {
+	if m.snap == nil {
+		msg := "Loading tasks…"
+		if !m.loading && m.status != "" {
+			msg = "Couldn't load tasks. Press r to retry."
+		}
+		return padLines(sEmpty.Render(m.spin.View()+" "+msg), height)
+	}
+	w := m.innerWidth()
+	var out []string
+	i := m.top
+	for ; i < len(m.lines) && len(out) < height; i++ {
+		out = append(out, m.renderRow(i, w)...)
+	}
+	more := i < len(m.lines) || len(out) > height
+	if len(out) > height {
+		out = out[:height]
+	}
+	if m.top > 0 && len(out) > 0 {
+		out[0] = overlayRight(out[0], sDim.Render("↑ more"), w)
+	}
+	if more && len(out) > 0 {
+		out[len(out)-1] = overlayRight(out[len(out)-1], sDim.Render("↓ more"), w)
+	}
+	return padLines(strings.Join(out, "\n"), height)
+}
+
+// renderRow renders line i as exactly rowHeight(i) screen lines.
+func (m Model) renderRow(i, w int) []string {
+	l := m.lines[i]
+	var out []string
+	switch l.kind {
+	case lineBlank:
+		out = []string{""}
+	case lineNote:
+		out = []string{sDim.Italic(true).Render("     " + l.text)}
+	case lineHeader:
+		st := sGroup
+		if l.group == "overdue" {
+			st = sOverdue
+		}
+		out = []string{st.Render(l.text) + "  " + sCount.Render(fmt.Sprint(l.count))}
+	case lineTask:
+		out = m.renderTask(l, i == m.cursor, w)
+	}
+	for len(out) < m.rowHeight(i) {
+		out = append(out, "")
+	}
+	return out
+}
+
+func (m Model) renderTask(l line, selected bool, w int) []string {
+	t := l.task
+	now := m.today()
+	today := now.Format(time.DateOnly)
+	pendingLabel, pending := m.pending[t.ID]
+
+	bar := "  "
+	if selected {
+		bar = sBar.Render("┃") + " "
+	}
+	box := prioColor[clampPrio(t.Priority)].Render("○")
+	if pending && strings.HasPrefix(pendingLabel, "✓") {
+		box = sOK.Render("✓")
+	}
+
+	// When: on the title line, at the right; the repeat marker leads.
+	var when []string
+	if pending {
+		when = append(when, sPending.Render(pendingLabel))
+	}
+	if t.IsSeries() || t.IsOccurrenceRecord() {
+		when = append(when, sRecur.Render("↻"))
+	}
+	if t.Due != nil && l.group == "overdue" {
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	}
+	if t.Due != nil && t.Due.Time != "" {
+		when = append(when, sTime.Render(t.Due.Time))
+	}
+
+	// What: project, labels, deadline and estimate, under the title.
+	var what []string
+	if t.ProjectID != nil && m.snap != nil {
+		if p, ok := m.snap.Projects[*t.ProjectID]; ok && p.Name != "" {
+			what = append(what, sProject.Render("#"+p.Name))
+		}
+	}
+	if m.snap != nil {
+		for _, id := range t.Labels {
+			if lb, ok := m.snap.Labels[id]; ok {
+				what = append(what, sLabel.Render("@"+lb.Name))
+			}
+		}
+	}
+	if t.Deadline != nil && *t.Deadline != "" {
+		st := sDim
+		if *t.Deadline <= today {
+			st = sLate
+		}
+		what = append(what, st.Render("⚑ due "+shortDate(*t.Deadline, now)))
+	}
+	if t.Estimate != nil && *t.Estimate > 0 {
+		what = append(what, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
+	}
+
+	prefix := bar + box + "  "
+	right := strings.Join(when, "  ")
+	style := func(title string) string {
+		switch {
+		case pending:
+			return sDone.Render(title)
+		case selected:
+			return sSelected.Render(title)
+		}
+		return title
+	}
+
+	if m.compact {
+		meta := strings.TrimSpace(right + "  " + strings.Join(what, " "))
+		suffix := "  " + meta
+		avail := w - lipgloss.Width(prefix) - lipgloss.Width(suffix)
+		if avail < 12 {
+			suffix, avail = "", w-lipgloss.Width(prefix)
+		}
+		return m.highlight([]string{prefix + style(ansi.Truncate(t.Title, max(1, avail), "…")) + suffix}, selected, w)
+	}
+
+	avail := w - lipgloss.Width(prefix) - lipgloss.Width(right) - 3
+	first := prefix + style(ansi.Truncate(t.Title, max(8, avail), "…"))
+	if right != "" {
+		first = overlayRight(first, right, w)
+	}
+	indent := strings.Repeat(" ", lipgloss.Width(prefix))
+	if selected {
+		indent = sBar.Render("┃") + strings.Repeat(" ", lipgloss.Width(prefix)-1)
+	}
+	if len(what) == 0 {
+		what = []string{sDim.Render("Inbox")}
+	}
+	second := indent + ansi.Truncate(strings.Join(what, " "), max(1, w-lipgloss.Width(indent)), "…")
+	return m.highlight([]string{first, second}, selected, w)
+}
+
+// highlight gives the selected task's lines a background across the full
+// width. The lines are already styled, so the background is set again after
+// every reset inside them.
+func (m Model) highlight(lines []string, selected bool, w int) []string {
+	if !selected {
+		return lines
+	}
+	bg := selectionDark
+	if m.lightBg {
+		bg = selectionLight
+	}
+	on := ansi.Style{}.BackgroundColor(bg).String()
+	keep := strings.NewReplacer("\x1b[0m", "\x1b[0m"+on, "\x1b[m", "\x1b[m"+on, "\x1b[49m", on)
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		if pad := w - lipgloss.Width(l); pad > 0 {
+			l += strings.Repeat(" ", pad)
+		}
+		out[i] = on + keep.Replace(l) + "\x1b[0m"
+	}
+	return out
+}
+
+func (m Model) renderDetails(t api.Task, w int) string {
+	now := m.today()
+	inner := max(10, w-4)
+	rows := []string{sSelected.Render(ansi.Truncate(t.Title, inner, "…"))}
+	add := func(k, v string) {
+		if v != "" {
+			rows = append(rows, sKey.Render(k)+ansi.Truncate(v, max(1, inner-10), "…"))
+		}
+	}
+	if t.Due != nil {
+		v := agenda.DayTitle(t.Due.Date, now)
+		if t.Due.Time != "" {
+			v += " at " + t.Due.Time
+			if t.Due.TZ != "" {
+				v += " (" + t.Due.TZ + ")"
+			}
+		}
+		add("Due", v)
+	}
+	if t.Deadline != nil {
+		add("Deadline", agenda.DayTitle(*t.Deadline, now))
+	}
+	if t.IsSeries() {
+		add("Repeats", *t.Recurrence)
+	} else if t.IsOccurrenceRecord() {
+		add("Repeats", "one occurrence of a series")
+	}
+	project := "Inbox"
+	if t.ProjectID != nil && m.snap != nil {
+		if p, ok := m.snap.Projects[*t.ProjectID]; ok {
+			project = p.Name
+		}
+	}
+	add("Project", project)
+	if m.snap != nil && len(t.Labels) > 0 {
+		var ls []string
+		for _, id := range t.Labels {
+			if lb, ok := m.snap.Labels[id]; ok {
+				ls = append(ls, "@"+lb.Name)
+			}
+		}
+		add("Labels", strings.Join(ls, " "))
+	}
+	add("Priority", fmt.Sprintf("p%d", clampPrio(t.Priority)))
+	if t.Estimate != nil {
+		add("Estimate", formatMinutes(*t.Estimate))
+	}
+	if d := strings.TrimSpace(t.Description); d != "" {
+		wrapped := lipgloss.NewStyle().Width(inner).Render(d)
+		ls := strings.Split(wrapped, "\n")
+		if len(ls) > 8 {
+			ls = append(ls[:8], sDim.Render("…"))
+		}
+		rows = append(rows, "", strings.Join(ls, "\n"))
+	}
+	return sDetails.Width(w).Render(strings.Join(rows, "\n"))
+}
+
+func (m Model) renderFooter(w int) string {
+	rule := sRule.Render(strings.Repeat("─", w))
+	var top, bottom string
+	switch m.mode {
+	case modeAdd:
+		top = sPrompt.Render("+ New task  ") + m.input.View()
+		hint := keyHint("enter", "add") + "   " + keyHint("esc", "cancel")
+		if m.view == viewToday {
+			hint += sDim.Render("    no date → today")
+		}
+		if !m.opt.ServerQuickAdd {
+			hint += sDim.Render("  ·  parsed on this machine")
+		}
+		bottom = hint
+		if p := m.preview; p != nil {
+			var chips []string
+			for _, c := range p.chips {
+				st, ok := chipColor[c.Kind]
+				if !ok {
+					st = sChip.Background(cDim)
+				}
+				chips = append(chips, st.Render(c.Text))
+			}
+			preview := sDim.Render("→ ") + p.draft.Title
+			if len(chips) > 0 {
+				preview += "   " + strings.Join(chips, " ")
+			}
+			top += "\n" + preview
+		}
+	case modeMove:
+		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
+		bottom = keyHint("enter", "move") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    repeating tasks move this occurrence only")
+	case modeEdit:
+		top = sPrompt.Render("✎ Title  ") + m.input.View()
+		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
+	case modePickProject:
+		top = m.renderPicker(w)
+		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    type to filter")
+	case modeConfirmDelete:
+		top = sErr.Render("Delete " + quote(m.target) + "?")
+		bottom = keyHint("y", "delete") + "   " + keyHint("any other key", "cancel")
+	default:
+		switch {
+		case m.status != "" && m.statusErr:
+			top = sErr.Render("✗  ") + m.status
+		case m.status != "":
+			top = sOK.Render("✓  ") + m.status
+		}
+		if m.showHelp {
+			bottom = m.renderFullHelp(w)
+		} else {
+			bottom = m.renderShortHelp(w)
+		}
+	}
+	lines := strings.Split(top, "\n")
+	for i := range lines {
+		// Inputs pad themselves with spaces; cutting those needs no "…".
+		lines[i] = ansi.Truncate(lines[i], w, "")
+	}
+	return rule + "\n" + strings.Join(lines, "\n") + "\n\n" + bottom
+}
+
+func keyHint(k, desc string) string {
+	return keycap(k) + " " + sKeyDesc.Render(desc)
+}
+
+// renderShortHelp is the bottom bar: the keys that apply to the selected
+// task, as many as fit, always ending with "? all keys" and "q quit".
+func (m Model) renderShortHelp(w int) string {
+	k := m.activeKeys()
+	const gap = "   "
+	last := keyHint("?", "all keys") + gap + keyHint("q", "quit")
+	out := ""
+	for _, b := range k.shortHelp() {
+		if !b.Enabled() {
+			continue
+		}
+		item := keyHint(b.Help().Key, b.Help().Desc)
+		if lipgloss.Width(out+item+gap+last) > w {
+			break
+		}
+		out += item + gap
+	}
+	return out + last
+}
+
+// renderFullHelp lays the key sections out as columns.
+func (m Model) renderFullHelp(w int) string {
+	k := m.activeKeys()
+	var cols []string
+	for _, sec := range k.fullHelp() {
+		keyW := 0
+		for _, b := range sec.bindings {
+			keyW = max(keyW, lipgloss.Width(keycap(b.Help().Key)))
+		}
+		rows := []string{sHelpTitle.Render(sec.title)}
+		for _, b := range sec.bindings {
+			kc := keycap(b.Help().Key)
+			rows = append(rows, strings.Repeat(" ", keyW-lipgloss.Width(kc))+kc+" "+sKeyDesc.Render(b.Help().Desc))
+		}
+		cols = append(cols, lipgloss.JoinVertical(lipgloss.Left, rows...))
+	}
+	spaced := func(cs []string) string {
+		withGaps := make([]string, 0, 2*len(cs))
+		for i, c := range cs {
+			if i > 0 {
+				withGaps = append(withGaps, "     ")
+			}
+			withGaps = append(withGaps, c)
+		}
+		return lipgloss.JoinHorizontal(lipgloss.Top, withGaps...)
+	}
+	if all := spaced(cols); lipgloss.Width(all) <= w {
+		return all
+	}
+	return spaced(cols[:2]) + "\n\n" + spaced(cols[2:])
+}
+
+func padLines(s string, n int) string {
+	if s == "" {
+		return strings.Repeat("\n", max(0, n-1))
+	}
+	if have := lipgloss.Height(s); have < n {
+		return s + strings.Repeat("\n", n-have)
+	}
+	return s
+}
+
+func overlayRight(s, tag string, w int) string {
+	gap := w - lipgloss.Width(s) - lipgloss.Width(tag)
+	if gap < 2 {
+		return s
+	}
+	return s + strings.Repeat(" ", gap) + tag
+}
+
+func shortDate(date string, now time.Time) string {
+	d, err := time.ParseInLocation(time.DateOnly, date, now.Location())
+	if err != nil {
+		return date
+	}
+	switch agenda.DaysBetween(now, d) {
+	case 0:
+		return "today"
+	case -1:
+		return "yesterday"
+	case 1:
+		return "tomorrow"
+	}
+	if d.Year() != now.Year() {
+		return d.Format("Jan 2 2006")
+	}
+	return d.Format("Jan 2")
+}
+
+func formatMinutes(n int) string {
+	if n < 60 {
+		return fmt.Sprintf("%dm", n)
+	}
+	if n%60 == 0 {
+		return fmt.Sprintf("%dh", n/60)
+	}
+	return fmt.Sprintf("%dh%02dm", n/60, n%60)
+}
+
+func clampPrio(p int) int {
+	if p < 1 || p > 4 {
+		return 4
+	}
+	return p
+}

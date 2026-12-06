@@ -1,0 +1,285 @@
+// Package store sits between the UI and the API: it loads a snapshot of tasks,
+// projects and labels, decrypts them for an account with end-to-end
+// encryption, and encrypts content fields (titles, names) before they are
+// written, so plaintext content never reaches the server.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/quickadd"
+)
+
+// CannotDecrypt is shown in place of a value that fails to decrypt.
+const CannotDecrypt = "[Cannot decrypt]"
+
+// lockedText stands in for encrypted content when no key is available.
+const lockedText = "🔒 encrypted"
+
+// Store wraps an API client and, for an encrypted account, its account key.
+type Store struct {
+	API *api.Client
+	Me  *api.Me
+	key []byte // nil unless the account is encrypted and unlocked
+}
+
+// New returns a store. key must be the unlocked account key when
+// me.Encryption.Enabled, and nil otherwise.
+func New(c *api.Client, me *api.Me, key []byte) (*Store, error) {
+	if me.Encryption.Enabled && key == nil {
+		return nil, errors.New("this account uses end-to-end encryption: run `otclip unlock` first")
+	}
+	return &Store{API: c, Me: me, key: key}, nil
+}
+
+// Encrypted reports whether content is encrypted on this account.
+func (s *Store) Encrypted() bool { return s.key != nil }
+
+// Snapshot is everything the views need, decrypted.
+type Snapshot struct {
+	Tasks         []api.Task
+	Projects      map[string]api.Project
+	Labels        map[string]api.Label
+	ProjectNames  []quickadd.Name
+	LabelNames    []quickadd.Name
+	DecryptErrors int
+	LoadedAt      time.Time
+}
+
+// Load fetches tasks, projects and labels concurrently.
+func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
+	var (
+		wg       sync.WaitGroup
+		tasks    []api.Task
+		projects []api.Project
+		labels   []api.Label
+		errs     [3]error
+	)
+	wg.Add(3)
+	go func() { defer wg.Done(); tasks, errs[0] = s.API.Tasks(ctx) }()
+	go func() { defer wg.Done(); projects, errs[1] = s.API.Projects(ctx) }()
+	go func() { defer wg.Done(); labels, errs[2] = s.API.Labels(ctx) }()
+	wg.Wait()
+	if err := errors.Join(errs[:]...); err != nil {
+		return nil, err
+	}
+
+	snap := &Snapshot{
+		Projects: make(map[string]api.Project, len(projects)),
+		Labels:   make(map[string]api.Label, len(labels)),
+		LoadedAt: time.Now(),
+	}
+	for _, p := range projects {
+		if p.Deleted != nil {
+			continue
+		}
+		p.Name = s.open(snap, "project", p.ID, "name", p.Name)
+		snap.Projects[p.ID] = p
+		if !p.Archived {
+			snap.ProjectNames = append(snap.ProjectNames, quickadd.Name{ID: p.ID, Name: p.Name})
+		}
+	}
+	for _, l := range labels {
+		if l.Deleted != nil {
+			continue
+		}
+		l.Name = s.open(snap, "label", l.ID, "name", l.Name)
+		snap.Labels[l.ID] = l
+		snap.LabelNames = append(snap.LabelNames, quickadd.Name{ID: l.ID, Name: l.Name})
+	}
+	titles := make(map[string]string, len(tasks))
+	for i := range tasks {
+		t := &tasks[i]
+		t.Title = s.open(snap, "task", t.ID, "title", t.Title)
+		t.Description = s.open(snap, "task", t.ID, "description", t.Description)
+		titles[t.ID] = t.Title
+	}
+	// An occurrence record the server wrote for an encrypted account carries
+	// no title until an unlocked app fills it in: show the series' title.
+	for i := range tasks {
+		t := &tasks[i]
+		if t.Title == "" && t.IsOccurrenceRecord() {
+			t.Title = titles[*t.SeriesID]
+		}
+	}
+	snap.Tasks = tasks
+	return snap, nil
+}
+
+func (s *Store) open(snap *Snapshot, entity, id, field, value string) string {
+	if !e2ee.IsCiphertext(value) {
+		return value
+	}
+	if s.key == nil {
+		snap.DecryptErrors++
+		return lockedText
+	}
+	pt, err := e2ee.Open(s.key, entity, id, field, value)
+	if err != nil {
+		snap.DecryptErrors++
+		return CannotDecrypt
+	}
+	return pt
+}
+
+// sharedProject reports whether projectID belongs to someone else. Shared
+// projects are never encrypted.
+func (s *Store) sharedProject(snap *Snapshot, projectID *string) bool {
+	if projectID == nil || *projectID == "" || snap == nil {
+		return false
+	}
+	p, ok := snap.Projects[*projectID]
+	if !ok {
+		return false
+	}
+	return (p.OwnerID != "" && p.OwnerID != s.Me.User.ID) || (p.Role != "" && p.Role != "owner")
+}
+
+func (s *Store) seal(entity, id, field, plaintext string, shared bool) (string, error) {
+	if s.key == nil || shared || plaintext == "" {
+		return plaintext, nil
+	}
+	return e2ee.Seal(s.key, entity, id, field, plaintext)
+}
+
+// Rename sets a task's title, encrypting it when the account encrypts.
+func (s *Store) Rename(ctx context.Context, snap *Snapshot, t api.Task, title string) error {
+	v, err := s.seal("task", t.ID, "title", title, s.sharedProject(snap, t.ProjectID))
+	if err != nil {
+		return err
+	}
+	_, err = s.API.UpdateTask(ctx, t.ID, map[string]any{"title": v})
+	return err
+}
+
+// Draft is a task to create.
+type Draft struct {
+	Title  string
+	Fields api.QuickAddFields
+}
+
+// Create creates a task from d. For an encrypted account the server assigns
+// the id first and the title is then written encrypted for that id, so it is
+// never sent in plaintext. It returns the new task and non-fatal warnings.
+func (s *Store) Create(ctx context.Context, snap *Snapshot, d Draft) (*api.Task, []string, error) {
+	f := d.Fields
+	body := map[string]any{}
+	set := func(k string, v any, ok bool) {
+		if ok {
+			body[k] = v
+		}
+	}
+	set("due", f.Due, f.Due != nil)
+	set("deadline", f.Deadline, f.Deadline != nil)
+	set("start", f.Start, f.Start != nil)
+	set("evening", f.Evening, f.Evening != nil)
+	set("day_part", f.DayPart, f.DayPart != nil)
+	set("energy", f.Energy, f.Energy != nil)
+	set("project_id", f.ProjectID, f.ProjectID != nil)
+	set("priority", f.Priority, f.Priority != nil)
+	set("estimate_minutes", f.Estimate, f.Estimate != nil)
+	set("recurrence", f.Recurrence, f.Recurrence != nil)
+	set("sector", f.Sector, f.Sector != nil)
+
+	var warnings []string
+	if len(f.Labels) > 0 {
+		ids := make([]string, 0, len(f.Labels))
+		for _, l := range f.Labels {
+			id := l.ID
+			if id == "" {
+				created, err := s.CreateLabel(ctx, l.Name)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("label @%s not created: %v", l.Name, err))
+					continue
+				}
+				id = created.ID
+			}
+			ids = append(ids, id)
+		}
+		body["labels"] = ids
+	}
+
+	encrypt := s.key != nil && !s.sharedProject(snap, f.ProjectID)
+	if !encrypt {
+		body["title"] = d.Title
+	}
+	t, err := s.API.CreateTask(ctx, body)
+	if err != nil {
+		return nil, warnings, err
+	}
+	if encrypt {
+		v, err := e2ee.Seal(s.key, "task", t.ID, "title", d.Title)
+		if err == nil {
+			_, err = s.API.UpdateTask(ctx, t.ID, map[string]any{"title": v})
+		}
+		if err != nil {
+			_ = s.API.DeleteTask(ctx, t.ID) // don't leave an untitled task behind
+			return nil, warnings, fmt.Errorf("writing the encrypted title: %w", err)
+		}
+		t.Title = d.Title
+	}
+
+	for _, r := range f.Reminders {
+		rb := map[string]any{"task_id": t.ID, "kind": r.Kind}
+		switch r.Kind {
+		case "relative":
+			if r.OffsetMinutes == nil {
+				continue
+			}
+			rb["offset_minutes"] = *r.OffsetMinutes
+		case "absolute":
+			at, err := time.ParseInLocation("2006-01-02 15:04", r.Date+" "+r.Time, time.Local)
+			if err != nil {
+				continue
+			}
+			rb["fire_at"] = at.UnixMilli()
+		default:
+			continue
+		}
+		if err := s.API.CreateReminder(ctx, rb); err != nil {
+			warnings = append(warnings, "reminder not added: "+err.Error())
+		}
+	}
+	// Link attachments carry content (name, url) bound to a server-assigned
+	// attachment id, so they are only added for unencrypted accounts; the
+	// local parser leaves links in the title.
+	if s.key == nil {
+		for _, link := range f.Links {
+			if err := s.API.AddLink(ctx, t.ID, link); err != nil {
+				warnings = append(warnings, "link not attached: "+err.Error())
+			}
+		}
+	}
+	if f.SpentMinutes != nil {
+		warnings = append(warnings, "time spent is not recorded by otclip")
+	}
+	return t, warnings, nil
+}
+
+// CreateLabel creates a label, encrypting its name when the account encrypts.
+func (s *Store) CreateLabel(ctx context.Context, name string) (*api.Label, error) {
+	name = strings.TrimSpace(name)
+	if s.key == nil {
+		return s.API.CreateLabel(ctx, map[string]any{"name": name})
+	}
+	l, err := s.API.CreateLabel(ctx, map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	v, err := e2ee.Seal(s.key, "label", l.ID, "name", name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.API.UpdateLabel(ctx, l.ID, map[string]any{"name": v}); err != nil {
+		return nil, err
+	}
+	l.Name = name
+	return l, nil
+}
