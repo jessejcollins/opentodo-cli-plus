@@ -103,6 +103,10 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
 		case "tab":
 			h.send(tea.KeyPressMsg{Code: tea.KeyTab})
+		case "right":
+			h.send(tea.KeyPressMsg{Code: tea.KeyRight})
+		case "left":
+			h.send(tea.KeyPressMsg{Code: tea.KeyLeft})
 		default:
 			for _, r := range k {
 				h.send(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -730,5 +734,195 @@ func TestDeleteParentTakesSubtasks(t *testing.T) {
 	h.key("u")
 	if h.serverTask("Book a hotel")["deleted_at"] != nil || !h.listed("Book a hotel") {
 		t.Error("undo did not restore the subtask")
+	}
+}
+
+// titles lists the tasks of group g in the current list, in order.
+func (h *harness) titles(g string) []string {
+	var out []string
+	for _, l := range h.model().lines {
+		if l.kind == lineTask && l.group == g {
+			out = append(out, l.task.Title)
+		}
+	}
+	return out
+}
+
+func TestSubtaskView(t *testing.T) {
+	h := newHarness(t, true)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("right")
+	if got := strings.Join(h.titles(groupSubOpen), ", "); got != "Book flights, Book a hotel" {
+		t.Fatalf("open subtasks = %q:\n%s", got, h.screen())
+	}
+	if got := strings.Join(h.titles(groupSubDone), ", "); got != "Check passport dates" {
+		t.Fatalf("done subtasks = %q", got)
+	}
+	s := h.screen()
+	for _, want := range []string{"Subtasks of “Plan the trip”", "› Plan the trip", "←  back", "A  add subtask"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("screen lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "n  new") || strings.Contains(s, "↳ Plan the trip") {
+		t.Errorf("subtask view offers n or names the parent:\n%s", s)
+	}
+	if h.selectedTitle() != "Book flights" {
+		t.Fatalf("selected %q", h.selectedTitle())
+	}
+
+	// Task keys act on the selected subtask, which stays in the view.
+	h.key("t", "2")
+	got := h.serverTask("Book flights")
+	if dueDate(got) != "2026-12-03" || got["priority"] != float64(2) {
+		t.Fatalf("after t and 2: %+v", got)
+	}
+	if h.selectedTitle() != "Book flights" || !strings.Contains(h.screen(), "tomorrow") {
+		t.Errorf("moved subtask lost or undated:\n%s", h.screen())
+	}
+	h.key("e")
+	h.key(" now", "enter")
+	if h.serverTask("Book flights now") == nil {
+		t.Fatal("rename failed")
+	}
+
+	// n and p belong to top-level tasks.
+	h.key("n")
+	if h.model().mode != modeNormal {
+		t.Errorf("n opened mode %v in the subtask view", h.model().mode)
+	}
+	h.key("p")
+	if h.model().mode != modeNormal {
+		t.Errorf("p opened mode %v in the subtask view", h.model().mode)
+	}
+
+	// c completes a subtask into Done; on a done one it reopens; u undoes.
+	h.selectTask("Book flights now")
+	h.key("c")
+	if h.serverTask("Book flights now")["completed_at"] == nil || h.groupOf("Book flights now") != groupSubDone {
+		t.Fatalf("not completed into Done:\n%s", h.screen())
+	}
+	h.selectTask("Check passport dates")
+	if !strings.Contains(h.screen(), "c  reopen") {
+		t.Errorf("bar doesn't offer reopen:\n%s", h.screen())
+	}
+	h.key("c")
+	if h.serverTask("Check passport dates")["completed_at"] != nil || h.groupOf("Check passport dates") != groupSubOpen {
+		t.Fatalf("not reopened:\n%s", h.screen())
+	}
+	h.key("u")
+	if h.serverTask("Check passport dates")["completed_at"] == nil {
+		t.Fatal("undo didn't complete it again")
+	}
+
+	// A adds to the task shown, whichever subtask is selected.
+	h.key("A", "Pack the bags", "enter")
+	trip, _ := h.srv.TaskByTitle("Plan the trip")
+	if h.serverTask("Pack the bags")["parent_id"] != trip || h.selectedTitle() != "Pack the bags" {
+		t.Fatalf("A added %+v, selected %q", h.serverTask("Pack the bags"), h.selectedTitle())
+	}
+
+	// ← goes back with the parent selected.
+	h.key("left")
+	if len(h.model().sub) != 0 || h.selectedTitle() != "Plan the trip" || h.model().view != viewUpcoming {
+		t.Fatalf("after ←: sub %v, selected %q", h.model().sub, h.selectedTitle())
+	}
+	if !strings.Contains(h.screen(), "◑ 2/4") {
+		t.Errorf("progress not updated:\n%s", h.screen())
+	}
+}
+
+func TestSubtaskViewNeedsSubtasks(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Standup notes")
+	if strings.Contains(h.screen(), "→  subtasks") {
+		t.Errorf("bar offers subtasks for a task without:\n%s", h.screen())
+	}
+	h.key("right")
+	if len(h.model().sub) != 0 || !strings.Contains(h.screen(), "has no subtasks") {
+		t.Errorf("→ on a task without subtasks:\n%s", h.screen())
+	}
+	// tab still switches view, and leaves the subtask view.
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	if !strings.Contains(h.screen(), "→  subtasks") {
+		t.Errorf("bar doesn't offer subtasks:\n%s", h.screen())
+	}
+	h.key("right", "tab")
+	if len(h.model().sub) != 0 || h.model().view != viewToday {
+		t.Errorf("tab: sub %v, view %v", h.model().sub, h.model().view)
+	}
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("right", "esc")
+	if len(h.model().sub) != 0 || h.selectedTitle() != "Plan the trip" {
+		t.Errorf("esc: sub %v, selected %q", h.model().sub, h.selectedTitle())
+	}
+}
+
+func TestSubtaskViewLastSubtaskCompletesParent(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("right", "c", "c")
+	if s := h.screen(); !strings.Contains(s, "Complete “Plan the trip” too?") {
+		t.Fatalf("no offer:\n%s", s)
+	}
+	h.key("enter")
+	if h.serverTask("Plan the trip")["completed_at"] == nil {
+		t.Fatal("parent not completed")
+	}
+	if len(h.model().sub) != 0 || h.listed("Plan the trip") {
+		t.Errorf("still in the subtask view of a completed task:\n%s", h.screen())
+	}
+}
+
+func TestSubtaskViewCompleteStaysOnOpenSubtasks(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("right")
+	// The last open subtask: the next task down is a finished one, under Done.
+	h.selectTask("Book a hotel")
+	h.key("c")
+	if got := h.selectedTitle(); got != "Book flights" {
+		t.Fatalf("after c, selected %q in %s; want the open Book flights", got, h.groupOf(got))
+	}
+	// So a second c completes it, rather than reopening Check passport dates.
+	h.key("c")
+	if h.serverTask("Book flights")["completed_at"] == nil {
+		t.Error("the second c didn't complete Book flights")
+	}
+	if h.serverTask("Check passport dates")["completed_at"] == nil {
+		t.Error("the second c reopened a finished subtask")
+	}
+}
+
+func TestSubtaskViewDoneWhileSavingShowsDone(t *testing.T) {
+	h := newHarness(t, false)
+	h.key("tab")
+	h.selectTask("Plan the trip")
+	h.key("right")
+	h.selectTask("Book flights")
+	h.key("c")
+	// A reload that lands while another action runs keeps the pending marks,
+	// so a completed subtask can still be marked "✓ done".
+	m := h.model()
+	id, _ := h.srv.TaskByTitle("Book flights")
+	m.pending[id] = "✓ done"
+	m.rebuild()
+	h.m = m
+	for _, row := range strings.Split(h.screen(), "\n") {
+		if strings.Contains(row, "Book flights") && strings.Contains(row, "○") {
+			t.Errorf("completed subtask drawn open: %q", strings.TrimSpace(row))
+		}
+	}
+	// Reopening one is what the open circle is for.
+	m.pending[id] = "○ reopening"
+	m.rebuild()
+	h.m = m
+	if !strings.Contains(h.screen(), "○  Book flights") {
+		t.Errorf("subtask being reopened not drawn open:\n%s", h.screen())
 	}
 }

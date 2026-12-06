@@ -127,6 +127,10 @@ type Model struct {
 	query      string
 	searchPrev string
 
+	// sub, while not empty, shows a task's subtasks in place of the list
+	// (→ opens it, ← goes back): one level per →, innermost last.
+	sub []subLevel
+
 	loading      bool
 	loadGen      int
 	reloadQueued bool
@@ -376,6 +380,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.ensureVisible()
 		return m, nil
 	case msg.String() == "esc":
+		if len(m.sub) > 0 && !m.details && !m.showHelp {
+			m.closeSubtasks(-1)
+			return m, nil
+		}
 		if m.searchOn && !m.details && !m.showHelp {
 			m.closeSearch(true)
 			return m, nil
@@ -384,7 +392,11 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.ensureVisible()
 		return m, nil
 	case key.Matches(msg, k.Search):
+		m.closeSubtasks(-1)
 		return m, m.openSearch()
+	case key.Matches(msg, k.Back):
+		m.closeSubtasks(1)
+		return m, nil
 	case key.Matches(msg, k.Down):
 		m.moveCursor(1)
 	case key.Matches(msg, k.Up):
@@ -400,11 +412,13 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.PageUp):
 		m.moveCursor(-max(1, m.listHeight()/2))
 	case key.Matches(msg, k.NextView):
+		m.sub = nil
 		if m.searchOn {
 			m.closeSearch(false)
 		}
 		m.switchView(1)
 	case key.Matches(msg, k.PrevView):
+		m.sub = nil
 		if m.searchOn {
 			m.closeSearch(false)
 		}
@@ -421,6 +435,16 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.load()
+	case key.Matches(msg, k.New) && len(m.sub) > 0:
+		return m, m.flash("A adds a subtask here; ← goes back to add a task", false)
+	case key.Matches(msg, k.AddSubtask) && len(m.sub) > 0:
+		// In the subtask view, A adds to the task shown.
+		p, ok := m.subParent()
+		if !ok {
+			return m, nil
+		}
+		m.target = p
+		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")
 	case key.Matches(msg, k.New):
 		return m, m.startInput(modeAdd, "", "Call mom tomorrow 4pm p1 #Family every week")
 	case key.Matches(msg, k.Undo):
@@ -436,6 +460,15 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
 	}
 	switch {
+	case key.Matches(msg, k.Subtasks):
+		return m, m.openSubtasks(t)
+	case key.Matches(msg, k.Complete) && t.CompletedAt != nil:
+		return m, m.reopen(t)
+	case t.CompletedAt != nil && (key.Matches(msg, k.Tomorrow) || key.Matches(msg, k.Today) ||
+		key.Matches(msg, k.MoveTo) || key.Matches(msg, k.Skip) || key.Matches(msg, k.Focus)):
+		return m, m.flash(quote(t)+" is done; c reopens it", false)
+	case key.Matches(msg, k.Project) && len(m.sub) > 0:
+		return m, m.flash("Subtasks stay in their parent’s project; ← goes back to move it", false)
 	case key.Matches(msg, k.Complete):
 		return m, m.complete(t)
 	case key.Matches(msg, k.Tomorrow):
@@ -513,6 +546,10 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.endInput()
 		if s := msg.String(); s == "enter" || s == "y" || s == "Y" {
 			if p, ok := m.byID[parent.ID]; ok && p.CompletedAt == nil && p.DeletedAt == nil {
+				// Showing its subtasks: go back to the list it leaves.
+				if sp, ok := m.subParent(); ok && sp.ID == p.ID {
+					m.closeSubtasks(1)
+				}
 				return m, m.complete(p)
 			}
 		}
@@ -664,6 +701,9 @@ func (m *Model) rebuild() {
 	if m.searchOn {
 		groups = []agenda.Group{agenda.Search(tasks, now, m.query)}
 	}
+	if sg, ok := m.subtaskGroups(); ok {
+		groups = sg
+	}
 
 	prevIdx := m.cursor
 	m.lines = m.lines[:0]
@@ -674,6 +714,8 @@ func (m *Model) rebuild() {
 		m.lines = append(m.lines, line{kind: lineHeader, text: g.Title, group: g.Key, count: len(g.Tasks)})
 		switch {
 		case len(g.Tasks) > 0:
+		case g.Key == groupSubOpen:
+			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press A to add one"})
 		case g.Key != agenda.SearchKey:
 			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press n to add a task"})
 		case strings.TrimSpace(m.query) == "":
@@ -734,12 +776,14 @@ func (m *Model) advance() {
 }
 
 // stepOff moves the selection off the tasks in leaving, which are about to
-// leave the view: to the next task that stays, else the previous one.
+// leave the view: to the next task that stays, else the previous one. In the
+// subtask view it skips the Done group too, so that c c completes open
+// subtasks one after another instead of reopening a finished one.
 func (m *Model) stepOff(leaving map[string]bool) {
 	if t, ok := m.selected(); !ok || !leaving[t.ID] {
 		return
 	}
-	start := m.cursor
+	start, startID := m.cursor, m.selID
 	for _, dir := range []int{1, -1} {
 		m.cursor = start
 		for {
@@ -748,12 +792,14 @@ func (m *Model) stepOff(leaving map[string]bool) {
 			if m.cursor == prev {
 				break
 			}
-			if t, ok := m.selected(); ok && !leaving[t.ID] {
+			l := m.lines[m.cursor]
+			if !leaving[l.task.ID] && !(len(m.sub) > 0 && l.group == groupSubDone) {
 				return
 			}
 		}
 	}
-	m.cursor = start
+	// Nowhere to go: stay put.
+	m.cursor, m.selID = start, startID
 	m.ensureVisible()
 }
 

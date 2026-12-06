@@ -163,6 +163,9 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 // on date, or "" when it would leave the view. A task's group depends only on
 // itself and today's focus, so it is worked out for t alone.
 func (m *Model) groupAfter(t api.Task, date string) string {
+	if len(m.sub) > 0 {
+		return groupSubOpen // still a subtask of the task shown
+	}
 	if m.searchOn {
 		return agenda.SearchKey // still a match: moving doesn't change the name
 	}

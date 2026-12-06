@@ -9,13 +9,17 @@ import (
 type keyMap struct {
 	Up, Down, Top, Bottom, PageUp, PageDown key.Binding
 	NextView, PrevView                      key.Binding
+	Subtasks, Back                          key.Binding
 
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
 	Project, Focus                          key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
-	Undo                                    key.Binding
-	Details, Compact, Refresh, Help, Quit   key.Binding
-	Search, CloseSearch                     key.Binding
+	// AddHere is A in the subtask view, where it adds to the task shown; it
+	// is only for the shortcut bar.
+	AddHere                               key.Binding
+	Undo                                  key.Binding
+	Details, Compact, Refresh, Help, Quit key.Binding
+	Search, CloseSearch                   key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -26,8 +30,10 @@ func newKeyMap() keyMap {
 		Bottom:   key.NewBinding(key.WithKeys("G", "end"), key.WithHelp("G", "bottom")),
 		PageUp:   key.NewBinding(key.WithKeys("pgup", "ctrl+u"), key.WithHelp("ctrl+u", "page up")),
 		PageDown: key.NewBinding(key.WithKeys("pgdown", "ctrl+d"), key.WithHelp("ctrl+d", "page down")),
-		NextView: key.NewBinding(key.WithKeys("tab", "l", "right"), key.WithHelp("tab", "next view")),
-		PrevView: key.NewBinding(key.WithKeys("shift+tab", "h", "left"), key.WithHelp("shift+tab", "previous view")),
+		NextView: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next view")),
+		PrevView: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous view")),
+		Subtasks: key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→", "subtasks")),
+		Back:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←", "back")),
 
 		Complete: key.NewBinding(key.WithKeys("c", "x"), key.WithHelp("c", "complete")),
 		Tomorrow: key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tomorrow")),
@@ -39,6 +45,7 @@ func newKeyMap() keyMap {
 		New:      key.NewBinding(key.WithKeys("n", "a"), key.WithHelp("n", "new")),
 		// Like n, but under the selected task.
 		AddSubtask: key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "add subtask")),
+		AddHere:    key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "add subtask")),
 		Edit:       key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit title")),
 		Priority:   key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4", "priority")),
 		Delete:     key.NewBinding(key.WithKeys("D", "delete"), key.WithHelp("D", "delete")),
@@ -79,6 +86,22 @@ func (m Model) activeKeys() keyMap {
 			k.Focus.SetHelp("f", "unfocus")
 		}
 	}
+	inSub := len(m.sub) > 0
+	k.Subtasks.SetEnabled(ok && m.progress[t.ID].Total > 0)
+	k.Back.SetEnabled(inSub)
+	k.AddHere.SetEnabled(inSub)
+	if inSub {
+		// n and p belong to top-level tasks; A adds to the task shown.
+		k.New.SetEnabled(false)
+		k.Project.SetEnabled(false)
+		k.AddSubtask.SetEnabled(true)
+		if ok && t.CompletedAt != nil {
+			k.Complete.SetHelp("c", "reopen")
+			for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Focus} {
+				b.SetEnabled(false)
+			}
+		}
+	}
 	k.Undo.SetEnabled(len(m.undo) > 0)
 	k.CloseSearch.SetEnabled(m.searchOn)
 	next := (m.view + 1) % numViews
@@ -91,7 +114,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.CloseSearch, k.Complete, k.Tomorrow, k.Today, k.Skip, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project}
+	return []key.Binding{k.CloseSearch, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project}
 }
 
 type helpSection struct {
@@ -104,7 +127,7 @@ func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Priority, k.Delete, k.Undo}},
-		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp}},
+		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
 		{"View", []key.Binding{k.NextView, k.Search, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
 	}
 }

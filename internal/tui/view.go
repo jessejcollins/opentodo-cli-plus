@@ -106,18 +106,33 @@ func (m Model) renderHeader(w int) string {
 		if m.snap != nil {
 			count = " " + sCount.Render(fmt.Sprint(m.counts[v]))
 		}
-		if v == m.view && !m.searchOn {
+		if v == m.view && !m.searchOn && len(m.sub) == 0 {
 			left += sTabActive.Render(v.String()) + count + "    "
 		} else {
 			left += sTab.Render(v.String()) + count + "    "
 		}
 	}
 	if m.searchOn {
-		left += sTabActive.Render("Search")
+		st := sTabActive
+		if len(m.sub) > 0 {
+			st = sTab
+		}
+		left += st.Render("Search")
 		if m.snap != nil {
 			left += " " + sCount.Render(fmt.Sprint(len(m.searchResults())))
 		}
 		left += "    "
+	}
+	// The subtask view: the way in, one step per →.
+	for i, lv := range m.sub {
+		st := sTab
+		if i == len(m.sub)-1 {
+			st = sTabActive
+		}
+		left += sDim.Render("›") + st.Render(ansi.Truncate(m.byID[lv.parentID].Title, 24, "…")) + " "
+	}
+	if len(m.sub) > 0 {
+		left += "   "
 	}
 	var right []string
 	if m.loading || m.inflight > 0 {
@@ -202,8 +217,12 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		bar = sBar.Render("┃") + " "
 	}
 	box := prioColor[clampPrio(t.Priority)].Render("○")
-	if pending && strings.HasPrefix(pendingLabel, "✓") {
+	done := t.CompletedAt != nil
+	if done || pending && strings.HasPrefix(pendingLabel, "✓") {
 		box = sOK.Render("✓")
+	}
+	if done && pending && strings.HasPrefix(pendingLabel, "○") {
+		box = prioColor[clampPrio(t.Priority)].Render("○") // being reopened
 	}
 
 	// When: on the title line, at the right; the repeat marker leads.
@@ -228,6 +247,10 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	case l.group == agenda.SearchKey && t.Due.Date < today:
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case l.group == agenda.SearchKey:
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
+	case l.group == groupSubOpen && t.Due.Date < today:
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case isSubGroup(l.group):
 		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	}
 	if t.Due != nil && t.Due.Time != "" {
@@ -261,7 +284,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if pr, ok := m.progress[t.ID]; ok {
 		what = append(what, progressRing(pr))
 	}
-	if p, ok := m.parentOf(t); ok && l.depth == 0 {
+	if p, ok := m.parentOf(t); ok && l.depth == 0 && !isSubGroup(l.group) {
 		// Listed away from its parent: say whose subtask it is.
 		what = append(what, sDim.Render("↳ "+ansi.Truncate(p.Title, 30, "…")))
 	}
@@ -270,7 +293,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	right := strings.Join(when, "  ")
 	style := func(title string) string {
 		switch {
-		case pending:
+		case pending, done && !selected:
 			return sDone.Render(title)
 		case selected:
 			return sSelected.Render(title)
@@ -400,7 +423,11 @@ func (m Model) renderDetails(t api.Task, w int) string {
 		add("Parent", v)
 	}
 	if pr, ok := m.progress[t.ID]; ok && m.snap != nil {
-		add("Subtasks", fmt.Sprintf("%d of %d done", pr.Done, pr.Total)+sDim.Render("   A adds one"))
+		hint := "   → opens them · A adds one"
+		if len(m.sub) > 0 {
+			hint = "   → opens them"
+		}
+		add("Subtasks", fmt.Sprintf("%d of %d done", pr.Done, pr.Total)+sDim.Render(hint))
 		const shown = 6
 		subs := agenda.Children(m.snap.Tasks, t.ID)
 		for i, c := range subs {
