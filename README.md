@@ -43,6 +43,8 @@ without touching the mouse.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
   to any date or another project, set priority, rename and delete, all with
   **undo**.
+- **Search** with `/`: find any open task by name, even one in neither view,
+  and act on it with the usual keys.
 - **Quick-add** in the same language as OpenTodo's
   (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
@@ -245,6 +247,7 @@ something isn't working.
 | `D` or `delete`     | delete (asks first; the task goes to OpenTodo's Trash)         |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
 | `enter` or `space`  | show or hide details: notes, project, labels, repeat rule      |
+| `/`                 | search open tasks by name (see [Searching](#searching))        |
 | `tab` / `shift+tab` | switch between Today and Upcoming (also `l` `h`, `→` `←`)      |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
@@ -347,6 +350,29 @@ Two things otclip doesn't know about your OpenTodo settings:
   slot. otclip lists it in the order the tasks were added. A task added from
   otclip gets a slot by its estimate in the app, as it would from an older
   version of the app.
+
+### Searching
+
+Press `/` and type part of a task's name. The list shows the open tasks that
+match as you type: tasks in Today and Upcoming, and also undated tasks,
+Inbox tasks and tasks further ahead than Upcoming looks.
+
+- Every word you type must appear in the name, in any order and case:
+  `milk buy` finds "Buy oat milk".
+- Names where your words start a word come first (`b` lists "Buy milk"
+  before "Email about…"). Then dated tasks by date, overdue first, then
+  undated ones. Each result shows its date at the right.
+- `↑` `↓` choose a result while you type. `esc` cancels and puts you back
+  where you were.
+- `enter` keeps the results, and every task key works on them: complete it,
+  move it to today, add it to today's focus, and so on. `/` changes the
+  search.
+- `esc` closes the results and takes you to the selected task in Today or
+  Upcoming, whichever lists it. A task in neither puts you back where you
+  were. `tab` closes the search and switches view.
+
+The search runs on your machine over the tasks otclip has loaded, so on an
+encrypted account nothing you type is sent anywhere.
 
 ### Moving to a project
 

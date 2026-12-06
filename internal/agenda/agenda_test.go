@@ -163,3 +163,41 @@ func TestParseDate(t *testing.T) {
 		}
 	}
 }
+
+func TestSearch(t *testing.T) {
+	tasks := []api.Task{
+		task("Buy oat milk", "2026-12-08", nil),
+		task("buy MILK", "", nil),
+		task("Milk the goat, then buy feed", "2026-12-01", nil),
+		task("Buy bread", "2026-12-05", nil),
+		task("Buy milk (done)", "2026-12-05", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
+		task("Buy milk (deleted)", "2026-12-05", func(t *api.Task) { t.DeletedAt = ptr(int64(1)) }),
+	}
+	g := Search(tasks, today, "  milk BUY ")
+	if g.Key != SearchKey || g.Title != "Tasks matching “milk BUY”" {
+		t.Fatalf("group %q %q", g.Key, g.Title)
+	}
+	// Every word, any order and case; open tasks only; dated by date, then undated.
+	got := ids(g)
+	want := []string{"Milk the goat, then buy feed", "Buy oat milk", "buy MILK"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	// Word starts rank first: "b" finds "about" too, but after "Buy" and "bread".
+	ranked := Search([]api.Task{
+		task("Email about the offsite", "2026-12-01", nil),
+		task("Buy bread", "2026-12-09", nil),
+		task("Plan: book flights", "", nil),
+	}, today, "b")
+	if got := ids(ranked); len(got) != 3 || got[0] != "Buy bread" || got[1] != "Plan: book flights" || got[2] != "Email about the offsite" {
+		t.Fatalf("ranking = %v", got)
+	}
+	if g := Search(tasks, today, "   "); len(g.Tasks) != 0 {
+		t.Fatalf("an empty query matched %v", ids(g))
+	}
+}

@@ -106,11 +106,18 @@ func (m Model) renderHeader(w int) string {
 		if m.snap != nil {
 			count = " " + sCount.Render(fmt.Sprint(m.counts[v]))
 		}
-		if v == m.view {
+		if v == m.view && !m.searchOn {
 			left += sTabActive.Render(v.String()) + count + "    "
 		} else {
 			left += sTab.Render(v.String()) + count + "    "
 		}
+	}
+	if m.searchOn {
+		left += sTabActive.Render("Search")
+		if m.snap != nil {
+			left += " " + sCount.Render(fmt.Sprint(len(m.searchResults())))
+		}
+		left += "    "
 	}
 	var right []string
 	if m.loading || m.inflight > 0 {
@@ -218,6 +225,10 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	case l.group == agenda.FocusKey && m.view == viewUpcoming:
 		when = append(when, sDim.Render("today")) // Upcoming lists no other day of today
+	case l.group == agenda.SearchKey && t.Due.Date < today:
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case l.group == agenda.SearchKey:
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	}
 	if t.Due != nil && t.Due.Time != "" {
 		when = append(when, sTime.Render(t.Due.Time))
@@ -403,6 +414,10 @@ func (m Model) renderFooter(w int) string {
 	case modeEdit:
 		top = sPrompt.Render("✎ Title  ") + m.input.View()
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
+	case modeSearch:
+		top = sPrompt.Render("/ Search  ") + m.input.View()
+		bottom = keyHint("enter", "keep results") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    open tasks, by name")
 	case modePickProject:
 		top = m.renderPicker(w)
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +

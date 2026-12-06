@@ -54,6 +54,7 @@ const (
 	modeEdit
 	modeConfirmDelete
 	modePickProject
+	modeSearch
 )
 
 type lineKind int
@@ -108,6 +109,12 @@ type Model struct {
 	focusSet      map[string]bool
 	focusOverride []string
 	hasOverride   bool
+
+	// Search: while searchOn the list is the open tasks matching query,
+	// whichever view is current. searchPrev is the selection to go back to.
+	searchOn   bool
+	query      string
+	searchPrev string
 
 	loading      bool
 	loadGen      int
@@ -351,9 +358,15 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.ensureVisible()
 		return m, nil
 	case msg.String() == "esc":
+		if m.searchOn && !m.details && !m.showHelp {
+			m.closeSearch(true)
+			return m, nil
+		}
 		m.details, m.showHelp = false, false
 		m.ensureVisible()
 		return m, nil
+	case key.Matches(msg, k.Search):
+		return m, m.openSearch()
 	case key.Matches(msg, k.Down):
 		m.moveCursor(1)
 	case key.Matches(msg, k.Up):
@@ -369,8 +382,14 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.PageUp):
 		m.moveCursor(-max(1, m.listHeight()/2))
 	case key.Matches(msg, k.NextView):
+		if m.searchOn {
+			m.closeSearch(false)
+		}
 		m.switchView(1)
 	case key.Matches(msg, k.PrevView):
+		if m.searchOn {
+			m.closeSearch(false)
+		}
 		m.switchView(-1)
 	case key.Matches(msg, k.Details):
 		m.details = !m.details
@@ -461,6 +480,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if model, cmd, handled := m.updatePicker(msg); handled {
 			return model, cmd
 		}
+	}
+	if m.mode == modeSearch {
+		return m.updateSearch(msg)
 	}
 	switch msg.String() {
 	case "esc", "ctrl+c":
@@ -594,6 +616,9 @@ func (m *Model) rebuild() {
 	if m.view == viewUpcoming {
 		groups = upcomingGroups
 	}
+	if m.searchOn {
+		groups = []agenda.Group{agenda.Search(m.snap.Tasks, now, m.query)}
+	}
 
 	prevIdx := m.cursor
 	m.lines = m.lines[:0]
@@ -602,8 +627,14 @@ func (m *Model) rebuild() {
 			m.lines = append(m.lines, line{kind: lineBlank})
 		}
 		m.lines = append(m.lines, line{kind: lineHeader, text: g.Title, group: g.Key, count: len(g.Tasks)})
-		if len(g.Tasks) == 0 {
+		switch {
+		case len(g.Tasks) > 0:
+		case g.Key != agenda.SearchKey:
 			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press n to add a task"})
+		case strings.TrimSpace(m.query) == "":
+			m.lines = append(m.lines, line{kind: lineNote, text: "Type part of a task's name"})
+		default:
+			m.lines = append(m.lines, line{kind: lineNote, text: "No open task matches"})
 		}
 		for _, t := range g.Tasks {
 			m.lines = append(m.lines, line{kind: lineTask, group: g.Key, task: t})
