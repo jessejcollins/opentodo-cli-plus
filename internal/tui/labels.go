@@ -169,28 +169,37 @@ func (m Model) renderLabelPicker(w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// labelHint lists, while a search's last word is an @label being typed, the
-// labels it stands for, so the names don't have to be remembered.
-func (m Model) labelHint() string {
+// searchHint lists, while a search's last word is an @label or a #project
+// being typed, the labels or projects it stands for, so the names don't have
+// to be remembered.
+func (m Model) searchHint() string {
 	words := strings.Fields(m.input.Value())
 	if m.snap == nil || len(words) == 0 || strings.HasSuffix(m.input.Value(), " ") {
 		return ""
 	}
-	name, isLabel := strings.CutPrefix(words[len(words)-1], "@")
-	if !isLabel {
+	last := words[len(words)-1]
+	var names []string
+	switch {
+	case strings.HasPrefix(last, "@"):
+		for _, l := range agenda.LabelsMatching(m.snap.Labels, last[1:]) {
+			names = append(names, sLabel.Render("@"+strings.ReplaceAll(l.Name, " ", "-")))
+		}
+		if len(names) == 0 {
+			return sDim.Italic(true).Render("no label starts with " + last)
+		}
+	case strings.HasPrefix(last, "#"):
+		for _, p := range agenda.ProjectsMatching(m.snap.Projects, last[1:]) {
+			names = append(names, sProject.Render("#"+strings.ReplaceAll(p.Name, " ", "-")))
+		}
+		if len(names) == 0 {
+			return sDim.Italic(true).Render("no project starts with " + last)
+		}
+	default:
 		return ""
 	}
-	labels := agenda.LabelsMatching(m.snap.Labels, name)
-	if len(labels) == 0 {
-		return sDim.Italic(true).Render("no label starts with @" + name)
-	}
 	const most = 8
-	var names []string
-	for _, l := range labels[:min(most, len(labels))] {
-		names = append(names, sLabel.Render("@"+strings.ReplaceAll(l.Name, " ", "-")))
-	}
-	if more := len(labels) - most; more > 0 {
-		names = append(names, sDim.Render(fmt.Sprintf("… %d more", more)))
+	if more := len(names) - most; more > 0 {
+		names = append(names[:most], sDim.Render(fmt.Sprintf("… %d more", more)))
 	}
 	return strings.Join(names, "  ")
 }

@@ -1217,3 +1217,51 @@ func TestSearchByLabel(t *testing.T) {
 		t.Errorf("still listed without its label:\n%s", h.screen())
 	}
 }
+
+func TestSearchByProject(t *testing.T) {
+	h := newHarness(t, true)
+	h.key("/", "#")
+	// While the project is typed, its matches are named and their tasks listed.
+	if s := h.screen(); !strings.Contains(s, "          #Inbox  #Home  #Work  #Family") {
+		t.Errorf("no project hint:\n%s", s)
+	}
+	h.key("wo")
+	if s := h.screen(); !strings.Contains(s, "          #Work") || strings.Contains(s, "#Home  ") {
+		t.Errorf("hint for #wo:\n%s", s)
+	}
+	if got := strings.Join(h.titles(agenda.SearchKey), ","); got != "Standup notes,Email Sam about the offsite,Weekly review" {
+		t.Fatalf("#wo lists %s:\n%s", got, h.screen())
+	}
+	h.key("rk review")
+	if got := h.titles(agenda.SearchKey); len(got) != 1 || got[0] != "Weekly review" {
+		t.Fatalf("#work review lists %v", got)
+	}
+	h.key("esc")
+	// A project's subtasks are its tasks too, and so are undated ones.
+	h.key("/", "#home")
+	for _, title := range []string{"Pay rent", "Renew passport", "Plan the trip", "Book flights", "Book a hotel"} {
+		if !h.listed(title) {
+			t.Errorf("#home doesn't list %q:\n%s", title, h.screen())
+		}
+	}
+	if h.listed("Check passport dates") || h.listed("Buy milk") {
+		t.Errorf("#home lists a done task or one of the Inbox:\n%s", h.screen())
+	}
+	h.key("esc")
+	h.key("/", "#inbox @errands")
+	if got := strings.Join(h.titles(agenda.SearchKey), ","); got != "Water the plants,Buy milk" {
+		t.Fatalf("#inbox @errands lists %s", got)
+	}
+	h.key("esc")
+	h.key("/", "#nope")
+	if s := h.screen(); !strings.Contains(s, "no project starts with #nope") || !strings.Contains(s, "No open task matches") {
+		t.Errorf("an unknown project should say so:\n%s", s)
+	}
+	h.key("esc")
+	// Moving a result to another project takes it out of the results.
+	h.key("/", "#work review", "enter")
+	h.key("p", "home", "enter")
+	if h.listed("Weekly review") {
+		t.Errorf("still listed after leaving the project:\n%s", h.screen())
+	}
+}
