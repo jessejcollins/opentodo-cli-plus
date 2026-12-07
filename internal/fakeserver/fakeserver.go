@@ -153,8 +153,11 @@ func (s *Server) seed(today time.Time) {
 		// Shared with us by someone else: never encrypted.
 		{"id": family, "name": "Family", "position": 3, "owner_id": "u2", "role": "editor"},
 	}
-	errands := s.id("l")
-	s.labels = []map[string]any{{"id": errands, "name": s.seal("label", errands, "name", "errands")}}
+	errands, waiting := s.id("l"), s.id("l")
+	s.labels = []map[string]any{
+		{"id": errands, "name": s.seal("label", errands, "name", "errands")},
+		{"id": waiting, "name": s.seal("label", waiting, "name", "waiting for")}, // on no task yet
+	}
 	add := func(title string, f map[string]any) string {
 		id := s.id("t")
 		t := map[string]any{"id": id, "title": s.seal("task", id, "title", title), "priority": 4,

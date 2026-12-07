@@ -12,7 +12,7 @@ func (m *Model) openSearch() tea.Cmd {
 		m.searchOn, m.query, m.searchPrev = true, "", m.selID
 		m.rebuild()
 	}
-	return m.startInput(modeSearch, m.query, "part of a task's name")
+	return m.startInput(modeSearch, m.query, "part of a task's name, or @label")
 }
 
 // updateSearch handles keys while typing a search: the list follows the

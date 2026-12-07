@@ -12,10 +12,13 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
-// pick is one choice in the project picker; an empty id is the Inbox.
+// pick is one choice in a picker. In the project picker an empty id is the
+// Inbox. In the label picker, on marks a label the task has and create the
+// choice that makes a new label of the typed name.
 type pick struct {
-	id, name string
-	position float64
+	id, name   string
+	position   float64
+	on, create bool
 }
 
 const pickerRows = 7

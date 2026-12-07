@@ -12,7 +12,7 @@ type keyMap struct {
 	Subtasks, Back                          key.Binding
 
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
-	Project, Focus                          key.Binding
+	Project, Labels, Focus                  key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
 	// AddHere is A in the subtask view, where it adds to the task shown; it
 	// is only for the shortcut bar.
@@ -32,7 +32,7 @@ func newKeyMap() keyMap {
 		PageDown: key.NewBinding(key.WithKeys("pgdown", "ctrl+d"), key.WithHelp("ctrl+d", "page down")),
 		NextView: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next view")),
 		PrevView: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous view")),
-		Subtasks: key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→", "subtasks")),
+		Subtasks: key.NewBinding(key.WithKeys("right"), key.WithHelp("→", "subtasks")),
 		Back:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←", "back")),
 
 		Complete: key.NewBinding(key.WithKeys("c", "x"), key.WithHelp("c", "complete")),
@@ -41,6 +41,7 @@ func newKeyMap() keyMap {
 		Skip:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "skip")),
 		MoveTo:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "move to…")),
 		Project:  key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "project…")),
+		Labels:   key.NewBinding(key.WithKeys("l"), key.WithHelp("l", "labels…")),
 		Focus:    key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "focus")),
 		New:      key.NewBinding(key.WithKeys("n", "a"), key.WithHelp("n", "new")),
 		// Like n, but under the selected task.
@@ -68,7 +69,7 @@ func newKeyMap() keyMap {
 func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
-	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Focus,
+	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
 		&k.AddSubtask, &k.Edit, &k.Priority, &k.Delete, &k.Details} {
 		b.SetEnabled(ok)
 	}
@@ -114,7 +115,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.CloseSearch, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project}
+	return []key.Binding{k.CloseSearch, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project, k.Labels}
 }
 
 type helpSection struct {
@@ -125,7 +126,7 @@ type helpSection struct {
 // fullHelp is the ? overlay.
 func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
-		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project}},
+		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Priority, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
 		{"View", []key.Binding{k.NextView, k.Search, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},

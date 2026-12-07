@@ -14,8 +14,10 @@ without touching the mouse.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
   to any date or another project, set priority, rename and delete, all with
   **undo**.
-- **Search** with `/`: find any open task by name, even one in neither view,
-  and act on it with the usual keys.
+- **Search** with `/`: find any open task by name or by label (`@errands`),
+  even one in neither view, and act on it with the usual keys.
+- **Labels**: add a label to a task or take one off with `l`, and create new
+  ones as you go.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -220,16 +222,17 @@ something isn't working.
 | `f`                 | add to today's focus, or take it out (three at most)           |
 | `m`                 | move to a day, a time or both: `fri`, `+3`, `tomorrow 12pm`, … |
 | `p`                 | move to another project (or the Inbox)                         |
+| `l`                 | add or remove a label (see [Labels](#labels))                  |
 | `n` or `a`          | new task (quick-add)                                           |
 | `A`                 | add a subtask to the selected task                             |
-| `→` or `l`          | open the selected task's subtasks (see [Subtasks](#subtasks))  |
+| `→`                 | open the selected task's subtasks (see [Subtasks](#subtasks))  |
 | `←` or `h`          | go back from the subtasks                                      |
 | `e`                 | edit the title                                                 |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
 | `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
-| `/`                 | search open tasks by name (see [Searching](#searching))        |
+| `/`                 | search by name or `@label` (see [Searching](#searching))       |
 | `tab` / `shift+tab` | switch between Today and Upcoming                              |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
@@ -359,12 +362,12 @@ agree.
   `● 3/3`.
 - **Details**: `enter` on a task lists its subtasks, open ones first, and
   shows its parent if it has one.
-- **Working on them**: `→` (or `l`) on a task with subtasks shows its
+- **Working on them**: `→` on a task with subtasks shows its
   subtasks in place of the list: open ones first, then the completed ones
   under **Done**. The header shows where you are (`› Plan the trip`). The
   usual keys act on the selected subtask: `c` completes it (or reopens one
   that's done), `t`, `T`, `m`, `s` and `f` work as anywhere else, and so do
-  `e`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
+  `e`, `l`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
   and `p` belong to top-level tasks, so they do nothing here. `→` on a
   subtask that has its own subtasks goes a level deeper.
 - **Going back**: `←` (or `h`) goes back a level, with the parent selected;
@@ -405,6 +408,16 @@ Inbox tasks and tasks further ahead than Upcoming looks.
   undated ones. Each result shows its date at the right.
 - `↑` `↓` choose a result while you type. `esc` cancels and puts you back
   where you were.
+- A word that starts with `@` is a **label**: `@errands` lists every open task
+  with that label, and `@errands milk` those of them with "milk" in the name.
+  - While you type the label, the line below names the labels it stands for.
+    A label is found from the start of its name (`@err`), in any case. Once
+    you've typed a whole name, only that label counts: `@wait` doesn't also
+    list `@waiting`.
+  - For a label with a space in its name, type `-` or `_` for the space:
+    `@waiting-for` finds "waiting for".
+  - Two labels list the tasks that have both. `@` on its own lists every task
+    that has a label.
 - `enter` keeps the results, and every task key works on them: complete it,
   move it to today, add it to today's focus, and so on. `/` changes the
   search.
@@ -414,6 +427,29 @@ Inbox tasks and tasks further ahead than Upcoming looks.
 
 The search runs on your machine over the tasks otclip has loaded, so on an
 encrypted account nothing you type is sent anywhere.
+
+### Labels
+
+A task's labels show under its name, in pink (`@errands`). Press `l` on a task
+to change them:
+
+- The list shows every label, the task's own first with a `✓`. Type to narrow
+  it (a leading `@` is fine), and choose with `↑` `↓`.
+- `enter` on a label the task **doesn't have** adds it. `enter` on one it
+  **has** (`✓`) takes it off. `esc` cancels.
+- To **create** a label, type a name that no label has and press `enter` on
+  `+ create @name`: the label is made and added to the task. Names differing
+  only in case, or in `-` and `_` for spaces, count as the same label, so
+  you don't make a second "errands" by accident.
+- `u` puts the task's labels back as they were. A label you created stays, for
+  other tasks.
+- On an **encrypted** account a new label's name is encrypted on your machine,
+  like a task's title.
+
+`l` changes one label at a time; press it again for another. You can also
+label a task as you add it (`n`, then `Buy milk @errands`), and list a
+label's tasks with [`/` and `@label`](#searching). Renaming, recolouring and
+deleting labels is done in OpenTodo's app.
 
 ### Moving to a project
 
