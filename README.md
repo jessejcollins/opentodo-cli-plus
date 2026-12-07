@@ -19,6 +19,7 @@ without touching the mouse.
   usual keys.
 - **Labels**: add a label to a task or take one off with `l`, and create new
   ones as you go.
+- **Notes**: write or edit a task's notes with `N`.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -193,8 +194,9 @@ something isn't working.
   [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
   and its time (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
   labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
-  come), the estimate (`◷ 15m`) and, for a task with
-  [subtasks](#subtasks), how many are done (`◔ 1/3`).
+  come), the estimate (`◷ 15m`), for a task with
+  [subtasks](#subtasks) how many are done (`◔ 1/3`), and `≡` when it has
+  [notes](#notes).
 - A **subtask** listed in the same group as its parent is indented under it.
   Listed anywhere else, it names its parent (`↳ Plan the trip`).
 - The **selected task** has a bar at its left and a slightly different
@@ -229,6 +231,7 @@ something isn't working.
 | `→`                 | open the selected task's subtasks (see [Subtasks](#subtasks))  |
 | `←` or `h`          | go back from the subtasks                                      |
 | `e`                 | edit the title                                                 |
+| `N`                 | write or edit the notes (see [Notes](#notes))                  |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
@@ -368,7 +371,7 @@ agree.
   under **Done**. The header shows where you are (`› Plan the trip`). The
   usual keys act on the selected subtask: `c` completes it (or reopens one
   that's done), `t`, `T`, `m`, `s` and `f` work as anywhere else, and so do
-  `e`, `l`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
+  `e`, `N`, `l`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
   and `p` belong to top-level tasks, so they do nothing here. `→` on a
   subtask that has its own subtasks goes a level deeper.
 - **Going back**: `←` (or `h`) goes back a level, with the parent selected;
@@ -439,6 +442,29 @@ Inbox tasks and tasks further ahead than Upcoming looks.
 
 The search runs on your machine over the tasks otclip has loaded, so on an
 encrypted account nothing you type is sent anywhere.
+
+### Notes
+
+A task with notes shows `≡` under its name, and `enter` shows the notes in
+its details. Press `N` on a task to write or edit them:
+
+- The editor opens with the notes the task has, and the cursor at their end.
+  It grows as you type, up to eight lines, then scrolls.
+- `enter` saves. For a **new line**, the bar at the bottom names the key to
+  press in your terminal:
+  - `shift+enter`, in terminals that tell it from `enter`: those with the
+    kitty keyboard protocol, such as kitty and Ghostty.
+  - `alt+enter` anywhere else, such as VS Code's terminal. In a terminal that
+    sees `shift+enter` as `enter`, `shift+enter` saves.
+  - `ctrl+j` also works, unless your terminal keeps it for itself: VS Code
+    hides its panel, so use `alt+enter` there.
+- Pasted text keeps its lines.
+- `esc` cancels and leaves the notes as they were.
+- Saving the notes **empty** removes them.
+- `u` puts the notes back as they were.
+- On an **encrypted** account the notes are encrypted on your machine, like
+  the title. Notes that otclip couldn't decrypt can't be edited, so they are
+  never overwritten.
 
 ### Labels
 
@@ -633,7 +659,7 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
-| boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳`         | use a terminal font with Unicode symbols                                       |
+| boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳ ≡`       | use a terminal font with Unicode symbols                                       |
 
 `otclip status` shows the config file in use, the server, your account, the
 token's scope, and whether encryption is off, locked, unlocked or stale.

@@ -186,6 +186,22 @@ func (s *Store) seal(entity, id, field, plaintext string, shared bool) (string, 
 	return e2ee.Seal(s.key, entity, id, field, plaintext)
 }
 
+// Unreadable reports whether text stands in for content that couldn't be
+// decrypted, or that is locked for want of a key. Saving it back would
+// replace the real content with the stand-in.
+func Unreadable(text string) bool { return text == CannotDecrypt || text == lockedText }
+
+// SetNotes sets a task's notes (its description), encrypting them when the
+// account encrypts. Empty notes remove them.
+func (s *Store) SetNotes(ctx context.Context, snap *Snapshot, t api.Task, notes string) error {
+	v, err := s.seal("task", t.ID, "description", notes, s.sharedProject(snap, t.ProjectID))
+	if err != nil {
+		return err
+	}
+	_, err = s.API.UpdateTask(ctx, t.ID, map[string]any{"description": v})
+	return err
+}
+
 // Rename sets a task's title, encrypting it when the account encrypts.
 func (s *Store) Rename(ctx context.Context, snap *Snapshot, t api.Task, title string) error {
 	v, err := s.seal("task", t.ID, "title", title, s.sharedProject(snap, t.ProjectID))
