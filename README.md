@@ -14,8 +14,9 @@ without touching the mouse.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
   to any date or another project, set priority, rename and delete, all with
   **undo**.
-- **Search** with `/`: find any open task by name or by label (`@errands`),
-  even one in neither view, and act on it with the usual keys.
+- **Search** with `/`: find any open task by name, by label (`@errands`) or
+  by project (`#Christmas`), even one in neither view, and act on it with the
+  usual keys.
 - **Labels**: add a label to a task or take one off with `l`, and create new
   ones as you go.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
@@ -232,7 +233,7 @@ something isn't working.
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
 | `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
-| `/`                 | search by name or `@label` (see [Searching](#searching))       |
+| `/`                 | search by name, `@label` or `#project` ([more](#searching))    |
 | `tab` / `shift+tab` | switch between Today and Upcoming                              |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
@@ -418,6 +419,17 @@ Inbox tasks and tasks further ahead than Upcoming looks.
     `@waiting-for` finds "waiting for".
   - Two labels list the tasks that have both. `@` on its own lists every task
     that has a label.
+- A word that starts with `#` is a **project**: `#Christmas` lists every open
+  task of that project, subtasks and undated tasks included, and
+  `#Christmas gift` those with "gift" in the name.
+  - It follows the same rules as a label: the line below names the projects it
+    stands for, a project is found from the start of its name (`#chr`), a
+    whole name means only that project, and `-` or `_` stands for a space
+    (`#home-repairs`).
+  - `#inbox` lists the tasks that are in no project. `#` on its own lists
+    every task that is in one. Archived projects aren't found by name.
+  - It combines with a label: `#Christmas @errands` lists that project's
+    tasks with that label.
 - `enter` keeps the results, and every task key works on them: complete it,
   move it to today, add it to today's focus, and so on. `/` changes the
   search.

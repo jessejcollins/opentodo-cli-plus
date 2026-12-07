@@ -174,7 +174,7 @@ func TestSearch(t *testing.T) {
 		task("Buy milk (done)", "2026-12-05", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
 		task("Buy milk (deleted)", "2026-12-05", func(t *api.Task) { t.DeletedAt = ptr(int64(1)) }),
 	}
-	g := Search(tasks, nil, today, "  milk BUY ")
+	g := Search(tasks, nil, nil, today, "  milk BUY ")
 	if g.Key != SearchKey || g.Title != "Tasks matching “milk BUY”" {
 		t.Fatalf("group %q %q", g.Key, g.Title)
 	}
@@ -194,11 +194,11 @@ func TestSearch(t *testing.T) {
 		task("Email about the offsite", "2026-12-01", nil),
 		task("Buy bread", "2026-12-09", nil),
 		task("Plan: book flights", "", nil),
-	}, nil, today, "b")
+	}, nil, nil, today, "b")
 	if got := ids(ranked); len(got) != 3 || got[0] != "Buy bread" || got[1] != "Plan: book flights" || got[2] != "Email about the offsite" {
 		t.Fatalf("ranking = %v", got)
 	}
-	if g := Search(tasks, nil, today, "   "); len(g.Tasks) != 0 {
+	if g := Search(tasks, nil, nil, today, "   "); len(g.Tasks) != 0 {
 		t.Fatalf("an empty query matched %v", ids(g))
 	}
 }
@@ -394,11 +394,60 @@ func TestSearchByLabel(t *testing.T) {
 		"@nothing":              "",
 		"@errands zzz":          "",
 	} {
-		if got := strings.Join(ids(Search(tasks, labels, today, query)), ","); got != want {
+		if got := strings.Join(ids(Search(tasks, nil, labels, today, query)), ","); got != want {
 			t.Errorf("Search(%q) = %q, want %q", query, got, want)
 		}
 	}
 	if got := LabelsMatching(labels, "WAI"); len(got) != 2 || got[0].ID != "l3" || got[1].ID != "l2" {
 		t.Errorf("LabelsMatching(WAI) = %+v", got)
+	}
+}
+
+func TestSearchByProject(t *testing.T) {
+	projects := map[string]api.Project{
+		"p1": {ID: "p1", Name: "Christmas", Position: 2},
+		"p2": {ID: "p2", Name: "Home repairs", Position: 1},
+		"p3": {ID: "p3", Name: "Home", Position: 3},
+		"p4": {ID: "p4", Name: "Christmas 2025", Position: 4, Archived: true},
+	}
+	labels := map[string]api.Label{"l1": {ID: "l1", Name: "errands"}}
+	in := func(p string, l ...string) func(*api.Task) {
+		return func(t *api.Task) { t.ProjectID, t.Labels = &p, l }
+	}
+	tasks := []api.Task{
+		task("Buy gifts", "2026-12-20", in("p1", "l1")),
+		task("Write cards", "", in("p1")),
+		task("Fix the tap", "2026-12-03", in("p2")),
+		task("Water the plants", "2026-12-04", in("p3")),
+		task("Buy milk", "2026-12-02", nil), // the Inbox
+		task("Wrapped up", "2026-12-01", func(t *api.Task) { in("p1")(t); t.CompletedAt = ptr(int64(1)) }),
+		task("Lost", "2026-12-01", in("gone")),  // its project isn't loaded
+		task("Last year's cards", "", in("p4")), // its project is archived
+	}
+	for query, want := range map[string]string{
+		"#christmas":          "Buy gifts,Write cards",                                                     // dated first
+		"#CHR":                "Buy gifts,Write cards",                                                     // a name being typed
+		"#home-repairs":       "Fix the tap",                                                               // - for a space
+		"#home":               "Water the plants",                                                          // the exact name wins over a longer one
+		"#hom":                "Fix the tap,Water the plants",                                              // both projects start with it
+		"#christmas buy":      "Buy gifts",                                                                 // a project and a word
+		"cards #christmas":    "Write cards",                                                               // in either order
+		"#christmas @errands": "Buy gifts",                                                                 // a project and a label
+		"#inbox":              "Buy milk",                                                                  // no project
+		"#":                   "Lost,Fix the tap,Water the plants,Buy gifts,Last year's cards,Write cards", // any project
+		"#christmas #home":    "",                                                                          // a task is in one project
+		"#nothing":            "",
+	} {
+		if got := strings.Join(ids(Search(tasks, projects, labels, today, query)), ","); got != want {
+			t.Errorf("Search(%q) = %q, want %q", query, got, want)
+		}
+	}
+	// In OpenTodo's order, the Inbox first.
+	var names []string
+	for _, p := range ProjectsMatching(projects, "") {
+		names = append(names, p.Name)
+	}
+	if got := strings.Join(names, ","); got != "Inbox,Home repairs,Christmas,Home" {
+		t.Errorf("ProjectsMatching() = %s", got)
 	}
 }

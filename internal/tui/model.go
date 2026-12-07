@@ -711,7 +711,7 @@ func (m *Model) rebuild() {
 		groups = upcomingGroups
 	}
 	if m.searchOn {
-		groups = []agenda.Group{agenda.Search(tasks, m.snap.Labels, now, m.query)}
+		groups = []agenda.Group{agenda.Search(tasks, m.snap.Projects, m.snap.Labels, now, m.query)}
 	}
 	if sg, ok := m.subtaskGroups(); ok {
 		groups = sg
