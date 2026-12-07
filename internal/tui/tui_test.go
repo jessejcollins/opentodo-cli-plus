@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1263,5 +1264,155 @@ func TestSearchByProject(t *testing.T) {
 	h.key("p", "home", "enter")
 	if h.listed("Weekly review") {
 		t.Errorf("still listed after leaving the project:\n%s", h.screen())
+	}
+}
+
+// notesOf returns the notes of the task titled title as the interface last
+// loaded them, decrypted.
+func (h *harness) notesOf(title string) string {
+	h.t.Helper()
+	id, _ := h.srv.TaskByTitle(title)
+	return h.model().byID[id].Description
+}
+
+func TestNotesAddEditAndRemove(t *testing.T) {
+	for i, encrypted := range []bool{false, true} {
+		// Each way to start a new line, in turn.
+		newLine := []tea.KeyPressMsg{{Code: 'j', Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModAlt}}[i]
+		h := newHarness(t, encrypted)
+		// A task without notes gets some; the row then says it has notes.
+		if l := h.rowOf("Buy milk"); strings.Contains(l, "≡") {
+			t.Fatalf("marked as having notes before it has any:\n%s", l)
+		}
+		h.selectTask("Buy milk")
+		h.key("N")
+		if s := h.screen(); !strings.Contains(s, "✎ Notes of “Buy milk”") || !strings.Contains(s, "notes for this task") {
+			t.Fatalf("no notes editor:\n%s", s)
+		}
+		h.key("Oat, not soy.")
+		h.send(newLine)
+		h.key("Two cartons.", "enter")
+		if got := h.notesOf("Buy milk"); got != "Oat, not soy.\nTwo cartons." {
+			t.Fatalf("encrypted %v: notes = %q\n%s", encrypted, got, h.screen())
+		}
+		if s := h.screen(); !strings.Contains(s, "Added notes to “Buy milk”") {
+			t.Errorf("no confirmation:\n%s", s)
+		}
+		if l := h.rowOf("Buy milk"); !strings.Contains(l, "≡") {
+			t.Errorf("not marked as having notes:\n%s", l)
+		}
+		if stored, _ := h.serverTask("Buy milk")["description"].(string); encrypted == strings.Contains(stored, "Oat") {
+			t.Errorf("encrypted %v, but the server holds %q", encrypted, stored)
+		}
+		// The details show them.
+		h.selectTask("Buy milk")
+		h.key("enter")
+		if s := h.screen(); !strings.Contains(s, "Oat, not soy.") || !strings.Contains(s, "Two cartons.") {
+			t.Errorf("details don't show the notes:\n%s", s)
+		}
+		h.key("enter")
+
+		// Editing starts from the notes there are, with the cursor at the end.
+		h.selectTask("Email Sam about the offsite")
+		h.key("N")
+		if s := h.screen(); !strings.Contains(s, "Dates, budget and who is presenting.") {
+			t.Fatalf("the editor doesn't hold the notes:\n%s", s)
+		}
+		h.key(" Ask about parking.", "enter")
+		want := "Dates, budget and who is presenting. Ask about parking."
+		if got := h.notesOf("Email Sam about the offsite"); got != want {
+			t.Fatalf("after editing: %q", got)
+		}
+		if s := h.screen(); !strings.Contains(s, "Saved the notes of") {
+			t.Errorf("no confirmation:\n%s", s)
+		}
+		h.key("u")
+		if got := h.notesOf("Email Sam about the offsite"); got != "Dates, budget and who is presenting." {
+			t.Fatalf("after undo: %q", got)
+		}
+
+		// esc changes nothing, and neither does saving them unchanged.
+		writes := len(h.srv.Writes)
+		h.selectTask("Buy milk")
+		h.key("N", "more", "esc")
+		h.key("N", "enter")
+		if got := h.notesOf("Buy milk"); got != "Oat, not soy.\nTwo cartons." || len(h.srv.Writes) != writes {
+			t.Fatalf("after esc and an unchanged save: %q, %d writes", got, len(h.srv.Writes)-writes)
+		}
+
+		// Saving them empty removes them.
+		h.key("N")
+		for range "Oat, not soy.\nTwo cartons." {
+			h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		}
+		h.key("enter")
+		if got := h.notesOf("Buy milk"); got != "" {
+			t.Fatalf("after emptying: %q", got)
+		}
+		if s := h.screen(); !strings.Contains(s, "Removed the notes of “Buy milk”") {
+			t.Errorf("no confirmation:\n%s", s)
+		}
+		if l := h.rowOf("Buy milk"); strings.Contains(l, "≡") {
+			t.Errorf("still marked as having notes:\n%s", l)
+		}
+	}
+}
+
+func TestNotesCanBeLongAndPasted(t *testing.T) {
+	h := newHarness(t, true)
+	var lines []string
+	for i := 1; i <= 30; i++ {
+		lines = append(lines, fmt.Sprintf("Line %d of the minutes.", i))
+	}
+	long := strings.Join(lines, "\n")
+	h.selectTask("Buy milk")
+	h.key("N")
+	h.send(tea.PasteMsg{Content: long})
+	h.key("enter")
+	if got := h.notesOf("Buy milk"); got != long {
+		t.Fatalf("pasted %d lines, saved %d:\n%s", len(lines), strings.Count(got, "\n")+1, got)
+	}
+	// Editing long notes keeps all of them.
+	h.selectTask("Buy milk")
+	h.key("N", " Done.", "enter")
+	if got := h.notesOf("Buy milk"); got != long+" Done." {
+		t.Fatalf("after editing, %d lines:\n%s", strings.Count(got, "\n")+1, got)
+	}
+}
+
+// rowOf returns the screen lines of the task titled title: its name and the
+// line under it.
+func (h *harness) rowOf(title string) string {
+	h.t.Helper()
+	lines := strings.Split(h.screen(), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, title) && i+1 < len(lines) {
+			return l + "\n" + lines[i+1]
+		}
+	}
+	h.t.Fatalf("task %q not on screen:\n%s", title, h.screen())
+	return ""
+}
+
+func TestNotesNewLineKeyFollowsTheTerminal(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Buy milk")
+	// A terminal that can't tell shift+enter from enter is offered alt+enter.
+	h.key("N")
+	if s := h.screen(); !strings.Contains(s, "alt+enter  new line (or ctrl+j)") || strings.Contains(s, "shift+enter") {
+		t.Fatalf("hint without keyboard enhancements:\n%s", s)
+	}
+	h.key("esc")
+	// One that can is offered shift+enter, and it starts a new line.
+	h.send(tea.KeyboardEnhancementsMsg{Flags: 1})
+	h.key("N")
+	if s := h.screen(); !strings.Contains(s, "shift+enter  new line") || strings.Contains(s, "alt+enter") {
+		t.Fatalf("hint with keyboard enhancements:\n%s", s)
+	}
+	h.key("One")
+	h.send(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	h.key("Two", "enter")
+	if got := h.notesOf("Buy milk"); got != "One\nTwo" {
+		t.Fatalf("notes = %q", got)
 	}
 }

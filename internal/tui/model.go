@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -60,6 +61,7 @@ const (
 	modeAddSubtask
 	modeConfirmParent
 	modePickLabel
+	modeNotes
 )
 
 type lineKind int
@@ -99,6 +101,10 @@ type Model struct {
 	keys  keyMap
 	spin  spinner.Model
 	input textinput.Model
+	notes textarea.Model // the notes editor, for N
+	// shiftEnter is whether the terminal tells shift+enter from enter (it
+	// reported keyboard enhancements), so the notes editor can offer it.
+	shiftEnter bool
 
 	width, height int
 	view          viewKind
@@ -174,6 +180,7 @@ func New(opt Options) Model {
 		keys:    newKeyMap(),
 		spin:    spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(cMagenta))),
 		input:   ti,
+		notes:   newNotesEditor(),
 		pending: map[string]string{},
 		width:   80,
 		height:  24,
@@ -258,11 +265,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.input.SetWidth(max(10, msg.Width-2*padX-16))
+		m.notes.SetWidth(max(20, m.innerWidth()-2))
 		m.ensureVisible()
 		return m, nil
 
 	case tea.BackgroundColorMsg:
 		m.lightBg = !msg.IsDark()
+		return m, nil
+
+	case tea.KeyboardEnhancementsMsg:
+		m.shiftEnter = msg.SupportsKeyDisambiguation()
 		return m, nil
 
 	case spinner.TickMsg:
@@ -365,6 +377,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateNormal(msg)
 	}
 
+	if m.mode == modeNotes { // a paste, or the cursor's blink
+		var cmd tea.Cmd
+		m.notes, cmd = m.notes.Update(msg)
+		return m, cmd
+	}
 	if m.mode != modeNormal {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
@@ -486,6 +503,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Edit):
 		m.target = t
 		return m, m.startInput(modeEdit, t.Title, "")
+	case key.Matches(msg, k.Notes):
+		return m, m.openNotes(t)
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(t)
 	case key.Matches(msg, k.AddSubtask):
@@ -528,6 +547,7 @@ func (m *Model) endInput() {
 	m.preview = nil
 	m.previewSeq++
 	m.input.Blur()
+	m.notes.Blur()
 	m.ensureVisible()
 }
 
@@ -552,6 +572,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeSearch {
 		return m.updateSearch(msg)
+	}
+	if m.mode == modeNotes {
+		return m.updateNotes(msg)
 	}
 	if m.mode == modeConfirmParent {
 		parent := m.target

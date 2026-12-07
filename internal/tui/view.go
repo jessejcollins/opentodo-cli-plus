@@ -287,6 +287,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if pr, ok := m.progress[t.ID]; ok {
 		what = append(what, progressRing(pr))
 	}
+	if strings.TrimSpace(t.Description) != "" {
+		what = append(what, sDim.Render("≡")) // it has notes: enter shows them
+	}
 	if p, ok := m.parentOf(t); ok && l.depth == 0 && !isSubGroup(l.group) {
 		// Listed away from its parent: say whose subtask it is.
 		what = append(what, sDim.Render("↳ "+ansi.Truncate(p.Title, 30, "…")))
@@ -540,6 +543,17 @@ func (m Model) renderFooter(w int) string {
 	case modeEdit:
 		top = sPrompt.Render("✎ Title  ") + m.input.View()
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
+	case modeNotes:
+		top = sPrompt.Render("✎ Notes of "+quote(m.target)) + "\n" + m.notes.View()
+		// Offer a new-line key this terminal can send: shift+enter where it
+		// is told apart from enter, else alt+enter. ctrl+j also works, but
+		// some terminals keep it for themselves (VS Code hides its panel).
+		newLine := keyHint("alt+enter", "new line") + sDim.Render(" (or ctrl+j)")
+		if m.shiftEnter {
+			newLine = keyHint("shift+enter", "new line")
+		}
+		bottom = keyHint("enter", "save") + "   " + newLine + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    saving them empty removes the notes")
 	case modeSearch:
 		top = sPrompt.Render("/ Search  ") + m.input.View()
 		if hint := m.searchHint(); hint != "" {
