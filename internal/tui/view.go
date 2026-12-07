@@ -542,8 +542,15 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
 	case modeSearch:
 		top = sPrompt.Render("/ Search  ") + m.input.View()
+		if hint := m.labelHint(); hint != "" {
+			top += "\n" + strings.Repeat(" ", lipgloss.Width("/ Search  ")) + hint
+		}
 		bottom = keyHint("enter", "keep results") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
-			sDim.Render("    open tasks, by name")
+			sDim.Render("    open tasks, by name or @label")
+	case modePickLabel:
+		top = m.renderLabelPicker(w)
+		bottom = keyHint("enter", "add or remove") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    a name no label has creates one")
 	case modePickProject:
 		top = m.renderPicker(w)
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +

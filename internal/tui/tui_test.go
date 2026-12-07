@@ -1106,3 +1106,114 @@ func TestHelpShowsTheVersion(t *testing.T) {
 		t.Fatalf("no version in the narrow help:\n%s", h.screen())
 	}
 }
+
+// labelsOf returns the names of the labels the task titled title has on the
+// server, in order, as the interface last loaded the labels.
+func (h *harness) labelsOf(title string) string {
+	h.t.Helper()
+	var names []string
+	ids, _ := h.serverTask(title)["labels"].([]any)
+	for _, id := range ids {
+		names = append(names, h.model().snap.Labels[id.(string)].Name)
+	}
+	return strings.Join(names, ",")
+}
+
+func TestLabelsAddRemoveAndCreate(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		// The picker lists every label, with the task's own first and ticked.
+		h.selectTask("Buy milk")
+		h.key("l")
+		if s := h.screen(); !strings.Contains(s, "✓ @errands") || !strings.Contains(s, "  @waiting for") {
+			t.Fatalf("encrypted %v: picker:\n%s", encrypted, s)
+		}
+		// enter on a label the task has takes it off.
+		h.key("enter")
+		if got := h.labelsOf("Buy milk"); got != "" {
+			t.Fatalf("after removing: %q", got)
+		}
+		if s := h.screen(); !strings.Contains(s, "Removed @errands from “Buy milk”") {
+			t.Errorf("no confirmation:\n%s", s)
+		}
+		h.key("u")
+		if got := h.labelsOf("Buy milk"); got != "errands" {
+			t.Fatalf("after undo: %q", got)
+		}
+		// Typing filters; enter adds the label chosen.
+		h.selectTask("Buy milk")
+		h.key("l", "wait", "enter")
+		if got := h.labelsOf("Buy milk"); got != "errands,waiting for" {
+			t.Fatalf("after adding: %q", got)
+		}
+		// A name no label has offers to create it, here on a task without labels.
+		h.selectTask("Read chapter 3")
+		h.key("l", "@Book Club")
+		if s := h.screen(); !strings.Contains(s, "+ create @Book Club") {
+			t.Fatalf("no create choice:\n%s", s)
+		}
+		h.key("enter")
+		if got := h.labelsOf("Read chapter 3"); got != "Book Club" {
+			t.Fatalf("after creating: %q\n%s", got, h.screen())
+		}
+		if s := h.screen(); !strings.Contains(s, "@Book Club") || !strings.Contains(s, "Added the new label @Book Club") {
+			t.Errorf("new label not shown:\n%s", s)
+		}
+		// The same name in another case is the same label, not a new one.
+		h.selectTask("Buy milk")
+		h.key("l", "book-club")
+		if s := h.screen(); strings.Contains(s, "+ create") || !strings.Contains(s, "@Book Club") {
+			t.Errorf("offers to create a label that exists:\n%s", s)
+		}
+		h.key("enter")
+		if got := h.labelsOf("Buy milk"); got != "errands,waiting for,Book Club" {
+			t.Fatalf("after adding the created label: %q", got)
+		}
+		if n := len(h.model().snap.Labels); n != 3 {
+			t.Errorf("%d labels, want 3", n)
+		}
+		// esc changes nothing.
+		h.key("l", "esc")
+		if got := h.labelsOf("Buy milk"); got != "errands,waiting for,Book Club" {
+			t.Fatalf("after esc: %q", got)
+		}
+	}
+}
+
+func TestSearchByLabel(t *testing.T) {
+	h := newHarness(t, true)
+	h.key("/", "@err")
+	// While the label is typed, its matches are named and their tasks listed.
+	if s := h.screen(); !strings.Contains(s, "/ Search  @err") || !strings.Contains(s, "          @errands") {
+		t.Errorf("no label hint:\n%s", s)
+	}
+	if got := h.titles(agenda.SearchKey); strings.Join(got, ",") != "Buy milk,Water the plants" && strings.Join(got, ",") != "Water the plants,Buy milk" {
+		t.Fatalf("@err lists %v:\n%s", got, h.screen())
+	}
+	h.key("ands milk")
+	if got := h.titles(agenda.SearchKey); len(got) != 1 || got[0] != "Buy milk" {
+		t.Fatalf("@errands milk lists %v", got)
+	}
+	h.key("esc")
+	h.key("/", "@nope")
+	if s := h.screen(); !strings.Contains(s, "no label starts with @nope") || !strings.Contains(s, "No open task matches") {
+		t.Errorf("an unknown label should say so:\n%s", s)
+	}
+	h.key("esc")
+	// A label with a space is typed with a dash, and found once a task has it.
+	h.key("/", "@waiting-for", "enter")
+	if h.model().searchOn {
+		t.Fatalf("a label on no task kept the search open:\n%s", h.screen())
+	}
+	h.selectTask("Buy milk")
+	h.key("l", "wait", "enter")
+	h.key("/", "@waiting-for", "enter")
+	if h.selectedTitle() != "Buy milk" {
+		t.Fatalf("selected %q:\n%s", h.selectedTitle(), h.screen())
+	}
+	// Taking the label off in the results takes the task out of them.
+	h.key("l", "wait", "enter")
+	if h.listed("Buy milk") {
+		t.Errorf("still listed without its label:\n%s", h.screen())
+	}
+}

@@ -59,6 +59,7 @@ const (
 	modeSearch
 	modeAddSubtask
 	modeConfirmParent
+	modePickLabel
 )
 
 type lineKind int
@@ -141,7 +142,7 @@ type Model struct {
 
 	mode       mode
 	target     api.Task
-	picks      []pick // projects offered by p
+	picks      []pick // projects offered by p, or labels by l
 	pickSel    int
 	preview    *previewState
 	previewSeq int
@@ -494,6 +495,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.target = t
 		m.picks, m.pickSel = m.projectPicks(), 0
 		return m, m.startInput(modePickProject, "", "type to filter")
+	case key.Matches(msg, k.Labels):
+		m.target = t
+		m.picks, m.pickSel = m.labelPicks(t), 0
+		return m, m.startInput(modePickLabel, "", "type to filter")
 	case key.Matches(msg, k.Priority):
 		return m, m.setPriority(t, int(msg.String()[0]-'0'))
 	case key.Matches(msg, k.Delete):
@@ -537,6 +542,11 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modePickProject {
 		if model, cmd, handled := m.updatePicker(msg); handled {
+			return model, cmd
+		}
+	}
+	if m.mode == modePickLabel {
+		if model, cmd, handled := m.updateLabelPicker(msg); handled {
 			return model, cmd
 		}
 	}
@@ -589,7 +599,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.adding() && m.input.Value() != before {
 		return m, tea.Batch(cmd, m.schedulePreview())
 	}
-	if m.mode == modePickProject && m.input.Value() != before {
+	if (m.mode == modePickProject || m.mode == modePickLabel) && m.input.Value() != before {
 		m.pickSel = 0
 		m.ensureVisible()
 	}
@@ -701,7 +711,7 @@ func (m *Model) rebuild() {
 		groups = upcomingGroups
 	}
 	if m.searchOn {
-		groups = []agenda.Group{agenda.Search(tasks, now, m.query)}
+		groups = []agenda.Group{agenda.Search(tasks, m.snap.Labels, now, m.query)}
 	}
 	if sg, ok := m.subtaskGroups(); ok {
 		groups = sg

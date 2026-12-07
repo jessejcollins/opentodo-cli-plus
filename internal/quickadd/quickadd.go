@@ -123,14 +123,10 @@ func trimFiller(words []string, filler string) []string {
 	return words
 }
 
-func norm(s string) string {
-	return strings.ToLower(strings.NewReplacer("-", " ", "_", " ").Replace(s))
-}
-
 func match(token string, names []Name) (id, name string, ok bool) {
-	t := norm(token)
+	t := agenda.FoldName(token)
 	for _, n := range names {
-		if norm(n.Name) == t {
+		if agenda.FoldName(n.Name) == t {
 			return n.ID, n.Name, true
 		}
 	}

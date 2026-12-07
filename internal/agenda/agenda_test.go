@@ -174,7 +174,7 @@ func TestSearch(t *testing.T) {
 		task("Buy milk (done)", "2026-12-05", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
 		task("Buy milk (deleted)", "2026-12-05", func(t *api.Task) { t.DeletedAt = ptr(int64(1)) }),
 	}
-	g := Search(tasks, today, "  milk BUY ")
+	g := Search(tasks, nil, today, "  milk BUY ")
 	if g.Key != SearchKey || g.Title != "Tasks matching “milk BUY”" {
 		t.Fatalf("group %q %q", g.Key, g.Title)
 	}
@@ -194,11 +194,11 @@ func TestSearch(t *testing.T) {
 		task("Email about the offsite", "2026-12-01", nil),
 		task("Buy bread", "2026-12-09", nil),
 		task("Plan: book flights", "", nil),
-	}, today, "b")
+	}, nil, today, "b")
 	if got := ids(ranked); len(got) != 3 || got[0] != "Buy bread" || got[1] != "Plan: book flights" || got[2] != "Email about the offsite" {
 		t.Fatalf("ranking = %v", got)
 	}
-	if g := Search(tasks, today, "   "); len(g.Tasks) != 0 {
+	if g := Search(tasks, nil, today, "   "); len(g.Tasks) != 0 {
 		t.Fatalf("an empty query matched %v", ids(g))
 	}
 }
@@ -363,5 +363,42 @@ func TestParseWhen(t *testing.T) {
 		if got, ok := ParseWhen(in, today); ok {
 			t.Errorf("ParseWhen(%q) = %+v, want nothing", in, got)
 		}
+	}
+}
+
+func TestSearchByLabel(t *testing.T) {
+	labels := map[string]api.Label{
+		"l1": {ID: "l1", Name: "errands"},
+		"l2": {ID: "l2", Name: "Waiting for"},
+		"l3": {ID: "l3", Name: "wait"},
+	}
+	with := func(l ...string) func(*api.Task) { return func(t *api.Task) { t.Labels = l } }
+	tasks := []api.Task{
+		task("Buy milk", "2026-12-05", with("l1")),
+		task("Post the parcel", "", with("l1", "l2")),
+		task("Hear from the bank", "2026-12-03", with("l2")),
+		task("Hold on", "2026-12-04", with("l3")),
+		task("Buy bread", "2026-12-01", nil),
+		task("Old errand", "2026-12-01", func(t *api.Task) { t.Labels, t.CompletedAt = []string{"l1"}, ptr(int64(1)) }),
+	}
+	for query, want := range map[string]string{
+		"@errands":              "Buy milk,Post the parcel",                            // dated first
+		"@ERR":                  "Buy milk,Post the parcel",                            // a name being typed
+		"@waiting-for":          "Hear from the bank,Post the parcel",                  // - for a space
+		"@wait":                 "Hold on",                                             // the exact name wins over a longer one
+		"@wai":                  "Hear from the bank,Hold on,Post the parcel",          // both labels start with it
+		"@errands @waiting_for": "Post the parcel",                                     // both labels
+		"@errands milk":         "Buy milk",                                            // a label and a word
+		"buy @errands":          "Buy milk",                                            // in either order
+		"@":                     "Hear from the bank,Hold on,Buy milk,Post the parcel", // any label
+		"@nothing":              "",
+		"@errands zzz":          "",
+	} {
+		if got := strings.Join(ids(Search(tasks, labels, today, query)), ","); got != want {
+			t.Errorf("Search(%q) = %q, want %q", query, got, want)
+		}
+	}
+	if got := LabelsMatching(labels, "WAI"); len(got) != 2 || got[0].ID != "l3" || got[1].ID != "l2" {
+		t.Errorf("LabelsMatching(WAI) = %+v", got)
 	}
 }
