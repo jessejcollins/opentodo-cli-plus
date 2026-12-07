@@ -113,15 +113,25 @@ func (m *Model) lastSubtaskOf(t api.Task, skip map[string]bool) (api.Task, bool)
 	return p, true
 }
 
-// moveTo reschedules t to date (YYYY-MM-DD), keeping its time of day. A
-// recurring series moves as a whole and repeats from its new date, with its
-// deadline and start moved by as many days, as OpenTodo's app moves it.
-func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
+// moveTo reschedules t as w asks: to another day, keeping its time of day, to
+// another time, or both. A recurring series moves as a whole and repeats from
+// its new date, with its deadline and start moved by as many days, as
+// OpenTodo's app moves it.
+func (m *Model) moveTo(t api.Task, w agenda.When) tea.Cmd {
 	now := m.today()
-	if t.Due != nil && t.Due.Date == date {
-		return m.flash(quote(t)+" is already on "+strings.ToLower(agenda.DayTitle(date, now)), false)
-	}
+	newDue := m.dueAfter(t, w)
+	date := newDue.Date
 	dayName := agenda.DayTitle(date, now)
+	var at string // what was asked of the time of day, for the messages
+	switch {
+	case w.Time != "":
+		at = " at " + w.Time
+	case w.NoTime:
+		at = ", with no time"
+	}
+	if t.Due != nil && *t.Due == newDue {
+		return m.flash(quote(t)+" is already on "+strings.ToLower(dayName)+at, false)
+	}
 	if i := strings.Index(dayName, " · "); i > 0 {
 		dayName = dayName[:i]
 	}
@@ -133,18 +143,14 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 	}
 	// The selection stays in its section: when the task leaves it (overdue
 	// to today, or another day in Upcoming), select the next task in place.
-	if cur, ok := m.selected(); ok && cur.ID == t.ID && m.groupAfter(t, date) != m.lines[m.cursor].group {
+	if cur, ok := m.selected(); ok && cur.ID == t.ID && m.groupAfter(t, newDue) != m.lines[m.cursor].group {
 		m.advance()
-	}
-	newDue := api.Due{Date: date}
-	if t.Due != nil {
-		newDue.Time, newDue.TZ = t.Due.Time, t.Due.TZ
 	}
 	fields, old := map[string]any{"due": newDue}, map[string]any{"due": nil} // nil clears on undo
 	if t.Due != nil {
 		old["due"] = *t.Due
 	}
-	ok := "Moved " + quote(t) + " to " + dayName
+	ok := "Moved " + quote(t) + " to " + dayName + at
 	if series {
 		ok += ", and it repeats from there"
 		if t.Deadline != nil {
@@ -155,7 +161,7 @@ func (m *Model) moveTo(t api.Task, date string) tea.Cmd {
 		}
 	}
 	st := m.st
-	return m.run(t.ID, "→ "+dayName, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, "→ "+strings.TrimSpace(dayName+" "+w.Time), func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
 			var e *api.Error
 			if errors.As(err, &e) && e.Code == "series_date_taken" {
@@ -191,19 +197,38 @@ func seriesDateRefusal(t api.Task, day, why string) string {
 	return "Can't move " + quote(t) + " to " + day + ": that day's occurrence " + what
 }
 
+// dueAfter is t's due once it is moved as w asks. A day alone keeps the time
+// of day. A time alone keeps the day, or means today when t is overdue or has
+// no date.
+func (m *Model) dueAfter(t api.Task, w agenda.When) api.Due {
+	due := api.Due{Date: w.Date}
+	if t.Due != nil {
+		due.Time, due.TZ = t.Due.Time, t.Due.TZ
+	}
+	if due.Date == "" {
+		due.Date = m.today().Format(time.DateOnly)
+		if t.Due != nil && t.Due.Date > due.Date {
+			due.Date = t.Due.Date
+		}
+	}
+	switch {
+	case w.Time != "":
+		due.Time = w.Time
+	case w.NoTime:
+		due.Time, due.TZ = "", ""
+	}
+	return due
+}
+
 // groupAfter is the group of the current view t would be listed in once due
-// on date, or "" when it would leave the view. A task's group depends only on
-// itself and today's focus, so it is worked out for t alone.
-func (m *Model) groupAfter(t api.Task, date string) string {
+// as due says, or "" when it would leave the view. A task's group depends
+// only on itself and today's focus, so it is worked out for t alone.
+func (m *Model) groupAfter(t api.Task, due api.Due) string {
 	if len(m.sub) > 0 {
 		return groupSubOpen // still a subtask of the task shown
 	}
 	if m.searchOn {
 		return agenda.SearchKey // still a match: moving doesn't change the name
-	}
-	due := api.Due{Date: date}
-	if t.Due != nil {
-		due.Time, due.TZ = t.Due.Time, t.Due.TZ
 	}
 	t.Due = &due
 	now := m.today()
@@ -219,28 +244,37 @@ func (m *Model) groupAfter(t api.Task, date string) string {
 	return ""
 }
 
-// moveToExpr moves t to a typed date: a short form parsed here, otherwise
-// the server's date grammar (only the date expression is sent, never the title).
+// moveToExpr moves t to a typed day, time or both. What agenda.ParseWhen
+// can't read of the day goes to the server's date grammar: only those words
+// are sent, never the title.
 func (m *Model) moveToExpr(t api.Task, expr string) tea.Cmd {
 	now := m.today()
-	if d, ok := agenda.ParseDate(expr, now); ok {
-		return m.moveTo(t, d)
+	w, ok := agenda.ParseWhen(expr, now)
+	if !ok {
+		return m.flash(fmt.Sprintf("couldn't read %q as a date or time", expr), true)
+	}
+	if w.Rest == "" {
+		return m.moveTo(t, w)
 	}
 	c := m.st.API
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
-		res, err := c.ParseQuickAdd(ctx, "x "+expr, now)
+		res, err := c.ParseQuickAdd(ctx, "x "+w.Rest, now)
 		if err != nil || res.Fields.Due == nil {
-			return moveResolvedMsg{task: t, err: fmt.Errorf("couldn't read %q as a date", expr)}
+			return moveResolvedMsg{task: t, err: fmt.Errorf("couldn't read %q as a date", w.Rest)}
 		}
-		return moveResolvedMsg{task: t, date: res.Fields.Due.Date}
+		w.Date, w.Rest = res.Fields.Due.Date, ""
+		if w.Time == "" && !w.NoTime {
+			w.Time = res.Fields.Due.Time // "in 2 hours"
+		}
+		return moveResolvedMsg{task: t, when: w}
 	}
 }
 
 type moveResolvedMsg struct {
 	task api.Task
-	date string
+	when agenda.When
 	err  error
 }
 

@@ -217,7 +217,7 @@ something isn't working.
 | `T`                 | move to today                                                  |
 | `s`                 | skip this occurrence (repeating tasks only)                    |
 | `f`                 | add to today's focus, or take it out (three at most)           |
-| `m`                 | move to a date: `fri`, `+3`, `+2w`, `12-24`, `next week`, …    |
+| `m`                 | move to a day, a time or both: `fri`, `+3`, `tomorrow 12pm`, … |
 | `p`                 | move to another project (or the Inbox)                         |
 | `n` or `a`          | new task (quick-add)                                           |
 | `A`                 | add a subtask to the selected task                             |
@@ -432,12 +432,30 @@ filter (`wo` finds `#Work`), use `↑` `↓` to choose, `enter` to move and
   share with can read them, as OpenTodo does. Moving it back to one of your own
   projects encrypts them again.
 
-### Moving to a date
+### Moving to a date and time
 
-`m` accepts `today`, `tomorrow`, weekday names (`fri`, `friday`, `next fri`),
-offsets (`+3`, `3`, `+3d`, `+2w`) and dates (`12-24`, `12/24`, `2026-12-24`).
-Anything else, such as `next week` or `in 10 days`, is read by the server's
-date parser. Only the date expression is sent, never the task.
+`m` takes a day, a time of day, or both in either order. As you type, the line
+below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
+
+| You type                                         | The task moves to                              |
+| ------------------------------------------------ | ---------------------------------------------- |
+| `tomorrow`, `fri`, `+3`, `12-24`                 | that day, at the time of day it already had    |
+| `tomorrow 12pm`, `tomorrow noon`, `fri at 9:30`  | that day, at that time                         |
+| `3pm`, `16:00`, `noon`                           | that time, on the day it is due                |
+| `tomorrow no time`, `all day`                    | that day (or the same one), with no time       |
+
+- A **day** is `today`, `tomorrow`, a weekday name (`fri`, `friday`,
+  `next fri`), an offset (`+3`, `3`, `+3d`, `+2w`) or a date (`12-24`, `12/24`,
+  `2026-12-24`). Any other day, such as `next week` or `in 10 days`, is read by
+  the server's date parser. Only those words are sent, never the task.
+- A **time** is `4pm`, `4:30pm`, `4 pm`, `16:00`, `noon`, `midday` or
+  `midnight`, optionally after `at`. A number on its own is days, not a time:
+  `3` is three days from today.
+- A time alone keeps the task's day. For a task that is overdue or has no
+  date, it means today.
+- `no time`, `all day` and `anytime` remove the time of day.
+- `t` and `T` only change the day, and keep the time.
+- A [repeating task](#repeating-tasks) takes the new time as a series.
 
 ## Commands
 

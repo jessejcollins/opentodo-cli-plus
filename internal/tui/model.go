@@ -339,7 +339,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.flash(msg.err.Error(), true)
 		}
-		return m, m.moveTo(msg.task, msg.date)
+		return m, m.moveTo(msg.task, msg.when)
 
 	case clearStatusMsg:
 		if msg.seq == m.statusSeq {
@@ -472,14 +472,14 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Complete):
 		return m, m.complete(t)
 	case key.Matches(msg, k.Tomorrow):
-		return m, m.moveTo(t, m.today().AddDate(0, 0, 1).Format(time.DateOnly))
+		return m, m.moveTo(t, agenda.When{Date: m.today().AddDate(0, 0, 1).Format(time.DateOnly)})
 	case key.Matches(msg, k.Today):
-		return m, m.moveTo(t, m.today().Format(time.DateOnly))
+		return m, m.moveTo(t, agenda.When{Date: m.today().Format(time.DateOnly)})
 	case key.Matches(msg, k.Skip):
 		return m, m.skip(t)
 	case key.Matches(msg, k.MoveTo):
 		m.target = t
-		return m, m.startInput(modeMove, "", "tomorrow, fri, +3, 12-24, next week…")
+		return m, m.startInput(modeMove, "", "tomorrow, fri 3pm, +3, 12-24 noon, next week…")
 	case key.Matches(msg, k.Edit):
 		m.target = t
 		return m, m.startInput(modeEdit, t.Title, "")

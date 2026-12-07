@@ -1,6 +1,8 @@
 package agenda
 
 import (
+	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -82,4 +84,116 @@ func parseWeekday(s string) (time.Weekday, bool) {
 		}
 	}
 	return 0, false
+}
+
+var clockRe = regexp.MustCompile(`^(\d{1,2})(?::(\d{2}))?(am|pm)?$`)
+
+// ParseClock reads a time of day, 4pm, 4:30pm or 16:00, and returns it
+// as HH:MM. A bare number is not a time.
+func ParseClock(s string) (string, bool) {
+	m := clockRe.FindStringSubmatch(strings.ToLower(s))
+	if m == nil {
+		return "", false
+	}
+	h, _ := strconv.Atoi(m[1])
+	min := 0
+	if m[2] != "" {
+		min, _ = strconv.Atoi(m[2])
+	}
+	ampm := m[3]
+	if ampm == "" && m[2] == "" {
+		return "", false // a bare number is not a time
+	}
+	if ampm != "" && (h < 1 || h > 12) {
+		return "", false
+	}
+	switch ampm {
+	case "am":
+		if h == 12 {
+			h = 0
+		}
+	case "pm":
+		if h < 12 {
+			h += 12
+		}
+	}
+	if h > 23 || min > 59 {
+		return "", false
+	}
+	return fmt.Sprintf("%02d:%02d", h, min), true
+}
+
+// When is what a move expression asks for: a day, a time of day, or both.
+type When struct {
+	Date   string // YYYY-MM-DD, or "" to keep the day
+	Time   string // HH:MM, or "" to keep the time
+	NoTime bool   // drop the time of day: "no time", "all day"
+	// Rest is a day ParseWhen couldn't read, left for the server's parser
+	// ("next week"). The time, if any, is already taken out of it.
+	Rest string
+}
+
+// ParseWhen reads what is typed to move a task: a day as ParseDate reads it,
+// a time of day, or both in either order, with an optional "at" or "on":
+//
+//	tomorrow 12pm    fri at 9:30    noon tomorrow    16:00    4 pm
+//	tomorrow noon    +3 midnight    tomorrow no time    all day
+//
+// It returns false when nothing is asked for.
+func ParseWhen(s string, today time.Time) (When, bool) {
+	var w When
+	var day []string
+	words := strings.Fields(strings.ToLower(s))
+	for i := 0; i < len(words); i++ {
+		word, next := words[i], ""
+		if i+1 < len(words) {
+			next = words[i+1]
+		}
+		switch {
+		case word == "at" || word == "on" || word == "@":
+			continue
+		case word == "no" && next == "time", word == "all" && next == "day", word == "any" && next == "time":
+			w.NoTime = true
+			i++
+			continue
+		case word == "anytime" || word == "allday":
+			w.NoTime = true
+			continue
+		}
+		if w.Time == "" {
+			clock, used := "", 0
+			switch {
+			case word == "noon" || word == "midday":
+				clock, used = "12:00", 1
+			case word == "midnight":
+				clock, used = "00:00", 1
+			case next == "am" || next == "pm": // "4 pm"
+				if c, ok := ParseClock(word + next); ok {
+					clock, used = c, 2
+				}
+			}
+			if used == 0 {
+				if c, ok := ParseClock(word); ok {
+					clock, used = c, 1
+				}
+			}
+			if used > 0 {
+				w.Time = clock
+				i += used - 1
+				continue
+			}
+		}
+		day = append(day, word)
+	}
+	if w.Time != "" {
+		w.NoTime = false
+	}
+	if len(day) > 0 {
+		if d, ok := ParseDate(strings.Join(day, " "), today); ok {
+			w.Date = d
+		} else {
+			w.Rest = strings.Join(day, " ")
+		}
+	}
+	return w, w.Date != "" || w.Time != "" || w.NoTime || w.Rest != ""
 }
