@@ -204,7 +204,8 @@ something isn't working.
   apply to the selected task, as many as fit the width. `s` appears only for
   repeating tasks, `T` disappears when a task is already due today, `t` when
   it's already due tomorrow, `u` appears once there is something to undo, and
-  `f` reads `unfocus` for a task in today's focus. Press `?` for every key.
+  `f` reads `unfocus` for a task in today's focus. Press `?` for every key,
+  with otclip's version under them.
 - Press `v` for a **compact view** with one line per task, and `v` again to go
   back.
 
@@ -235,7 +236,7 @@ something isn't working.
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                   |
 | `v`                 | compact or roomy view                                          |
 | `r` or `ctrl+r`     | refresh now (otclip also refreshes every 2 minutes by default) |
-| `?`                 | all keys                                                       |
+| `?`                 | all keys, and otclip's version                                 |
 | `q`                 | quit                                                           |
 
 Actions are **optimistic**. The task is marked at once (`✓ done`,

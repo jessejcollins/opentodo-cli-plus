@@ -603,7 +603,8 @@ func (m Model) renderShortHelp(w int) string {
 	return out + last
 }
 
-// renderFullHelp lays the key sections out as columns.
+// renderFullHelp lays the key sections out as columns, with otclip's version
+// under them.
 func (m Model) renderFullHelp(w int) string {
 	k := m.activeKeys()
 	var cols []string
@@ -629,10 +630,14 @@ func (m Model) renderFullHelp(w int) string {
 		}
 		return lipgloss.JoinHorizontal(lipgloss.Top, withGaps...)
 	}
-	if all := spaced(cols); lipgloss.Width(all) <= w {
-		return all
+	help := spaced(cols)
+	if lipgloss.Width(help) > w {
+		help = spaced(cols[:2]) + "\n\n" + spaced(cols[2:])
 	}
-	return spaced(cols[:2]) + "\n\n" + spaced(cols[2:])
+	if m.opt.Version != "" {
+		help += "\n\n" + sDim.Render("otclip "+m.opt.Version)
+	}
+	return help
 }
 
 func padLines(s string, n int) string {
