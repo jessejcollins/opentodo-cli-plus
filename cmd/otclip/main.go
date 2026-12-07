@@ -173,6 +173,7 @@ func runTUI(cfgPath string) error {
 		RefreshInterval: cfg.RefreshInterval,
 		ServerQuickAdd:  serverQuickAdd,
 		Warnings:        warnings,
+		Version:         version,
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err

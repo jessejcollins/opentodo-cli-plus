@@ -1088,3 +1088,21 @@ func TestMoveToADayAndTime(t *testing.T) {
 	h.key("tab")
 	move("Pay rent", "9am", "2026-12-02", "09:00")
 }
+
+func TestHelpShowsTheVersion(t *testing.T) {
+	h := newHarness(t, false)
+	m := h.model()
+	m.opt.Version = "1.2.3"
+	h.m = m
+	if strings.Contains(h.screen(), "otclip 1.2.3") {
+		t.Fatalf("the version shows outside the help:\n%s", h.screen())
+	}
+	h.key("?")
+	if !strings.Contains(h.screen(), "otclip 1.2.3") {
+		t.Fatalf("no version in the help:\n%s", h.screen())
+	}
+	h.send(tea.WindowSizeMsg{Width: 60, Height: 40}) // the help wraps to two rows of columns
+	if !strings.Contains(h.screen(), "otclip 1.2.3") {
+		t.Fatalf("no version in the narrow help:\n%s", h.screen())
+	}
+}

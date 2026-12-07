@@ -28,6 +28,8 @@ type Options struct {
 	ServerQuickAdd bool
 	Warnings       []string
 	Now            func() time.Time
+	// Version is otclip's version, shown under the full help. Empty hides it.
+	Version string
 }
 
 type viewKind int
