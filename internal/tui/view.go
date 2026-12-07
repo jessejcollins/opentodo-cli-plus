@@ -522,6 +522,19 @@ func (m Model) renderFooter(w int) string {
 		}
 	case modeMove:
 		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
+		// How the typed day and time read. A day left to the server's
+		// parser ("next week") has no preview.
+		if w, ok := agenda.ParseWhen(m.input.Value(), m.today()); ok && w.Rest == "" {
+			due := m.dueAfter(m.target, w)
+			when := agenda.DayTitle(due.Date, m.today())
+			switch {
+			case due.Time != "":
+				when += " at " + due.Time
+			case w.NoTime:
+				when += ", with no time"
+			}
+			top += "\n" + sDim.Render("→ ") + when
+		}
 		bottom = keyHint("enter", "move") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    a repeating task moves as a whole, and repeats from there")
 	case modeEdit:

@@ -322,3 +322,46 @@ func TestSeriesDateTaken(t *testing.T) {
 		t.Errorf("a completion-relative rule has no taken dates: %q", got)
 	}
 }
+
+func TestParseClock(t *testing.T) {
+	for in, want := range map[string]string{
+		"4pm": "16:00", "4:30PM": "16:30", "12pm": "12:00", "12am": "00:00", "16:00": "16:00", "9:05": "09:05",
+		"4": "", "13pm": "", "24:00": "", "9:60": "", "12-24": "", "noon": "",
+	} {
+		if got, ok := ParseClock(in); got != want || ok != (want != "") {
+			t.Errorf("ParseClock(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+}
+
+func TestParseWhen(t *testing.T) {
+	today := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) // a Wednesday
+	for in, want := range map[string]When{
+		"tomorrow":            {Date: "2026-12-03"},
+		"tomorrow 12pm":       {Date: "2026-12-03", Time: "12:00"},
+		"Tomorrow Noon":       {Date: "2026-12-03", Time: "12:00"},
+		"noon tomorrow":       {Date: "2026-12-03", Time: "12:00"},
+		"tomorrow at 4:30pm":  {Date: "2026-12-03", Time: "16:30"},
+		"fri 9 am":            {Date: "2026-12-04", Time: "09:00"},
+		"on next fri @ 16:00": {Date: "2026-12-04", Time: "16:00"},
+		"+3 midnight":         {Date: "2026-12-05", Time: "00:00"},
+		"12-24 midday":        {Date: "2026-12-24", Time: "12:00"},
+		"3":                   {Date: "2026-12-05"}, // three days, not three o'clock
+		"3pm":                 {Time: "15:00"},
+		"at 15:00":            {Time: "15:00"},
+		"no time":             {NoTime: true},
+		"tomorrow all day":    {Date: "2026-12-03", NoTime: true},
+		"fri anytime":         {Date: "2026-12-04", NoTime: true},
+		"next week 3pm":       {Time: "15:00", Rest: "next week"},
+		"in 2 weeks":          {Rest: "in 2 weeks"},
+	} {
+		if got, ok := ParseWhen(in, today); !ok || got != want {
+			t.Errorf("ParseWhen(%q) = %+v, %v; want %+v", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "  ", "at"} {
+		if got, ok := ParseWhen(in, today); ok {
+			t.Errorf("ParseWhen(%q) = %+v, want nothing", in, got)
+		}
+	}
+}

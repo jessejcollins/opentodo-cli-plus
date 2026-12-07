@@ -14,7 +14,6 @@
 package quickadd
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,10 +36,7 @@ type Result struct {
 	Chips  []api.QuickAddChip // for the preview; Start/End are not set
 }
 
-var (
-	prioRe = regexp.MustCompile(`^(?i)p([1-4])$`)
-	timeRe = regexp.MustCompile(`^(?i)(\d{1,2})(?::(\d{2}))?(am|pm)?$`)
-)
+var prioRe = regexp.MustCompile(`^(?i)p([1-4])$`)
 
 // Parse reads line at now, matching #project and @label against the given names.
 func Parse(line string, now time.Time, projects, labels []Name) Result {
@@ -85,7 +81,7 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	for len(keep) > 1 {
 		last := keep[len(keep)-1]
 		if clock == "" {
-			if c, ok := parseClock(last); ok {
+			if c, ok := agenda.ParseClock(last); ok {
 				clock = c
 				keep = trimFiller(keep[:len(keep)-1], "at")
 				continue
@@ -165,37 +161,4 @@ func parseTrailingDate(words []string, now time.Time) (string, int, bool) {
 		}
 	}
 	return "", 0, false
-}
-
-func parseClock(s string) (string, bool) {
-	m := timeRe.FindStringSubmatch(s)
-	if m == nil {
-		return "", false
-	}
-	h, _ := strconv.Atoi(m[1])
-	min := 0
-	if m[2] != "" {
-		min, _ = strconv.Atoi(m[2])
-	}
-	ampm := strings.ToLower(m[3])
-	if ampm == "" && m[2] == "" {
-		return "", false // a bare number is not a time
-	}
-	if ampm != "" && (h < 1 || h > 12) {
-		return "", false
-	}
-	switch ampm {
-	case "am":
-		if h == 12 {
-			h = 0
-		}
-	case "pm":
-		if h < 12 {
-			h += 12
-		}
-	}
-	if h > 23 || min > 59 {
-		return "", false
-	}
-	return fmt.Sprintf("%02d:%02d", h, min), true
 }

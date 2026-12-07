@@ -1030,3 +1030,61 @@ func TestSingleOccurrenceIsMarked(t *testing.T) {
 		t.Errorf("details don't explain the occurrence:\n%s", s)
 	}
 }
+
+func dueTime(t map[string]any) string {
+	if d, ok := t["due"].(map[string]any); ok {
+		s, _ := d["time"].(string)
+		return s
+	}
+	return ""
+}
+
+func TestMoveToADayAndTime(t *testing.T) {
+	h := newHarness(t, true)
+	move := func(title, expr, date, clock string) {
+		t.Helper()
+		h.selectTask(title)
+		h.key("m", expr, "enter")
+		if task := h.serverTask(title); dueDate(task) != date || dueTime(task) != clock {
+			t.Errorf("m %s: %s is due %s %q, want %s %q\n%s", expr, title, dueDate(task), dueTime(task), date, clock, h.screen())
+		}
+	}
+	// The prompt shows how the text reads before enter.
+	h.selectTask("Buy milk")
+	h.key("m", "tomorrow noon")
+	if s := h.screen(); !strings.Contains(s, "→ Tomorrow · Thu Dec 3 at 12:00") {
+		t.Errorf("no preview:\n%s", s)
+	}
+	h.key("enter")
+	if task := h.serverTask("Buy milk"); dueDate(task) != "2026-12-03" || dueTime(task) != "12:00" {
+		t.Fatalf("tomorrow noon: due %s %q", dueDate(task), dueTime(task))
+	}
+	if s := h.screen(); !strings.Contains(s, "to Tomorrow at 12:00") {
+		t.Errorf("no confirmation:\n%s", s)
+	}
+	h.key("u")
+	if task := h.serverTask("Buy milk"); dueDate(task) != "2026-12-02" || dueTime(task) != "" {
+		t.Fatalf("after undo: due %s %q", dueDate(task), dueTime(task))
+	}
+
+	move("Buy milk", "4:30pm", "2026-12-02", "16:30") // a time alone keeps the day
+	move("Email Sam about the offsite", "tomorrow 12pm", "2026-12-03", "12:00")
+	move("Read chapter 3", "next week 3pm", "2026-12-09", "15:00") // the day from the server's parser
+	// A repeating task takes the time as a series, and can lose it.
+	move("Standup notes", "10am", "2026-12-02", "10:00")
+	move("Standup notes", "no time", "2026-12-02", "")
+	h.key("r")
+	if recs := h.records("Standup notes"); len(recs) != 0 {
+		t.Errorf("moving a series' time wrote records: %+v", recs)
+	}
+
+	h.key("tab")
+	move("Dentist appointment", "fri", "2026-12-04", "14:00") // a day alone keeps the time
+	move("Dentist appointment", "fri 14:00", "2026-12-04", "14:00")
+	if s := h.screen(); !strings.Contains(s, "is already on fri dec 4 at 14:00") {
+		t.Errorf("an unchanged move should say so:\n%s", s)
+	}
+	// A task overdue or undated takes a time alone as today's.
+	h.key("tab")
+	move("Pay rent", "9am", "2026-12-02", "09:00")
+}

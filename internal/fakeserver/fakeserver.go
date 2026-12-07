@@ -1,7 +1,8 @@
 // Package fakeserver is an in-memory stand-in for the parts of the OpenTodo
 // API that otclip uses. It backs the tests and `go run ./internal/fakeserver/cmd`
 // for trying the interface without a real server. Its recurrence handling
-// only knows "every day", "every weekday" and "every week".
+// only knows "every day", "every weekday" and "every week", and its quick-add
+// parser only the date "next week".
 package fakeserver
 
 import (
@@ -265,8 +266,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/reminders":
 		writeJSON(w, 201, map[string]any{"id": s.id("r")})
 	case path == "/quick-add/parse":
+		// The one date phrase the fake knows: "next week", a week from today.
 		line, _ := body["line"].(string)
-		writeJSON(w, 200, map[string]any{"title": line, "fields": map[string]any{}, "chips": []any{}, "unmatched": []any{}})
+		fields := map[string]any{}
+		today, _ := body["today"].(string)
+		if d, err := time.Parse(time.DateOnly, today); err == nil && strings.HasSuffix(line, " next week") {
+			line = strings.TrimSuffix(line, " next week")
+			fields["due"] = map[string]any{"date": d.AddDate(0, 0, 7).Format(time.DateOnly)}
+		}
+		writeJSON(w, 200, map[string]any{"title": line, "fields": fields, "chips": []any{}, "unmatched": []any{}})
 	case path == "/tasks" && r.Method == http.MethodGet:
 		out := []any{}
 		for _, id := range s.order {
