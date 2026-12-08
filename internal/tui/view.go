@@ -306,6 +306,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if t.Estimate != nil && *t.Estimate > 0 {
 		what = append(what, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
 	}
+	if e := energyOf(t); e != "" {
+		what = append(what, energyMark(e))
+	}
 	if pr, ok := m.progress[t.ID]; ok {
 		what = append(what, progressRing(pr))
 	}
@@ -461,6 +464,7 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	if t.Estimate != nil {
 		add("Estimate", formatMinutes(*t.Estimate))
 	}
+	add("Energy", energyOf(t))
 	if p, ok := m.parentOf(t); ok {
 		v := p.Title
 		if p.CompletedAt != nil {
@@ -593,6 +597,10 @@ func (m Model) renderFooter(w int) string {
 		top = m.renderViewPicker(w)
 		bottom = keyHint("enter", "open") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    type to filter · views are made in OpenTodo")
+	case modePickEnergy:
+		top = m.renderEnergyPicker(w)
+		bottom = keyHint("enter", "set") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    or press a level’s letter")
 	case modePickProject:
 		top = m.renderPicker(w)
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +

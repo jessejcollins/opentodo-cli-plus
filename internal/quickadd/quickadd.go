@@ -8,6 +8,7 @@
 //	  - p1..p4            priority
 //	  - #project          an existing project (case-insensitive; - and _ match spaces)
 //	  - @label            a label (created when it does not exist)
+//	  - ~deep ~medium ~low the energy the task asks for
 //	  - every …           a recurrence rule, to the end of the line (the server validates it)
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
 //	    2026-12-24, 4pm, 4:30pm, 16:00, optionally after "at" or "on"
@@ -57,6 +58,10 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 			p, _ := strconv.Atoi(w[1:])
 			r.Fields.Priority = &p
 			r.Chips = append(r.Chips, chip("priority", strings.ToUpper(w)))
+		case lw == "~deep" || lw == "~medium" || lw == "~low":
+			level := lw[1:]
+			r.Fields.Energy = &level
+			r.Chips = append(r.Chips, chip("energy", lw))
 		case len(w) > 1 && w[0] == '#':
 			if id, name, ok := match(w[1:], projects); ok {
 				r.Fields.ProjectID = &id

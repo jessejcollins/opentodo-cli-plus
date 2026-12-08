@@ -65,6 +65,7 @@ const (
 	modePickLabel
 	modeNotes
 	modePickView
+	modePickEnergy
 )
 
 type lineKind int
@@ -548,6 +549,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.target = t
 		m.picks, m.pickSel = m.labelPicks(t), 0
 		return m, m.startInput(modePickLabel, "", "type to filter")
+	case key.Matches(msg, k.Energy):
+		return m, m.openEnergy(t)
 	case key.Matches(msg, k.Priority):
 		return m, m.setPriority(t, int(msg.String()[0]-'0'))
 	case key.Matches(msg, k.Delete):
@@ -610,6 +613,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeNotes {
 		return m.updateNotes(msg)
+	}
+	if m.mode == modePickEnergy {
+		return m.updateEnergy(msg)
 	}
 	if m.mode == modeConfirmParent {
 		parent := m.target

@@ -402,6 +402,14 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 			delete(body, "completed_at")
 			s.advance(t)
 		}
+		if e, ok := body["energy"]; ok {
+			switch e {
+			case nil, "", "deep", "medium", "low":
+			default:
+				fail(w, 400, "invalid_energy", "task.energy must be deep, medium or low")
+				return
+			}
+		}
 		for k, v := range body {
 			t[k] = v
 		}
