@@ -74,3 +74,25 @@ func TestParseNewLabel(t *testing.T) {
 		t.Errorf("labels = %+v", r.Fields.Labels)
 	}
 }
+
+func TestParseEnergy(t *testing.T) {
+	for in, want := range map[string]string{
+		"Draft the proposal ~deep":       "deep",
+		"~Low Tidy the desk tomorrow":    "low",
+		"Reply to Sam ~medium p2 @phone": "medium",
+	} {
+		r := Parse(in, now, projects, labels)
+		if r.Fields.Energy == nil || *r.Fields.Energy != want {
+			t.Errorf("Parse(%q).Energy = %v, want %s", in, r.Fields.Energy, want)
+		}
+		if got := r.Title; got != "Draft the proposal" && got != "Tidy the desk" && got != "Reply to Sam" {
+			t.Errorf("Parse(%q).Title = %q", in, got)
+		}
+	}
+	// Anything else after ~ stays in the title.
+	for _, in := range []string{"Run ~5km", "Ask about ~deeper pools", "Costs ~ 20"} {
+		if r := Parse(in, now, projects, labels); r.Fields.Energy != nil || r.Title != in {
+			t.Errorf("Parse(%q) = %q with energy %v", in, r.Title, r.Fields.Energy)
+		}
+	}
+}

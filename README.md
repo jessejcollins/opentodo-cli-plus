@@ -22,6 +22,7 @@ without touching the mouse.
 - **Labels**: add a label to a task or take one off with `l`, and create new
   ones as you go.
 - **Notes**: write or edit a task's notes with `N`.
+- **Energy**: mark a task as deep, medium or low energy with `E`.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -214,7 +215,7 @@ something isn't working.
   [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
   and its time (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
   labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
-  come), the estimate (`◷ 15m`), for a task with
+  come), the estimate (`◷ 15m`), its [energy](#energy) (`↯ deep`), for a task with
   [subtasks](#subtasks) how many are done (`◔ 1/3`), and `≡` when it has
   [notes](#notes).
 - A **subtask** listed in the same group as its parent is indented under it.
@@ -252,6 +253,7 @@ something isn't working.
 | `←` or `h`          | go back from the subtasks                                      |
 | `e`                 | edit the title                                                 |
 | `N`                 | write or edit the notes (see [Notes](#notes))                  |
+| `E`                 | set the energy it asks for (see [Energy](#energy))             |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
@@ -332,6 +334,7 @@ reveal the title. The built-in parser understands:
 | You type                                                                   | Meaning                                        |
 | -------------------------------------------------------------------------- | ---------------------------------------------- |
 | `p1` … `p4`                                                                | priority                                       |
+| `~deep` `~medium` `~low`                                                   | the energy the task asks for                   |
 | `#project`                                                                 | an existing project (`-` and `_` match spaces) |
 | `@label`                                                                   | a label, created if it doesn't exist           |
 | `every …`                                                                  | a repeat rule, to the end of the line          |
@@ -535,6 +538,25 @@ its details. Press `N` on a task to write or edit them:
 - On an **encrypted** account the notes are encrypted on your machine, like
   the title. Notes that otclip couldn't decrypt can't be edited, so they are
   never overwritten.
+
+### Energy
+
+OpenTodo's Energy levels say how much energy a task asks for, so you can pick
+the next one by how much you have. Press `E` on a task to set its level:
+
+- The list shows **Deep**, **Medium**, **Low** and **None**, with a tick on
+  the level the task has. Press a level's letter (`d`, `m`, `l` or `n`), or
+  choose with `↑` `↓` and `enter`. `esc` leaves the task as it was.
+- The task then shows `↯ deep`, `↯ medium` or `↯ low` under its name, and
+  `enter` lists the level in its details. **None** takes it off.
+- `u` puts the old level back.
+- In quick-add, `~deep`, `~medium` or `~low` sets it as you type the task.
+- A [saved view](#saved-views) can filter by it: `energy: low & today` lists
+  today's easy wins.
+
+OpenTodo shows the level on its own rows once **Energy levels** is turned on
+there. The level isn't task content, so it is stored unencrypted, like the
+priority.
 
 ### Labels
 
