@@ -33,6 +33,10 @@ type Options struct {
 	Version string
 	// WeekStart is the first day of the week, for a saved view's "this week".
 	WeekStart time.Weekday
+	// CheckUpdate, when set, is asked once at startup for the version of a
+	// newer release ("" when there is none). UpdateURL is where to get it.
+	CheckUpdate func(ctx context.Context) (string, error)
+	UpdateURL   string
 }
 
 type viewKind int
@@ -153,6 +157,9 @@ type Model struct {
 	// (→ opens it, ← goes back): one level per →, innermost last.
 	sub []subLevel
 
+	// newVersion is the newer release found at startup, if any.
+	newVersion string
+
 	loading      bool
 	loadGen      int
 	reloadQueued bool
@@ -227,6 +234,7 @@ type (
 		seq int
 		res previewState
 	}
+	updateMsg      struct{ version string }
 	previewDueMsg  struct{ seq int }
 	clearStatusMsg struct{ seq int }
 	refreshTickMsg struct{}
@@ -234,7 +242,40 @@ type (
 
 // Init starts the first load (New already counted it in loadGen).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadCmd(m.st, m.loadGen), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor)
+	return tea.Batch(loadCmd(m.st, m.loadGen), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor, m.checkUpdate())
+}
+
+// checkUpdate asks, in the background, whether a newer otclip is out. A
+// check that fails says nothing: it is not what the user came for.
+func (m Model) checkUpdate() tea.Cmd {
+	check := m.opt.CheckUpdate
+	if check == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		v, err := check(ctx)
+		if err != nil {
+			return nil
+		}
+		return updateMsg{version: v}
+	}
+}
+
+// updateNotice says a newer release is out and where to get it.
+func (m Model) updateNotice() string {
+	if m.newVersion == "" {
+		return ""
+	}
+	s := "otclip " + m.newVersion + " is available"
+	if m.opt.Version != "" {
+		s += " (this is " + m.opt.Version + ")"
+	}
+	if m.opt.UpdateURL != "" {
+		s += ": " + m.opt.UpdateURL
+	}
+	return s
 }
 
 func (m *Model) load() tea.Cmd {
@@ -376,6 +417,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.flash(msg.err.Error(), true)
 		}
 		return m, m.moveTo(msg.task, msg.when)
+
+	case updateMsg:
+		m.newVersion = msg.version
+		// Say so once, unless something else is being said: the header and
+		// the help keep showing it.
+		if m.newVersion != "" && m.status == "" && m.mode == modeNormal {
+			return m, m.flash(m.updateNotice(), false)
+		}
+		return m, nil
 
 	case clearStatusMsg:
 		if msg.seq == m.statusSeq {

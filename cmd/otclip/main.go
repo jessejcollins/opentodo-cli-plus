@@ -22,6 +22,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/update"
 )
 
 const usage = `otclip: a keyboard-driven terminal client for OpenTodo
@@ -89,6 +90,17 @@ func defaultPathHint() string {
 		return p
 	}
 	return "<config dir>/otclip/config.toml"
+}
+
+// updateCheck is the startup check for a newer release, or nil when the
+// config turns it off.
+func updateCheck(cfg *config.Resolved) func(context.Context) (string, error) {
+	if !cfg.UpdateCheck {
+		return nil
+	}
+	return func(ctx context.Context) (string, error) {
+		return update.Checker{UserAgent: userAgent()}.Newer(ctx, version)
+	}
 }
 
 func userAgent() string {
@@ -175,6 +187,8 @@ func runTUI(cfgPath string) error {
 		Warnings:        warnings,
 		Version:         version,
 		WeekStart:       cfg.WeekStart,
+		CheckUpdate:     updateCheck(cfg),
+		UpdateURL:       update.DownloadURL,
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err
@@ -392,6 +406,15 @@ func runStatus(cfgPath string) error {
 		}
 	}
 	fmt.Printf("encryption: %s\n", state)
+	v := version
+	if check := updateCheck(cfg); check == nil {
+		v += " (update check is off)"
+	} else if newer, err := check(ctx); err == nil && newer != "" {
+		v += " (" + newer + " is available: " + update.DownloadURL + ")"
+	} else if err == nil {
+		v += " (up to date)"
+	}
+	fmt.Printf("version:    %s\n", v)
 	return nil
 }
 

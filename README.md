@@ -31,6 +31,7 @@ without touching the mouse.
   never sends plaintext content to the server.
 - **No secrets in the repository**: the token comes from your password
   manager, an environment variable or a private file.
+- **Tells you when a newer version is out**, at startup.
 
 ## Contents
 
@@ -99,6 +100,22 @@ unrecognised app the first time; choose **More info → Run anyway**.
 
 To update, install the new release the same way. Your settings and stored
 encryption key are kept.
+
+### Knowing when to update
+
+Each time it starts, otclip asks GitHub for its latest release, in the
+background. When that is newer than the one you run:
+
+- a line at the bottom says so once, with the version and where to get it;
+- `↑ 0.0.6 available` stays at the right of the header;
+- `?` shows the notice under otclip's version, and `otclip status` prints it.
+
+otclip never downloads or installs anything itself. The check is one request
+to GitHub's public record of this project's releases. It carries otclip's
+name and version, and nothing about you, your server or your tasks. If it
+fails, when you are offline for example, otclip says nothing and works as
+usual. To turn it off, set `update_check = false` in the
+[configuration](#configuration).
 
 ### Build from source
 
@@ -594,7 +611,7 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 | `otclip unlock`            | unlock an encrypted account on this machine (asks for the passphrase)   |
 | `otclip unlock --recovery` | unlock with your recovery key instead                                   |
 | `otclip lock`              | delete the stored encryption key                                        |
-| `otclip status`            | show the config file, server, account, token scope and encryption state |
+| `otclip status`            | show the config file, server, account, token, encryption and version    |
 | `otclip version`           | print the version                                                       |
 
 Every command accepts `--config FILE` to use another config file.
@@ -621,6 +638,7 @@ options:
 | `refresh_interval` | `"2m"`   | background refresh, e.g. `"30s"` or `"5m"`; `"0"` turns it off  |
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Quick-add](#quick-add)) |
 | `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"` |
+| `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off        |
 
 Environment variables override the file:
 
@@ -718,7 +736,8 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳ ≡`       | use a terminal font with Unicode symbols                                       |
 
 `otclip status` shows the config file in use, the server, your account, the
-token's scope, and whether encryption is off, locked, unlocked or stale.
+token's scope, whether encryption is off, locked, unlocked or stale, and
+otclip's version with whether a newer one is out.
 
 ## Development
 
@@ -741,6 +760,7 @@ go run ./cmd/otclip
 | `internal/tui`        | the Bubble Tea interface                                        |
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
+| `internal/update`     | asks GitHub whether a newer release is out                      |
 | `internal/fakeserver` | an in-memory OpenTodo for tests, trying otclip and the picture  |
 
 The picture at the top of this file is `docs/today.svg`. To redraw it after

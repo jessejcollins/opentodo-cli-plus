@@ -132,3 +132,17 @@ func TestWeekStart(t *testing.T) {
 		t.Errorf("week_start = wed: %v", err)
 	}
 }
+
+func TestUpdateCheck(t *testing.T) {
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "ot_env")
+	for line, want := range map[string]bool{"": true, "update_check = true\n": true, "update_check = false\n": false} {
+		r, err := Load(write(t, "server = \"https://todo.example.com\"\n"+line, 0o600))
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if r.UpdateCheck != want {
+			t.Errorf("%q: update check is %v, want %v", line, r.UpdateCheck, want)
+		}
+	}
+}
