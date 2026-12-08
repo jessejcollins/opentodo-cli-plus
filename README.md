@@ -9,8 +9,9 @@ without touching the mouse.
 ![otclip's Today view: Overdue, today's tasks and This Evening, with the selected task highlighted and the shortcut bar at the bottom](docs/today.svg)
 
 - **Today and Upcoming views** grouped by day, with overdue tasks first.
-- **Today's focus**: pick up to three tasks with `f`; they head both views,
-  and Today on every device, as in OpenTodo.
+- **Inbox**: the tasks with no project and no date yet, waiting to be sorted.
+- **Today's focus**: pick up to three tasks with `f`; they head Today and
+  Upcoming, and Today on every device, as in OpenTodo.
 - **One-key actions**: complete, move to tomorrow or today, skip a repeat, move
   to any date or another project, set priority, rename and delete, all with
   **undo**.
@@ -210,7 +211,8 @@ something isn't working.
 
 ### The screen
 
-- The **header** shows the two views with their task counts, then the
+- The **header** shows the three lists, Inbox, Today and Upcoming, with
+  their task counts; otclip opens on Today. After them come the
   [saved view](#saved-views) or search that is open, a spinner while otclip
   talks to the server, 🔒 when encryption is on, and your server.
 - Each **task** shows its title on the first line. At the right are a repeat
@@ -265,7 +267,7 @@ something isn't working.
 | `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
 | `/`                 | search by name, `@label` or `#project` ([more](#searching))    |
 | `V`                 | open a saved view (see [Saved views](#saved-views))            |
-| `tab` / `shift+tab` | switch between Today and Upcoming                              |
+| `tab` / `shift+tab` | next / previous list: Inbox, Today, Upcoming                   |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                   |
@@ -285,6 +287,21 @@ it was.
 
 ### The views
 
+otclip opens on **Today**. `tab` goes to the list on the right and
+`shift+tab` to the one on the left, round and round: Inbox, Today, Upcoming.
+
+- **Inbox** lists the open tasks that have no project and no plan yet, as
+  OpenTodo's Inbox does, in your manual order from OpenTodo. A due date, a
+  start date, Someday or a week, month or quarter is a plan, and takes a task
+  out; a deadline alone doesn't. So sorting a task is one key: `t` or `T`
+  gives it a day, `m` a day and time, and `p` a project. `u` brings it back.
+  - Subtasks stay under their parent and leave with it, whatever their own
+    dates.
+  - When your Inbox has sections in OpenTodo, the tasks are grouped by
+    section, after those in none.
+  - Each row says how long its task has waited (`added 3 days ago`), where
+    the other lists show the project.
+  - Its count is what is left to sort, subtasks included.
 - **Today** lists open tasks due today or earlier, plus tasks whose deadline
   has come. [**Today's focus**](#todays-focus) comes first, then **Overdue**,
   today's tasks, and **This Evening**.
@@ -294,8 +311,9 @@ it was.
   in the next 14 days (`upcoming_days`), grouped by day. A repeating task
   appears once, on its next date. Its count is those days' tasks.
 
-Completed, deleted and undated tasks don't appear in either view, and
-neither do [kept subtasks](#subtasks).
+Completed and deleted tasks don't appear in any of them, and neither do
+[kept subtasks](#subtasks). An undated task in a project is in none of the
+three: [search](#searching) or a [saved view](#saved-views) finds it.
 
 ### Repeating tasks
 
@@ -328,9 +346,10 @@ Call mom tomorrow 4pm p1 #Family @phone every week
 
 A preview under the input shows the title and what was understood (date,
 priority, project, labels, repeat rule) before you press `enter`. A task
-added in **Today** without a date is due today. One added in **Upcoming**
-without a date stays undated, so it won't appear in either view. A new task
-that appears in the view is selected, ready for the next key.
+added in **Today** without a date is due today. One added in the **Inbox**
+or in **Upcoming** gets only what you type: with no date and no project it
+goes to the Inbox, and the line at the bottom says where it went. A new task
+that appears in the list you are in is selected, ready for the next key.
 
 By default (`quick_add = "auto"`) otclip uses your server's own parser, which
 knows the full grammar. On an **encrypted** account it uses
@@ -390,9 +409,10 @@ otclip shows and handles subtasks the way OpenTodo does, so the app and otclip
 agree.
 
 - **Listed**: a subtask appears in Today and Upcoming by its own date, like
-  any task. When its parent is in the same group (the same day, say), it's
-  indented under the parent; otherwise it names the parent
-  (`↳ Plan the trip`). A task with subtasks shows how many of its direct
+  any task, and in the Inbox under its parent. When its parent is in the
+  same group (the same day, say), it's indented under the parent; otherwise
+  it names the parent (`↳ Plan the trip`). A task with subtasks shows how
+  many of its direct
   subtasks are done, with a ring that fills up: `○ 0/3`, `◔ 1/3`, `◑ 2/3`,
   `● 3/3`.
 - **Details**: `enter` on a task lists its subtasks, open ones first, and
@@ -433,8 +453,8 @@ agree.
 ### Searching
 
 Press `/` and type part of a task's name. The list shows the open tasks that
-match as you type: tasks in Today and Upcoming, and also undated tasks,
-Inbox tasks and tasks further ahead than Upcoming looks.
+match as you type: tasks in the Inbox, Today and Upcoming, and also undated
+tasks in projects and tasks further ahead than Upcoming looks.
 
 - Every word you type must appear in the name, in any order and case:
   `milk buy` finds "Buy oat milk".
@@ -467,9 +487,9 @@ Inbox tasks and tasks further ahead than Upcoming looks.
 - `enter` keeps the results, and every task key works on them: complete it,
   move it to today, add it to today's focus, and so on. `/` changes the
   search.
-- `esc` closes the results and takes you to the selected task in Today or
-  Upcoming, whichever lists it. A task in neither puts you back where you
-  were. `tab` closes the search and switches view.
+- `esc` closes the results and takes you to the selected task in the Inbox,
+  Today or Upcoming, whichever lists it. A task in none of them puts you back
+  where you were. `tab` closes the search and switches list.
 
 The search runs on your machine over the tasks otclip has loaded, so on an
 encrypted account nothing you type is sent anywhere.
@@ -479,8 +499,8 @@ encrypted account nothing you type is sent anywhere.
 Press `V` to list the views you have saved in OpenTodo. Each shows how many
 open tasks it lists, and `★` marks the ones pinned to your sidebar, which
 come first. Type to narrow the list, choose with `↑` `↓`, and press `enter`:
-the view opens in place of Today or Upcoming, with its name and count in the
-header.
+the view opens in place of the list you were in, with its name and count in
+the header.
 
 otclip lays a view out as it is set up in OpenTodo:
 
@@ -500,8 +520,8 @@ otclip lays a view out as it is set up in OpenTodo:
 Every task key works in a view. A task that no longer matches after a change
 leaves it. A task added with `n` gets no date unless you type one, and is
 listed only if it matches the view. `esc` closes the view and puts you back
-where you were, `tab` closes it and switches between Today and Upcoming, and
-`/` closes it to search.
+where you were, `tab` closes it and goes to the next list, and `/` closes it
+to search.
 
 A view's query is worked out on your machine, by OpenTodo's own rules: open
 tasks only unless the query asks for completed ones, and nothing from
@@ -706,7 +726,7 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 
 | Command                    | What it does                                                            |
 | -------------------------- | ----------------------------------------------------------------------- |
-| `otclip`                   | open the Today / Upcoming view                                          |
+| `otclip`                   | open otclip on Today, with the Inbox and Upcoming a `tab` away          |
 | `otclip init`              | set the server and token, check the connection, unlock encryption       |
 | `otclip unlock`            | unlock an encrypted account on this machine (asks for the passphrase)   |
 | `otclip unlock --recovery` | unlock with your recovery key instead                                   |

@@ -129,6 +129,31 @@ func (s *Server) DeleteView(id string) {
 	}
 }
 
+// AddSection adds a section, as another device would, and returns its id.
+// An empty projectID makes it a section of the Inbox.
+func (s *Server) AddSection(name, projectID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.id("s")
+	sec := map[string]any{"id": id, "name": s.seal("section", id, "name", name), "project_id": nil,
+		"position": float64(len(s.sections) + 1)}
+	if projectID != "" {
+		sec["project_id"] = projectID
+	}
+	s.sections = append(s.sections, sec)
+	return id
+}
+
+// SetTaskField changes one field of a stored task, as another device would.
+// It is for fields that aren't content: nothing is encrypted.
+func (s *Server) SetTaskField(id, field string, v any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.tasks[id]; ok {
+		t[field] = v
+	}
+}
+
 // Task returns a copy of a stored task, for assertions.
 func (s *Server) Task(id string) map[string]any {
 	s.mu.Lock()
@@ -197,7 +222,8 @@ func (s *Server) seed(today time.Time) {
 	add := func(title string, f map[string]any) string {
 		id := s.id("t")
 		t := map[string]any{"id": id, "title": s.seal("task", id, "title", title), "priority": 4,
-			"position": float64(len(s.order)), "labels": []any{}, "completed_at": nil, "deleted_at": nil}
+			"position": float64(len(s.order)), "labels": []any{}, "completed_at": nil, "deleted_at": nil,
+			"created_at": today.AddDate(0, 0, -3).UnixMilli()}
 		for k, v := range f {
 			t[k] = v
 		}
@@ -359,7 +385,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		id := s.id("t")
 		t := map[string]any{"id": id, "title": "", "priority": 4, "labels": []any{}, "position": float64(time.Now().UnixMilli()),
-			"completed_at": nil, "deleted_at": nil}
+			"completed_at": nil, "deleted_at": nil, "created_at": s.now()}
 		for k, v := range body {
 			t[k] = v
 		}

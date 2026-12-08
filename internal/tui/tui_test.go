@@ -112,6 +112,8 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
 		case "tab":
 			h.send(tea.KeyPressMsg{Code: tea.KeyTab})
+		case "shift+tab":
+			h.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 		case "right":
 			h.send(tea.KeyPressMsg{Code: tea.KeyRight})
 		case "left":
@@ -467,7 +469,7 @@ func TestFocus(t *testing.T) {
 	if g := h.groupOf("Renew passport"); g != agenda.FocusKey {
 		t.Fatalf("in Upcoming, Renew passport is in %q", g)
 	}
-	h.key("tab")
+	h.key("shift+tab")
 	if g := h.groupOf("Renew passport"); g != agenda.FocusKey {
 		t.Fatalf("Renew passport in %q", g)
 	}
@@ -858,9 +860,9 @@ func TestSubtaskViewNeedsSubtasks(t *testing.T) {
 	if !strings.Contains(h.screen(), "→  subtasks") {
 		t.Errorf("bar doesn't offer subtasks:\n%s", h.screen())
 	}
-	h.key("right", "tab")
+	h.key("right", "shift+tab")
 	if len(h.model().sub) != 0 || h.model().view != viewToday {
-		t.Errorf("tab: sub %v, view %v", h.model().sub, h.model().view)
+		t.Errorf("shift+tab: sub %v, view %v", h.model().sub, h.model().view)
 	}
 	h.key("tab")
 	h.selectTask("Plan the trip")
@@ -1094,7 +1096,7 @@ func TestMoveToADayAndTime(t *testing.T) {
 		t.Errorf("an unchanged move should say so:\n%s", s)
 	}
 	// A task overdue or undated takes a time alone as today's.
-	h.key("tab")
+	h.key("shift+tab")
 	move("Pay rent", "9am", "2026-12-02", "09:00")
 }
 
