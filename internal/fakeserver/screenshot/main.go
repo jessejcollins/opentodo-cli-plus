@@ -32,6 +32,7 @@ import (
 func main() {
 	width := flag.Int("width", 90, "terminal columns")
 	height := flag.Int("height", 29, "terminal rows")
+	theme := flag.String("theme", "", "the theme to draw with (default: the terminal's colours, shown as Dracula)")
 	flag.Parse()
 
 	// A fixed day, so the picture only changes when the interface does.
@@ -59,6 +60,7 @@ func main() {
 		ServerHost:   "todo.example.com",
 		UpcomingDays: 14,
 		Now:          func() time.Time { return now },
+		Theme:        *theme,
 	})}
 	r.send(tea.WindowSizeMsg{Width: *width, Height: *height})
 	r.drain(r.m.Init())

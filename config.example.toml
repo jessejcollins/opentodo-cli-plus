@@ -29,3 +29,8 @@ week_start = "mon"
 # Look for a newer otclip each time it starts (one request to GitHub, with
 # nothing about you or your tasks). false turns it off.
 update_check = true
+
+# The colour theme: "terminal" (your terminal's own colours, the default) or
+# a palette such as "tokyo-night", "dracula", "catppuccin-mocha" or "nord".
+# Press , inside otclip to try them; that writes this line for you.
+# theme = "tokyo-night"

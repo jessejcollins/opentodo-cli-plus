@@ -8,7 +8,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
@@ -26,10 +25,6 @@ func newNotesEditor() textarea.Model {
 	ta.DynamicHeight, ta.MinHeight, ta.MaxHeight = true, 3, 8
 	ta.MaxContentHeight = 2000 // long notes scroll; they aren't cut at MaxHeight
 	ta.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("ctrl+j", "alt+enter", "shift+enter"))
-	st := ta.Styles()
-	st.Focused.CursorLine = lipgloss.NewStyle() // no band across the cursor's line
-	st.Focused.Placeholder = sDim
-	ta.SetStyles(st)
 	ta.SetWidth(76) // until the window's size is known
 	return ta
 }

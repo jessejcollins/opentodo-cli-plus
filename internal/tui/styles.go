@@ -2,59 +2,44 @@ package tui
 
 import (
 	"image/color"
+	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// The palette uses the 16 ANSI colours, so it follows the terminal's theme
-// (light or dark) instead of fighting it.
+const padX = 2 // horizontal margin of the whole screen
+
+// The colours and styles of the current theme. applyTheme sets them all, so
+// everything drawn after it follows the theme.
 var (
-	cRed     = lipgloss.Red
-	cYellow  = lipgloss.Yellow
-	cBlue    = lipgloss.Blue
-	cGreen   = lipgloss.Green
-	cMagenta = lipgloss.Magenta
-	cCyan    = lipgloss.Cyan
-	cDim     = lipgloss.BrightBlack
+	theme Theme
 
-	padX = 2 // horizontal margin of the whole screen
+	cRed, cYellow, cBlue, cGreen, cMagenta, cCyan, cDim color.Color
 
-	sApp       = lipgloss.NewStyle().Padding(1, padX, 0, padX)
-	sBrand     = lipgloss.NewStyle().Bold(true).Foreground(cMagenta)
-	sTab       = lipgloss.NewStyle().Padding(0, 1).Foreground(cDim)
-	sTabActive = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(cMagenta).Underline(true)
-	sRule      = lipgloss.NewStyle().Foreground(cDim)
-	sDim       = lipgloss.NewStyle().Foreground(cDim)
-	sGroup     = lipgloss.NewStyle().Bold(true)
-	sOverdue   = lipgloss.NewStyle().Bold(true).Foreground(cRed)
-	sFocusHead = lipgloss.NewStyle().Bold(true).Foreground(cYellow)
-	sCount     = lipgloss.NewStyle().Foreground(cDim)
-	sBar       = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
-	sSelected  = lipgloss.NewStyle().Bold(true)
-	sTime      = lipgloss.NewStyle().Foreground(cCyan)
-	sProject   = lipgloss.NewStyle().Foreground(cBlue)
-	sLabel     = lipgloss.NewStyle().Foreground(draculaPink)
-	sRecur     = lipgloss.NewStyle().Foreground(cMagenta)
-	sLate      = lipgloss.NewStyle().Foreground(cRed)
-	sDone      = lipgloss.NewStyle().Foreground(cDim).Strikethrough(true)
-	sPending   = lipgloss.NewStyle().Foreground(cGreen).Italic(true)
-	sOK        = lipgloss.NewStyle().Foreground(cGreen)
-	sErr       = lipgloss.NewStyle().Foreground(cRed).Bold(true)
-	sPrompt    = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
-	sChip      = lipgloss.NewStyle().Padding(0, 1).Foreground(lipgloss.Black)
-	sDetails   = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cDim).Padding(0, 1)
-	sKey       = lipgloss.NewStyle().Foreground(cDim).Width(10)
-	sEmpty     = lipgloss.NewStyle().Foreground(cDim).Italic(true).Padding(1, 2)
+	sApp, sBrand, sTab, sTabActive, sRule, sDim, sGroup, sOverdue, sFocusHead, sCount lipgloss.Style
+	sBar, sSelected, sTime, sProject, sLabel, sRecur, sLate, sDone, sPending, sOK     lipgloss.Style
+	sErr, sPrompt, sChip, sDetails, sKey, sEmpty                                      lipgloss.Style
 
 	// Shortcut bar: each key drawn as a small coloured keycap, then its action.
-	sKeycap    = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(draculaBackground)
-	sKeyDesc   = lipgloss.NewStyle().Foreground(cDim)
-	sHelpTitle = lipgloss.NewStyle().Bold(true).Foreground(draculaPurple).MarginBottom(1)
+	sKeycap, sKeyDesc, sHelpTitle lipgloss.Style
+
+	prioColor map[int]lipgloss.Style
+	chipColor map[string]lipgloss.Style
+
+	// keycapColors gives each action its own colour. The other keys (moving
+	// around, help) are muted, and undo is quieter still.
+	keycapColors                                          map[string]color.Color
+	capText, capMuted, capMutedText, capUndo, capUndoText color.Color
+
+	// The selected task's background: the theme's, or for the Terminal theme
+	// a shade just off the terminal's own, dark or light.
+	selection, selectionOnLight color.Color
 )
 
-// The Dracula palette (https://draculatheme.com/contribute#color-palette),
-// used for the keycaps and labels. Keycaps put dark text on these colours,
-// so they read the same on light and dark terminals.
+// The Dracula palette (https://draculatheme.com/contribute#color-palette).
+// The Terminal theme draws its keycaps and labels with it: keycaps put dark
+// text on these colours, so they read the same on light and dark terminals.
 var (
 	draculaBackground  = lipgloss.Color("#282a36")
 	draculaCurrentLine = lipgloss.Color("#44475a")
@@ -69,54 +54,144 @@ var (
 	draculaYellow      = lipgloss.Color("#f1fa8c")
 )
 
-// The selected task's background: a shade just off the terminal's own.
-var (
-	selectionDark  = lipgloss.Color("#44475a")
-	selectionLight = lipgloss.Color("#e9e9f0")
-)
+func init() { applyTheme(themes[0]) }
 
-// keycapColors gives each action its own colour; undo uses Current Line and
-// the other keys (moving around, help) the muted Comment colour.
-var keycapColors = map[string]color.Color{
-	"c":     draculaGreen,
-	"t":     draculaOrange,
-	"T":     draculaYellow,
-	"s":     draculaPink,
-	"f":     draculaYellow,
-	"m":     draculaCyan,
-	"p":     draculaCyan,
-	"n":     draculaPurple,
-	"e":     draculaCyan,
-	"1-4":   draculaOrange,
-	"D":     draculaRed,
-	"enter": draculaGreen,
-	"y":     draculaRed,
+// applyTheme makes t the theme everything is drawn with.
+func applyTheme(t Theme) {
+	theme = t
+
+	// What the list is drawn with, and what the keycaps and labels are.
+	label, helpTitle := color.Color(draculaPink), color.Color(draculaPurple)
+	capGreen, capOrange, capYellow, capPink := color.Color(draculaGreen), color.Color(draculaOrange), color.Color(draculaYellow), color.Color(draculaPink)
+	capCyan, capPurple, capRed := color.Color(draculaCyan), color.Color(draculaPurple), color.Color(draculaRed)
+	if t.painted() {
+		cRed, cYellow, cBlue, cGreen, cMagenta, cCyan, cDim = t.Red, t.Yellow, t.Blue, t.Green, t.Accent, t.Cyan, t.Dim
+		label, helpTitle = t.Pink, t.Purple
+		capGreen, capOrange, capYellow, capPink, capCyan, capPurple, capRed = t.Green, t.Orange, t.Yellow, t.Pink, t.Cyan, t.Purple, t.Red
+		capText = t.Bg // keycap and chip pick per colour: see onColor
+		capMuted, capMutedText = t.Dim, onColor(t.Dim, t.Bg)
+		capUndo, capUndoText = t.Surface, t.Fg
+		selection, selectionOnLight = t.Surface, t.Surface
+	} else {
+		// The 16 ANSI colours, so the list follows the terminal's own scheme
+		// (light or dark) instead of fighting it.
+		cRed, cYellow, cBlue, cGreen, cMagenta, cCyan, cDim = lipgloss.Red, lipgloss.Yellow, lipgloss.Blue, lipgloss.Green, lipgloss.Magenta, lipgloss.Cyan, lipgloss.BrightBlack
+		capText = draculaBackground
+		capMuted, capMutedText = draculaComment, draculaForeground
+		capUndo, capUndoText = draculaCurrentLine, draculaForeground
+		selection, selectionOnLight = lipgloss.Color("#44475a"), lipgloss.Color("#e9e9f0")
+	}
+
+	sApp = lipgloss.NewStyle().Padding(1, padX, 0, padX)
+	sBrand = lipgloss.NewStyle().Bold(true).Foreground(cMagenta)
+	sTab = lipgloss.NewStyle().Padding(0, 1).Foreground(cDim)
+	sTabActive = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(cMagenta).Underline(true)
+	sRule = lipgloss.NewStyle().Foreground(cDim)
+	sDim = lipgloss.NewStyle().Foreground(cDim)
+	sGroup = lipgloss.NewStyle().Bold(true)
+	sOverdue = lipgloss.NewStyle().Bold(true).Foreground(cRed)
+	sFocusHead = lipgloss.NewStyle().Bold(true).Foreground(cYellow)
+	sCount = lipgloss.NewStyle().Foreground(cDim)
+	sBar = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
+	sSelected = lipgloss.NewStyle().Bold(true)
+	sTime = lipgloss.NewStyle().Foreground(cCyan)
+	sProject = lipgloss.NewStyle().Foreground(cBlue)
+	sLabel = lipgloss.NewStyle().Foreground(label)
+	sRecur = lipgloss.NewStyle().Foreground(cMagenta)
+	sLate = lipgloss.NewStyle().Foreground(cRed)
+	sDone = lipgloss.NewStyle().Foreground(cDim).Strikethrough(true)
+	sPending = lipgloss.NewStyle().Foreground(cGreen).Italic(true)
+	sOK = lipgloss.NewStyle().Foreground(cGreen)
+	sErr = lipgloss.NewStyle().Foreground(cRed).Bold(true)
+	sPrompt = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
+	sChip = lipgloss.NewStyle().Padding(0, 1).Foreground(lipgloss.Black)
+	sDetails = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cDim).Padding(0, 1)
+	sKey = lipgloss.NewStyle().Foreground(cDim).Width(10)
+	sEmpty = lipgloss.NewStyle().Foreground(cDim).Italic(true).Padding(1, 2)
+
+	sKeycap = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(capText)
+	sKeyDesc = lipgloss.NewStyle().Foreground(cDim)
+	sHelpTitle = lipgloss.NewStyle().Bold(true).Foreground(helpTitle).MarginBottom(1)
+
+	keycapColors = map[string]color.Color{
+		"c":     capGreen,
+		"t":     capOrange,
+		"T":     capYellow,
+		"s":     capPink,
+		"f":     capYellow,
+		"m":     capCyan,
+		"p":     capCyan,
+		"n":     capPurple,
+		"e":     capCyan,
+		"1-4":   capOrange,
+		"D":     capRed,
+		"enter": capGreen,
+		"y":     capRed,
+	}
+	prioColor = map[int]lipgloss.Style{
+		1: lipgloss.NewStyle().Foreground(cRed).Bold(true),
+		2: lipgloss.NewStyle().Foreground(cYellow).Bold(true),
+		3: lipgloss.NewStyle().Foreground(cBlue),
+		4: lipgloss.NewStyle().Foreground(cDim),
+	}
+	chip := func(bg color.Color) lipgloss.Style {
+		return sChip.Background(bg).Foreground(onColor(bg, lipgloss.Black))
+	}
+	chipColor = map[string]lipgloss.Style{
+		"due":        chip(cCyan),
+		"deadline":   chip(cRed),
+		"priority":   chip(cRed),
+		"project":    chip(cBlue),
+		"label":      chip(cYellow),
+		"recurrence": chip(cMagenta),
+		"unmatched":  chip(cDim),
+	}
+}
+
+// onColor is the text colour for a keycap or chip of colour bg. A painted
+// theme uses whichever of its background and text colours reads better on
+// it: dark on a bright hue, light on a deep one. The Terminal theme can't
+// know the terminal's colours, so it keeps the fallback.
+func onColor(bg, fallback color.Color) color.Color {
+	if !theme.painted() {
+		return fallback
+	}
+	best := readableOn(bg, theme.Bg, theme.Fg)
+	if contrast(best, bg) < 3.5 {
+		// A mid-tone hue that neither reads well on: plain black or white.
+		best = readableOn(bg, lipgloss.Color("#000000"), lipgloss.Color("#ffffff"))
+	}
+	return best
 }
 
 func keycap(k string) string {
 	if bg, ok := keycapColors[k]; ok {
-		return sKeycap.Background(bg).Render(k)
+		return sKeycap.Foreground(onColor(bg, capText)).Background(bg).Render(k)
 	}
-	bg := draculaComment
 	if k == "u" {
-		bg = draculaCurrentLine
+		return sKeycap.Foreground(capUndoText).Background(capUndo).Render(k)
 	}
-	return sKeycap.Foreground(draculaForeground).Background(bg).Render(k)
+	return sKeycap.Foreground(capMutedText).Background(capMuted).Render(k)
 }
 
-var prioColor = map[int]lipgloss.Style{
-	1: lipgloss.NewStyle().Foreground(cRed).Bold(true),
-	2: lipgloss.NewStyle().Foreground(cYellow).Bold(true),
-	3: lipgloss.NewStyle().Foreground(cBlue),
-	4: lipgloss.NewStyle().Foreground(cDim),
-}
-
-var chipColor = map[string]lipgloss.Style{
-	"due":        sChip.Background(cCyan),
-	"deadline":   sChip.Background(cRed),
-	"priority":   sChip.Background(cRed),
-	"project":    sChip.Background(cBlue),
-	"label":      sChip.Background(cYellow),
-	"recurrence": sChip.Background(cMagenta),
-	"unmatched":  sChip.Background(cDim),
+// paint gives every line of the screen the theme's background and text
+// colour across the full width. The lines are already styled, so both are
+// set again after every reset inside them. The Terminal theme paints
+// nothing: the terminal's own colours show through.
+func paint(screen string, w int) string {
+	if !theme.painted() {
+		return screen
+	}
+	on := ansi.Style{}.ForegroundColor(theme.Fg).BackgroundColor(theme.Bg).String()
+	bg := ansi.Style{}.BackgroundColor(theme.Bg).String()
+	fg := ansi.Style{}.ForegroundColor(theme.Fg).String()
+	keep := strings.NewReplacer("\x1b[0m", "\x1b[0m"+on, "\x1b[m", "\x1b[m"+on, "\x1b[49m", bg, "\x1b[39m", fg)
+	lines := strings.Split(screen, "\n")
+	for i, l := range lines {
+		if pad := w - lipgloss.Width(l); pad > 0 {
+			l += strings.Repeat(" ", pad)
+		}
+		lines[i] = on + keep.Replace(l) + "\x1b[0m"
+	}
+	return strings.Join(lines, "\n")
 }

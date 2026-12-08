@@ -31,6 +31,8 @@ without touching the mouse.
   (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
   never sends plaintext content to the server.
+- **Themes**: Tokyo Night, Dracula, Catppuccin, Nord and the other palettes
+  OpenTodo ships, chosen in the settings (`,`).
 - **No secrets in the repository**: the token comes from your password
   manager, an environment variable or a private file.
 - **Tells you when a newer version is out**, at startup.
@@ -225,7 +227,8 @@ something isn't working.
   background, darker or lighter to suit your terminal's theme.
 - The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
 - The **bar** at the bottom shows each key as a coloured keycap, using the
-  [Dracula](https://draculatheme.com) palette: green to complete, orange for
+  [Dracula](https://draculatheme.com) palette, or your
+  [theme](#settings-and-themes)'s: green to complete, orange for
   tomorrow, yellow for today and focus, pink to skip, cyan to move or edit,
   purple for a new task and red to delete. It shows only the shortcuts that
   apply to the selected task, as many as fit the width. `s` appears only for
@@ -268,6 +271,7 @@ something isn't working.
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                   |
 | `v`                 | compact or roomy view                                          |
 | `r` or `ctrl+r`     | refresh now (otclip also refreshes every 2 minutes by default) |
+| `,`                 | settings: choose a theme ([more](#settings-and-themes))        |
 | `?`                 | all keys, and otclip's version                                 |
 | `q`                 | quit                                                           |
 
@@ -585,6 +589,53 @@ duration) on a task to set or change it:
 OpenTodo's calendar draws a task that has a due time as a block of this
 length.
 
+### Settings and themes
+
+Press `,` for the settings. `↑` `↓` choose a setting, `enter` changes it, and
+`esc` closes them. A change applies at once and is written to your
+[config file](#configuration), which keeps its other lines and comments.
+
+**Theme** is the one setting so far. `enter` lists the themes: move through
+them and the whole screen shows each one as you go. Type to narrow the list,
+`enter` uses the theme selected, and `esc` goes back with the theme you had.
+
+| Theme                              | In the config file                     | Palette by         |
+| ---------------------------------- | -------------------------------------- | ------------------ |
+| Terminal (the default)             | `terminal`                             | your terminal      |
+| Catppuccin Mocha, Catppuccin Latte | `catppuccin-mocha`, `catppuccin-latte` | Catppuccin         |
+| Dracula                            | `dracula`                              | Dracula Theme      |
+| Gruvbox Dark, Gruvbox Light        | `gruvbox-dark`, `gruvbox-light`        | Pavel Pertsev      |
+| Nord                               | `nord`                                 | Sven Greb          |
+| One Dark, One Light                | `one-dark`, `one-light`                | GitHub Inc. (Atom) |
+| Rosé Pine, Rosé Pine Dawn          | `rose-pine`, `rose-pine-dawn`          | Rosé Pine          |
+| Solarized Dark, Solarized Light    | `solarized-dark`, `solarized-light`    | Ethan Schoonover   |
+| Tokyo Night, Tokyo Night Light     | `tokyo-night`, `tokyo-night-light`     | Enkia              |
+
+- **Terminal** uses your terminal's own colours, so it follows whatever
+  scheme the terminal has, light or dark. Its keycaps use Dracula's colours.
+- Every other theme is one of the fourteen editor palettes in OpenTodo's
+  theme catalogue. It sets the background and text too, so otclip looks the
+  same in any terminal: it paints its screen and sets the terminal's own
+  background and text colour while it runs, and gives them back when you
+  quit. These themes need a terminal with 24-bit colour, which most have; in
+  one with fewer colours they are shown with the nearest it has.
+- OpenTodo's own two themes, OpenTodo Light and OpenTodo Dark, aren't
+  included.
+- The theme is otclip's alone. It doesn't read or change the theme you chose
+  in OpenTodo.
+
+The palettes are the work of their authors, each published under the MIT
+licence: [Catppuccin](https://github.com/catppuccin/catppuccin),
+[Dracula](https://github.com/dracula/dracula-theme),
+[Gruvbox](https://github.com/morhetz/gruvbox),
+[Nord](https://github.com/nordtheme/nord), Atom's
+[One Dark](https://github.com/atom/one-dark-syntax) and
+[One Light](https://github.com/atom/one-light-syntax),
+[Rosé Pine](https://github.com/rose-pine/rose-pine-theme),
+[Solarized](https://github.com/altercation/solarized) and
+[Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme). otclip is
+not affiliated with these projects.
+
 ### Labels
 
 A task's labels show under its name, in pink (`@errands`). Press `l` on a task
@@ -688,6 +739,7 @@ options:
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Quick-add](#quick-add)) |
 | `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"` |
 | `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off        |
+| `theme`            | none     | a [theme](#settings-and-themes), such as `"tokyo-night"`        |
 
 Environment variables override the file:
 
