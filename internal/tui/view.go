@@ -25,6 +25,9 @@ func (m Model) View() tea.View {
 	v := tea.NewView(sApp.Render(strings.Join(parts, "\n")))
 	v.AltScreen = true
 	v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", m.view, m.counts[m.view])
+	if sv, ok := m.currentView(); ok {
+		v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", sv.Name, max(m.viewCount, 0))
+	}
 	return v
 }
 
@@ -106,7 +109,7 @@ func (m Model) renderHeader(w int) string {
 		if m.snap != nil {
 			count = " " + sCount.Render(fmt.Sprint(m.counts[v]))
 		}
-		if v == m.view && !m.searchOn && len(m.sub) == 0 {
+		if v == m.view && !m.searchOn && !m.viewOn && len(m.sub) == 0 {
 			left += sTabActive.Render(v.String()) + count + "    "
 		} else {
 			left += sTab.Render(v.String()) + count + "    "
@@ -120,6 +123,17 @@ func (m Model) renderHeader(w int) string {
 		left += st.Render("Search")
 		if m.snap != nil {
 			left += " " + sCount.Render(fmt.Sprint(len(m.searchResults())))
+		}
+		left += "    "
+	}
+	if v, ok := m.currentView(); ok {
+		st := sTabActive
+		if len(m.sub) > 0 {
+			st = sTab
+		}
+		left += st.Render(ansi.Truncate(v.Name, 28, "…"))
+		if m.viewCount >= 0 {
+			left += " " + sCount.Render(fmt.Sprint(m.viewCount))
 		}
 		left += "    "
 	}
@@ -187,7 +201,7 @@ func (m Model) renderRow(i, w int) []string {
 	case lineBlank:
 		out = []string{""}
 	case lineNote:
-		out = []string{sDim.Italic(true).Render("     " + l.text)}
+		out = []string{sDim.Italic(true).Render(ansi.Truncate("     "+l.text, w, "…"))}
 	case lineHeader:
 		st := sGroup
 		switch l.group {
@@ -195,6 +209,8 @@ func (m Model) renderRow(i, w int) []string {
 			st = sOverdue
 		case agenda.FocusKey:
 			st = sFocusHead
+		case agenda.ViewKey + "earlier":
+			st = sOverdue
 		}
 		out = []string{st.Render(l.text) + "  " + sCount.Render(fmt.Sprint(l.count))}
 	case lineTask:
@@ -250,6 +266,12 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	case l.group == agenda.SearchKey && t.Due.Date < today:
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case l.group == agenda.SearchKey:
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
+	case agenda.ViewGroupDate(l.group) == t.Due.Date:
+		// A view grouped by due date: the group's title says the day.
+	case agenda.IsViewGroup(l.group) && t.Due.Date < today && !done:
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case agenda.IsViewGroup(l.group):
 		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	case l.group == groupSubOpen && t.Due.Date < today:
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
@@ -501,6 +523,8 @@ func (m Model) renderFooter(w int) string {
 		case m.mode == modeAddSubtask:
 			top = sPrompt.Render("+ Subtask of "+quote(m.target)+"  ") + m.input.View()
 			hint += sDim.Render("    in " + m.projectName(m.target.ProjectID) + ", no date unless you type one")
+		case m.viewOn:
+			hint += sDim.Render("    it is listed here only if it matches the view")
 		case m.view == viewToday:
 			hint += sDim.Render("    no date → today")
 		}
@@ -565,6 +589,10 @@ func (m Model) renderFooter(w int) string {
 		top = m.renderLabelPicker(w)
 		bottom = keyHint("enter", "add or remove") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    a name no label has creates one")
+	case modePickView:
+		top = m.renderViewPicker(w)
+		bottom = keyHint("enter", "open") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    type to filter · views are made in OpenTodo")
 	case modePickProject:
 		top = m.renderPicker(w)
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +

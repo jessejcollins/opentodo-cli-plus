@@ -110,3 +110,25 @@ func TestWriteIsPrivate(t *testing.T) {
 		t.Fatalf("mode = %v", fi.Mode().Perm())
 	}
 }
+
+func TestWeekStart(t *testing.T) {
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "ot_env")
+	for value, want := range map[string]time.Weekday{"": time.Monday, "mon": time.Monday, "sun": time.Sunday, "Saturday": time.Saturday} {
+		body := "server = \"https://todo.example.com\"\n"
+		if value != "" {
+			body += "week_start = \"" + value + "\"\n"
+		}
+		r, err := Load(write(t, body, 0o600))
+		if err != nil {
+			t.Fatalf("week_start %q: %v", value, err)
+		}
+		if r.WeekStart != want {
+			t.Errorf("week_start %q: got %v, want %v", value, r.WeekStart, want)
+		}
+	}
+	if _, err := Load(write(t, "server = \"https://todo.example.com\"\nweek_start = \"wed\"\n", 0o600)); err == nil ||
+		!strings.Contains(err.Error(), "week_start must be mon, sun or sat") {
+		t.Errorf("week_start = wed: %v", err)
+	}
+}

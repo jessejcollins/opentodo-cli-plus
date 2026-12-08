@@ -14,11 +14,15 @@ import (
 
 // pick is one choice in a picker. In the project picker an empty id is the
 // Inbox. In the label picker, on marks a label the task has and create the
-// choice that makes a new label of the typed name.
+// choice that makes a new label of the typed name. In the view picker, on
+// marks a pinned view, count is the open tasks it lists and broken a view
+// whose query otclip can't show.
 type pick struct {
 	id, name   string
 	position   float64
 	on, create bool
+	count      int
+	broken     bool
 }
 
 const pickerRows = 7

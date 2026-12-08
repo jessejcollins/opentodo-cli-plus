@@ -5,7 +5,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -62,6 +64,13 @@ type Snapshot struct {
 	Focus     []string
 	// KeepOpenSubtasks: completing a task leaves its open subtasks open.
 	KeepOpenSubtasks bool
+	// Views is the account's saved views, dashboards included, in the app's
+	// order: pinned ones first, then by position. ViewsErr is why they
+	// couldn't be loaded, if they couldn't; the rest of the snapshot stands.
+	Views    []api.View
+	ViewsErr error
+	// Sections is every section of the account's projects, by id.
+	Sections map[string]api.Section
 }
 
 // FocusIDs returns the focus for day: the stored ids of open, live tasks, in
@@ -94,8 +103,16 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		labels   []api.Label
 		me       *api.Me
 		errs     [4]error
+		views    []api.View
+		sections []api.Section
+		viewsErr error
 	)
-	wg.Add(4)
+	wg.Add(6)
+	// Saved views and the sections their queries can name. A server too old
+	// to have them, or a token that may not read them, doesn't stop the rest.
+	go func() { defer wg.Done(); views, viewsErr = s.API.Views(ctx) }()
+	var sectionsErr error
+	go func() { defer wg.Done(); sections, sectionsErr = s.API.Sections(ctx) }()
 	go func() { defer wg.Done(); tasks, errs[0] = s.API.Tasks(ctx) }()
 	go func() { defer wg.Done(); projects, errs[1] = s.API.Projects(ctx) }()
 	go func() { defer wg.Done(); labels, errs[2] = s.API.Labels(ctx) }()
@@ -136,7 +153,27 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		t := &tasks[i]
 		t.Title = s.open(snap, "task", t.ID, "title", t.Title)
 		t.Description = s.open(snap, "task", t.ID, "description", t.Description)
+		t.Origin = s.origin(snap, t)
 		titles[t.ID] = t.Title
+	}
+	// A view's query can name sections, so the views need them too.
+	snap.ViewsErr = cmp.Or(viewsErr, sectionsErr)
+	for _, v := range views {
+		if v.Deleted != nil {
+			continue
+		}
+		v.Name = s.open(snap, "view", v.ID, "name", v.Name)
+		v.Query = s.open(snap, "view", v.ID, "query", v.Query)
+		snap.Views = append(snap.Views, v)
+	}
+	slices.SortStableFunc(snap.Views, func(a, b api.View) int {
+		return cmp.Or(cmp.Compare(rank(!a.Pinned), rank(!b.Pinned)), cmp.Compare(a.Position, b.Position),
+			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+	})
+	snap.Sections = make(map[string]api.Section, len(sections))
+	for _, sec := range sections {
+		sec.Name = s.open(snap, "section", sec.ID, "name", sec.Name)
+		snap.Sections[sec.ID] = sec
 	}
 	// An occurrence record the server wrote for an encrypted account carries
 	// no title until an unlocked app fills it in: show the series' title.
@@ -148,6 +185,39 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 	}
 	snap.Tasks = tasks
 	return snap, nil
+}
+
+func rank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// origin reads where a task came from: an object, or, on an encrypted
+// account, that object as JSON in one ciphertext string. It is nil when the
+// task has none, or when it can't be read.
+func (s *Store) origin(snap *Snapshot, t *api.Task) *api.Origin {
+	raw := t.OriginRaw
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	if raw[0] == '"' {
+		var sealed string
+		if json.Unmarshal(raw, &sealed) != nil {
+			return nil
+		}
+		plain := s.open(snap, "task", t.ID, "origin", sealed)
+		if Unreadable(plain) {
+			return nil
+		}
+		raw = json.RawMessage(plain)
+	}
+	var o api.Origin
+	if json.Unmarshal(raw, &o) != nil || o.Kind == "" {
+		return nil
+	}
+	return &o
 }
 
 func (s *Store) open(snap *Snapshot, entity, id, field, value string) string {

@@ -171,6 +171,22 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	return out.Projects, c.do(ctx, http.MethodGet, "/projects", nil, &out)
 }
 
+// Views lists the account's saved views.
+func (c *Client) Views(ctx context.Context) ([]View, error) {
+	var out struct {
+		Views []View `json:"views"`
+	}
+	return out.Views, c.do(ctx, http.MethodGet, "/views", nil, &out)
+}
+
+// Sections lists the sections of the account's projects.
+func (c *Client) Sections(ctx context.Context) ([]Section, error) {
+	var out struct {
+		Sections []Section `json:"sections"`
+	}
+	return out.Sections, c.do(ctx, http.MethodGet, "/sections", nil, &out)
+}
+
 // Labels lists the account's labels.
 func (c *Client) Labels(ctx context.Context) ([]Label, error) {
 	var out struct {

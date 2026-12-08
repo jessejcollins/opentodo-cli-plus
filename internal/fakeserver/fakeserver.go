@@ -31,6 +31,9 @@ type Server struct {
 	order    []string
 	projects []map[string]any
 	labels   []map[string]any
+	views    []map[string]any
+	sections []map[string]any
+	noViews  bool
 	record   *e2ee.KeyRecord
 	key      []byte
 	nextID   int
@@ -58,6 +61,8 @@ type Options struct {
 	Scope string
 	// KeepOpenSubtasks is the account's "keep open subtasks" setting.
 	KeepOpenSubtasks bool
+	// NoViews makes the fake an older server, with no saved views.
+	NoViews bool
 }
 
 type register struct {
@@ -68,7 +73,7 @@ type register struct {
 
 // New starts a fake server seeded with a realistic week of tasks.
 func New(opt Options) (*Server, error) {
-	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks}
+	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks, noViews: opt.NoViews}
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
@@ -91,6 +96,37 @@ func New(opt Options) (*Server, error) {
 	s.seed(opt.Today)
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s, nil
+}
+
+// addView stores a saved view. Its name and query are content, so they are
+// encrypted on an encrypted account; f sets its other fields.
+func (s *Server) addView(name, query string, f map[string]any) string {
+	id := s.id("v")
+	v := map[string]any{"id": id, "name": s.seal("view", id, "name", name), "query": s.seal("view", id, "query", query),
+		"kind": "list", "position": float64(len(s.views)), "deleted_at": nil}
+	for k, val := range f {
+		v[k] = val
+	}
+	s.views = append(s.views, v)
+	return id
+}
+
+// AddView saves a view, as another device would, and returns its id.
+func (s *Server) AddView(name, query string, f map[string]any) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addView(name, query, f)
+}
+
+// DeleteView deletes a saved view, as another device would.
+func (s *Server) DeleteView(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range s.views {
+		if v["id"] == id {
+			v["deleted_at"] = time.Now().UnixMilli()
+		}
+	}
 }
 
 // Task returns a copy of a stored task, for assertions.
@@ -168,6 +204,12 @@ func (s *Server) seed(today time.Time) {
 		if desc, ok := t["description"].(string); ok {
 			t["description"] = s.seal("task", id, "description", desc)
 		}
+		// Where a task came from is an object, or on an encrypted account
+		// that object as one ciphertext string.
+		if o, ok := t["origin"].(map[string]any); ok && s.key != nil {
+			b, _ := json.Marshal(o)
+			t["origin"] = s.seal("task", id, "origin", string(b))
+		}
 		s.tasks[id] = t
 		s.order = append(s.order, id)
 		return id
@@ -181,13 +223,25 @@ func (s *Server) seed(today time.Time) {
 	add("Read chapter 3", map[string]any{"due": map[string]any{"date": d(0)}, "evening": true})
 	add("Already done", map[string]any{"due": map[string]any{"date": d(0)}, "completed_at": today.UnixMilli()})
 	add("Dentist appointment", map[string]any{"due": map[string]any{"date": d(1), "time": "14:00"}, "priority": 3})
-	add("Renew passport", map[string]any{"due": map[string]any{"date": d(5)}, "priority": 2, "project_id": home})
+	add("Renew passport", map[string]any{"due": map[string]any{"date": d(5)}, "priority": 2, "project_id": home,
+		"origin": map[string]any{"kind": "email"}})
 	add("Weekly review", map[string]any{"due": map[string]any{"date": d(3)}, "recurrence": "every week", "project_id": work})
 	trip := add("Plan the trip", map[string]any{"due": map[string]any{"date": d(10)}, "project_id": home})
 	add("Book flights", map[string]any{"parent_id": trip, "project_id": home})
 	add("Book a hotel", map[string]any{"parent_id": trip, "project_id": home, "due": map[string]any{"date": d(10)}})
 	add("Check passport dates", map[string]any{"parent_id": trip, "project_id": home, "completed_at": today.UnixMilli()})
 	add("Someday idea", map[string]any{})
+
+	view := s.addView
+	view("This week", "due <= 6 days", map[string]any{"group_by": "due", "pinned": true})
+	view("Errands", "@errands", map[string]any{"group_by": "none", "sort_by": "title"})
+	view("Home, by priority", "#Home", map[string]any{"group_by": "priority", "sort_by": "priority", "sort_dir": "desc",
+		"show_completed": true, "subtasks": "nested"})
+	view("Billable hours", "tracked > 1h", nil)                          // a term otclip can't work out
+	view("Weekly review board", "", map[string]any{"kind": "dashboard"}) // not a list
+	view("Old view", "p1", map[string]any{"deleted_at": 1})
+	sec := s.id("s")
+	s.sections = []map[string]any{{"id": sec, "name": s.seal("section", sec, "name", "Bills"), "project_id": home, "position": 1}}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -245,6 +299,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"keys": s.record})
 	case path == "/projects":
 		writeJSON(w, 200, map[string]any{"projects": s.projects})
+	case path == "/views" && r.Method == http.MethodGet && !s.noViews:
+		writeJSON(w, 200, map[string]any{"views": s.views})
+	case path == "/sections" && r.Method == http.MethodGet && !s.noViews:
+		writeJSON(w, 200, map[string]any{"sections": s.sections})
 	case path == "/labels" && r.Method == http.MethodGet:
 		writeJSON(w, 200, map[string]any{"labels": s.labels})
 	case path == "/labels" && r.Method == http.MethodPost:

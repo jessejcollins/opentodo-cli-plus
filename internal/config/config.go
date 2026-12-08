@@ -41,6 +41,9 @@ type Config struct {
 	// QuickAdd picks the parser for new tasks: "auto" (the server's, except on
 	// an encrypted account), "server" or "local".
 	QuickAdd string `toml:"quick_add,omitempty"`
+	// WeekStart is the first day of the week, for a saved view's "this
+	// week": "mon" (the default), "sun" or "sat", as set in OpenTodo.
+	WeekStart string `toml:"week_start,omitempty"`
 }
 
 // Resolved is a loaded, validated configuration ready to use.
@@ -51,6 +54,7 @@ type Resolved struct {
 	UpcomingDays    int
 	RefreshInterval time.Duration
 	QuickAdd        string // auto, server or local
+	WeekStart       time.Weekday
 	Warnings        []string
 }
 
@@ -120,6 +124,16 @@ func Load(path string) (*Resolved, error) {
 	case "auto", "server", "local":
 	default:
 		return nil, fmt.Errorf("%s: quick_add must be auto, server or local", path)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.WeekStart)) {
+	case "", "mon", "monday":
+		r.WeekStart = time.Monday
+	case "sun", "sunday":
+		r.WeekStart = time.Sunday
+	case "sat", "saturday":
+		r.WeekStart = time.Saturday
+	default:
+		return nil, fmt.Errorf("%s: week_start must be mon, sun or sat", path)
 	}
 	if v := os.Getenv(EnvServer); v != "" {
 		r.Server = v

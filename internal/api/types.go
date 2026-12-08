@@ -42,6 +42,49 @@ type Task struct {
 	Position       float64  `json:"position"`
 	Estimate       *int     `json:"estimate_minutes"`
 	Habit          bool     `json:"habit"`
+	Energy         *string  `json:"energy"`      // deep, medium or low
+	Sector         *string  `json:"sector"`      // 2026-W45, 2026-11 or 2026-Q4
+	BlockedBy      []string `json:"blocked_by"`  // ids of the tasks this one waits for
+	AssigneeID     *string  `json:"assignee_id"` // account id of the assignee
+	// OriginRaw is where the task came from, as the server sends it: an
+	// object, or one ciphertext string on an encrypted account. The store
+	// reads it into Origin.
+	OriginRaw json.RawMessage `json:"origin"`
+	Origin    *Origin         `json:"-"`
+}
+
+// Origin is where a task came from: a captured page, an email, an issue.
+type Origin struct {
+	Kind     string `json:"kind"`     // url, email, issue, import…
+	Provider string `json:"provider"` // github, linear, todoist…
+}
+
+// Section is a named part of one project.
+type Section struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	ProjectID string  `json:"project_id"`
+	Position  float64 `json:"position"`
+	Deleted   *int64  `json:"deleted_at"`
+}
+
+// View is a saved view: a named filter query with the way to show its
+// tasks. A dashboard (Kind "dashboard") shows other views side by side and
+// has no query of its own.
+type View struct {
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Query         string   `json:"query"`
+	Kind          string   `json:"kind"`     // list (also when empty) or dashboard
+	GroupBy       string   `json:"group_by"` // project, due, deadline, priority, label, none
+	SortBy        string   `json:"sort_by"`  // due, priority, position, created, deadline, title…
+	SortDir       string   `json:"sort_dir"` // asc or desc
+	Pinned        bool     `json:"pinned"`
+	Position      float64  `json:"position"`
+	ShowCompleted bool     `json:"show_completed"`
+	Subtasks      string   `json:"subtasks"` // nested, or "" for a flat list
+	ManualOrder   []string `json:"manual_order"`
+	Deleted       *int64   `json:"deleted_at"`
 }
 
 // IsSeries reports whether the task is a recurring series (it has a rule).
@@ -78,6 +121,7 @@ type Project struct {
 	Archived bool    `json:"archived"`
 	Deleted  *int64  `json:"deleted_at"`
 	Position float64 `json:"position"`
+	ParentID *string `json:"parent_id"` // the project this is a sub-project of
 	// OwnerID and Role are set on projects shared with you (as the export
 	// documents); they are empty for your own.
 	OwnerID string `json:"owner_id"`
@@ -86,10 +130,11 @@ type Project struct {
 
 // Label is a tag on tasks.
 type Label struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Color   string `json:"color"`
-	Deleted *int64 `json:"deleted_at"`
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Color    string  `json:"color"`
+	Position float64 `json:"position"`
+	Deleted  *int64  `json:"deleted_at"`
 }
 
 // Me is the subset of GET /api/v1/me this client reads.
