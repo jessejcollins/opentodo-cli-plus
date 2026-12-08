@@ -15,6 +15,9 @@ type Group struct {
 	Key   string // stable id, e.g. "overdue" or a YYYY-MM-DD date
 	Title string
 	Tasks []api.Task
+	// Flat lists the tasks as they are, instead of putting each subtask
+	// under its parent when both are in the group.
+	Flat bool
 }
 
 // FocusKey is the Key of the Today's focus group.

@@ -31,6 +31,8 @@ type Options struct {
 	Now            func() time.Time
 	// Version is otclip's version, shown under the full help. Empty hides it.
 	Version string
+	// WeekStart is the first day of the week, for a saved view's "this week".
+	WeekStart time.Weekday
 }
 
 type viewKind int
@@ -62,6 +64,7 @@ const (
 	modeConfirmParent
 	modePickLabel
 	modeNotes
+	modePickView
 )
 
 type lineKind int
@@ -135,6 +138,16 @@ type Model struct {
 	searchOn   bool
 	query      string
 	searchPrev string
+
+	// A saved view: while viewOn the list is the view viewID, laid out as it
+	// asks. viewPrev is the selection to go back to, viewCount the open
+	// tasks it lists (-1 when its query can't be shown), and viewGone is set
+	// when the view shown was deleted.
+	viewOn    bool
+	viewID    string
+	viewPrev  string
+	viewCount int
+	viewGone  bool
 
 	// sub, while not empty, shows a task's subtasks in place of the list
 	// (→ opens it, ← goes back): one level per →, innermost last.
@@ -290,6 +303,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.flash("Couldn't load tasks: "+msg.err.Error(), true)
 		}
+		if msg.snap.ViewsErr != nil && m.snap != nil && m.snap.ViewsErr == nil {
+			// The views didn't load this time: keep the ones we have.
+			msg.snap.Views, msg.snap.Sections, msg.snap.ViewsErr = m.snap.Views, m.snap.Sections, nil
+		}
 		m.snap = msg.snap
 		if m.inflight == 0 {
 			clear(m.pending)
@@ -297,6 +314,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.rebuild()
 		var cmd tea.Cmd
+		if m.viewGone {
+			m.viewGone = false
+			cmd = m.flash("That view was deleted", false)
+		}
 		if msg.snap.DecryptErrors > 0 {
 			cmd = m.flash(plural(msg.snap.DecryptErrors, "value")+" could not be decrypted: run `otclip unlock` again if your passphrase changed", true)
 		}
@@ -408,12 +429,19 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.closeSearch(true)
 			return m, nil
 		}
+		if m.viewOn && !m.details && !m.showHelp {
+			m.closeView()
+			return m, nil
+		}
 		m.details, m.showHelp = false, false
 		m.ensureVisible()
 		return m, nil
 	case key.Matches(msg, k.Search):
 		m.closeSubtasks(-1)
+		m.closeView()
 		return m, m.openSearch()
+	case key.Matches(msg, k.Views):
+		return m, m.openViewPicker()
 	case key.Matches(msg, k.Back):
 		m.closeSubtasks(1)
 		return m, nil
@@ -436,12 +464,14 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.searchOn {
 			m.closeSearch(false)
 		}
+		m.closeView()
 		m.switchView(1)
 	case key.Matches(msg, k.PrevView):
 		m.sub = nil
 		if m.searchOn {
 			m.closeSearch(false)
 		}
+		m.closeView()
 		m.switchView(-1)
 	case key.Matches(msg, k.Details):
 		m.details = !m.details
@@ -570,6 +600,11 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return model, cmd
 		}
 	}
+	if m.mode == modePickView {
+		if model, cmd, handled := m.updateViewPicker(msg); handled {
+			return model, cmd
+		}
+	}
 	if m.mode == modeSearch {
 		return m.updateSearch(msg)
 	}
@@ -622,7 +657,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.adding() && m.input.Value() != before {
 		return m, tea.Batch(cmd, m.schedulePreview())
 	}
-	if (m.mode == modePickProject || m.mode == modePickLabel) && m.input.Value() != before {
+	if (m.mode == modePickProject || m.mode == modePickLabel || m.mode == modePickView) && m.input.Value() != before {
 		m.pickSel = 0
 		m.ensureVisible()
 	}
@@ -736,14 +771,33 @@ func (m *Model) rebuild() {
 	if m.searchOn {
 		groups = []agenda.Group{agenda.Search(tasks, m.snap.Projects, m.snap.Labels, now, m.query)}
 	}
+	// A saved view: its groups, and what there is to say about its query.
+	var notes []string
+	if v, ok := m.currentView(); ok {
+		res := m.evalView(v, tasks, m.filterEnv())
+		groups, notes, m.viewCount = res.groups, res.notes, res.open
+		switch {
+		case res.broken:
+			m.viewCount = -1
+		case len(groups) == 0:
+			notes = append(notes, "No task matches this view")
+		}
+	} else if m.viewOn {
+		// The view was deleted, on another device: back to the list.
+		m.viewOn, m.viewID, m.viewGone = false, "", true
+		m.selID = m.viewPrev
+	}
 	if sg, ok := m.subtaskGroups(); ok {
-		groups = sg
+		groups, notes = sg, nil
 	}
 
 	prevIdx := m.cursor
 	m.lines = m.lines[:0]
+	for _, n := range notes {
+		m.lines = append(m.lines, line{kind: lineNote, text: n})
+	}
 	for gi, g := range groups {
-		if gi > 0 {
+		if gi > 0 || len(notes) > 0 {
 			m.lines = append(m.lines, line{kind: lineBlank})
 		}
 		m.lines = append(m.lines, line{kind: lineHeader, text: g.Title, group: g.Key, count: len(g.Tasks)})
@@ -758,13 +812,17 @@ func (m *Model) rebuild() {
 		default:
 			m.lines = append(m.lines, line{kind: lineNote, text: "No open task matches"})
 		}
-		// A subtask listed in the same group as its parent goes under it.
-		nested, depth := agenda.Nest(g.Tasks)
+		// A subtask listed in the same group as its parent goes under it,
+		// except in a saved view that lists its tasks flat.
+		nested, depth := g.Tasks, make([]int, len(g.Tasks))
+		if !g.Flat {
+			nested, depth = agenda.Nest(g.Tasks)
+		}
 		for i, t := range nested {
 			m.lines = append(m.lines, line{kind: lineTask, group: g.Key, task: t, depth: depth[i]})
 		}
 	}
-	if len(groups) == 0 {
+	if len(groups) == 0 && len(notes) == 0 {
 		m.lines = append(m.lines, line{kind: lineNote, text: "Nothing in the next " + plural(m.opt.UpcomingDays, "day") + "."})
 	}
 
@@ -777,10 +835,17 @@ func (m *Model) rebuild() {
 		}
 	}
 	if m.cursor < 0 && m.selID != "" {
+		// A view grouped by label lists a task under each of its labels:
+		// stay on the line the selection was on when it still holds the task.
+		if prevIdx >= 0 && prevIdx < len(m.lines) && m.lines[prevIdx].kind == lineTask && m.lines[prevIdx].task.ID == m.selID {
+			m.cursor = prevIdx
+		}
 		for i, l := range m.lines {
+			if m.cursor >= 0 {
+				break
+			}
 			if l.kind == lineTask && l.task.ID == m.selID {
 				m.cursor = i
-				break
 			}
 		}
 	}
@@ -811,9 +876,10 @@ func (m *Model) advance() {
 }
 
 // stepOff moves the selection off the tasks in leaving, which are about to
-// leave the view: to the next task that stays, else the previous one. In the
-// subtask view it skips the Done group too, so that c c completes open
-// subtasks one after another instead of reopening a finished one.
+// leave the view: to the next task that stays, else the previous one. It
+// skips completed tasks too (the subtask view and some saved views list
+// them), so that c c completes open tasks one after another instead of
+// reopening a finished one.
 func (m *Model) stepOff(leaving map[string]bool) {
 	if t, ok := m.selected(); !ok || !leaving[t.ID] {
 		return
@@ -828,7 +894,7 @@ func (m *Model) stepOff(leaving map[string]bool) {
 				break
 			}
 			l := m.lines[m.cursor]
-			if !leaving[l.task.ID] && !(len(m.sub) > 0 && l.group == groupSubDone) {
+			if !leaving[l.task.ID] && l.task.CompletedAt == nil {
 				return
 			}
 		}

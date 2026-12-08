@@ -174,6 +174,7 @@ func runTUI(cfgPath string) error {
 		ServerQuickAdd:  serverQuickAdd,
 		Warnings:        warnings,
 		Version:         version,
+		WeekStart:       cfg.WeekStart,
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err

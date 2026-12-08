@@ -20,3 +20,8 @@ refresh_interval = "2m"
 # Quick-add parser: "auto" (the server's, except on an end-to-end encrypted
 # account), "server", or "local".
 quick_add = "auto"
+
+# The first day of the week, for "this week" in a saved view's query: "mon",
+# "sun" or "sat". Set it to match OpenTodo (Settings → Language and region →
+# Date and time).
+week_start = "mon"

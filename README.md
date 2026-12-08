@@ -17,6 +17,8 @@ without touching the mouse.
 - **Search** with `/`: find any open task by name, by label (`@errands`) or
   by project (`#Christmas`), even one in neither view, and act on it with the
   usual keys.
+- **Saved views**: open the views you saved in OpenTodo with `V`, grouped and
+  ordered the way you set them up there.
 - **Labels**: add a label to a task or take one off with `l`, and create new
   ones as you go.
 - **Notes**: write or edit a task's notes with `N`.
@@ -187,8 +189,9 @@ something isn't working.
 
 ### The screen
 
-- The **header** shows the two views with their task counts, a spinner while
-  otclip talks to the server, 🔒 when encryption is on, and your server.
+- The **header** shows the two views with their task counts, then the
+  [saved view](#saved-views) or search that is open, a spinner while otclip
+  talks to the server, 🔒 when encryption is on, and your server.
 - Each **task** shows its title on the first line. At the right are a repeat
   marker (`↻` for a repeating task, `↻¹` for
   [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
@@ -237,6 +240,7 @@ something isn't working.
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
 | `enter` or `space`  | show or hide details: notes, project, labels, subtasks, repeat |
 | `/`                 | search by name, `@label` or `#project` ([more](#searching))    |
+| `V`                 | open a saved view (see [Saved views](#saved-views))            |
 | `tab` / `shift+tab` | switch between Today and Upcoming                              |
 | `j` `k` or `↓` `↑`  | move down and up                                               |
 | `g` / `G`           | first / last task (also `home` / `end`)                        |
@@ -443,6 +447,55 @@ Inbox tasks and tasks further ahead than Upcoming looks.
 The search runs on your machine over the tasks otclip has loaded, so on an
 encrypted account nothing you type is sent anywhere.
 
+### Saved views
+
+Press `V` to list the views you have saved in OpenTodo. Each shows how many
+open tasks it lists, and `★` marks the ones pinned to your sidebar, which
+come first. Type to narrow the list, choose with `↑` `↓`, and press `enter`:
+the view opens in place of Today or Upcoming, with its name and count in the
+header.
+
+otclip lays a view out as it is set up in OpenTodo:
+
+- **Grouping**: by project (Inbox first, a sub-project as `Work › Client A`),
+  by due date (*Earlier*, today, tomorrow, each later day, *No date*), by
+  deadline, by priority, by label (a task appears under each of its labels),
+  or not at all.
+- **Order**: by due date, priority, creation date, deadline, title or the
+  order you dragged the tasks into, in the view's direction. Tasks without
+  the date sorted by come last. A view ordered by urgency or by a custom
+  field is shown by due date.
+- **Completed tasks**: a view set to show them lists them in a *Completed*
+  group at the end, and `c` on one reopens it.
+- **Nest subtasks**: with it on, a subtask is indented under its parent.
+  Otherwise the list is flat and a subtask names its parent.
+
+Every task key works in a view. A task that no longer matches after a change
+leaves it. A task added with `n` gets no date unless you type one, and is
+listed only if it matches the view. `esc` closes the view and puts you back
+where you were, `tab` closes it and switches between Today and Upcoming, and
+`/` closes it to search.
+
+A view's query is worked out on your machine, by OpenTodo's own rules: open
+tasks only unless the query asks for completed ones, and nothing from
+archived projects. Nothing is sent to the server, so this works on an
+encrypted account too. When a query names a label, project or section you no
+longer have, a note above the tasks says so (`No label named "calls"`).
+
+What otclip doesn't do:
+
+- It only shows views. Create, change and delete them in OpenTodo.
+- Dashboards aren't listed, and a view laid out as a board is shown as a
+  list. Rows look as they do everywhere in otclip, whatever the view hides.
+- It can't work out queries that use tracked time (`tracked > 1h`), custom
+  fields, workspaces, desk requests, `billable`, `available`, or another
+  member's name (`assigned: sam`; `assigned: me` works). Such a view is
+  marked in the list and shows the reason in place of tasks, so you never
+  see results that differ from OpenTodo's.
+- `this week` in a query starts on Monday, OpenTodo's default. If you chose
+  another first day of the week there (Settings → Language and region → Date
+  and time), set [`week_start`](#configuration) to match.
+
 ### Notes
 
 A task with notes shows `≡` under its name, and `enter` shows the notes in
@@ -567,6 +620,7 @@ options:
 | `upcoming_days`    | `14`     | how many days ahead Upcoming looks                              |
 | `refresh_interval` | `"2m"`   | background refresh, e.g. `"30s"` or `"5m"`; `"0"` turns it off  |
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Quick-add](#quick-add)) |
+| `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"` |
 
 Environment variables override the file:
 
@@ -627,8 +681,9 @@ The passphrase is never stored or sent anywhere. If you've lost it, use
 
 **Reading and writing.**
 
-- Task titles and notes, project names and label names are decrypted
-  locally (AES-256-GCM; both `enc:v1` and `enc:v2` values).
+- Task titles and notes, the names of projects, labels and sections, and the
+  names and queries of saved views are decrypted locally (AES-256-GCM; both
+  `enc:v1` and `enc:v2` values).
 - Titles and new label names are encrypted before they're sent. A new task is
   created first and its title is then written encrypted for its id, so the
   server never sees it in plaintext.
@@ -658,6 +713,7 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | `today's focus was changed on another device …`   | another device changed it at the same moment and won: press `r` and try again  |
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
+| `Couldn't load your saved views`                  | your server may be older than saved views; the tasks still load without them   |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
 | boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳ ≡`       | use a terminal font with Unicode symbols                                       |
 
@@ -680,6 +736,7 @@ go run ./cmd/otclip
 | `internal/store`      | loads and decrypts data, encrypts what is written               |
 | `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
 | `internal/agenda`     | builds the views, search and subtask nesting; date parsing      |
+| `internal/filter`     | OpenTodo's filter language, for the queries of saved views      |
 | `internal/quickadd`   | the built-in quick-add parser                                   |
 | `internal/tui`        | the Bubble Tea interface                                        |
 | `internal/config`     | the config file, environment variables and token sources        |

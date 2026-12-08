@@ -422,3 +422,62 @@ func TestCreateSubtask(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadSavedViews(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		_, st := setup(t, encrypted)
+		snap, err := st.Load(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.ViewsErr != nil || snap.DecryptErrors != 0 {
+			t.Fatalf("encrypted=%v: views error %v, %d decrypt errors", encrypted, snap.ViewsErr, snap.DecryptErrors)
+		}
+		// Pinned views first, then by position; deleted ones left out;
+		// names and queries readable.
+		var got []string
+		for _, v := range snap.Views {
+			got = append(got, v.Name+"="+v.Query)
+		}
+		want := "This week=due <= 6 days|Errands=@errands|Home, by priority=#Home|Billable hours=tracked > 1h|Weekly review board="
+		if strings.Join(got, "|") != want {
+			t.Errorf("encrypted=%v: views\n got %s\nwant %s", encrypted, strings.Join(got, "|"), want)
+		}
+		if v := snap.Views[2]; v.GroupBy != "priority" || v.SortDir != "desc" || !v.ShowCompleted || v.Subtasks != "nested" {
+			t.Errorf("encrypted=%v: display options lost: %+v", encrypted, v)
+		}
+		if k := snap.Views[4].Kind; k != "dashboard" {
+			t.Errorf("encrypted=%v: the dashboard's kind is %q", encrypted, k)
+		}
+		var sections []string
+		for _, s := range snap.Sections {
+			sections = append(sections, s.Name)
+		}
+		if strings.Join(sections, ",") != "Bills" {
+			t.Errorf("encrypted=%v: sections %v", encrypted, sections)
+		}
+		// Where a task came from: an object, or one ciphertext on an
+		// encrypted account.
+		if o := findTask(snap, "Renew passport").Origin; o == nil || o.Kind != "email" {
+			t.Errorf("encrypted=%v: origin %+v", encrypted, o)
+		}
+		if o := findTask(snap, "Buy milk").Origin; o != nil {
+			t.Errorf("encrypted=%v: a task with no origin has %+v", encrypted, o)
+		}
+	}
+}
+
+func TestLoadWithoutSavedViews(t *testing.T) {
+	// A server with no saved views still loads the tasks.
+	_, st := setupWith(t, false, fakeserver.Options{NoViews: true})
+	snap, err := st.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.ViewsErr == nil || len(snap.Views) != 0 {
+		t.Errorf("views error %v, views %v", snap.ViewsErr, snap.Views)
+	}
+	if !titles(snap)["Pay rent"] {
+		t.Error("the tasks didn't load")
+	}
+}

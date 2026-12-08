@@ -21,6 +21,7 @@ type keyMap struct {
 	Undo                                  key.Binding
 	Details, Compact, Refresh, Help, Quit key.Binding
 	Search, CloseSearch                   key.Binding
+	Views, CloseView                      key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -61,6 +62,8 @@ func newKeyMap() keyMap {
 		Search:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
 		// esc is handled in updateNormal; this binding only labels it.
 		CloseSearch: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close search")),
+		Views:       key.NewBinding(key.WithKeys("V"), key.WithHelp("V", "saved views")),
+		CloseView:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close view")),
 		Quit:        key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
@@ -98,15 +101,17 @@ func (m Model) activeKeys() keyMap {
 		k.New.SetEnabled(false)
 		k.Project.SetEnabled(false)
 		k.AddSubtask.SetEnabled(true)
-		if ok && t.CompletedAt != nil {
-			k.Complete.SetHelp("c", "reopen")
-			for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Focus} {
-				b.SetEnabled(false)
-			}
+	}
+	// A completed task, in the subtask view or a saved view that lists them.
+	if ok && t.CompletedAt != nil {
+		k.Complete.SetHelp("c", "reopen")
+		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Focus} {
+			b.SetEnabled(false)
 		}
 	}
 	k.Undo.SetEnabled(len(m.undo) > 0)
 	k.CloseSearch.SetEnabled(m.searchOn)
+	k.CloseView.SetEnabled(m.viewOn && !inSub)
 	next := (m.view + 1) % numViews
 	k.NextView.SetHelp("tab", next.String())
 	if m.compact {
@@ -117,7 +122,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.CloseSearch, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes}
+	return []key.Binding{k.CloseSearch, k.CloseView, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.Views, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes}
 }
 
 type helpSection struct {
@@ -131,6 +136,6 @@ func (k keyMap) fullHelp() []helpSection {
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Priority, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
-		{"View", []key.Binding{k.NextView, k.Search, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Search, k.Views, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
 	}
 }

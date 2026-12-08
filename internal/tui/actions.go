@@ -231,6 +231,18 @@ func (m *Model) groupAfter(t api.Task, due api.Due) string {
 		return agenda.SearchKey // still a match: moving doesn't change the name
 	}
 	t.Due = &due
+	if m.viewOn {
+		// A view can list a task in several groups: it stays where it is
+		// selected when that is one of them.
+		keys := m.viewKeys(t)
+		if m.cursor >= 0 && m.cursor < len(m.lines) && slices.Contains(keys, m.lines[m.cursor].group) {
+			return m.lines[m.cursor].group
+		}
+		if len(keys) > 0 {
+			return keys[0]
+		}
+		return ""
+	}
 	now := m.today()
 	groups := agenda.Today([]api.Task{t}, now, m.focus)
 	if m.view == viewUpcoming {
@@ -419,7 +431,10 @@ func (m *Model) runUndo() tea.Cmd {
 // isn't nil. pv is the preview shown when enter was pressed; it is reused
 // when it matches the line.
 func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd {
-	st, snap, now, view := m.st, m.snap, m.today(), m.view
+	st, snap, now := m.st, m.snap, m.today()
+	// In Today a task typed without a date is for today. A saved view isn't
+	// Today, whichever list it was opened from.
+	forToday := m.view == viewToday && !m.viewOn
 	server := m.opt.ServerQuickAdd
 	return m.run("", "", func(ctx context.Context) actionMsg {
 		var draft store.Draft
@@ -445,7 +460,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 			}
 			f.ProjectID = parent.ProjectID
 			draft.ParentID = parent.ID
-		} else if view == viewToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
+		} else if forToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
 			f.Due = &api.Due{Date: now.Format(time.DateOnly)}
 		}
 		t, warnings, err := st.Create(ctx, snap, draft)

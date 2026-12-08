@@ -29,7 +29,14 @@ type harness struct {
 
 func newHarness(t *testing.T, encrypted bool) *harness {
 	t.Helper()
-	opt := fakeserver.Options{Today: now}
+	return newHarnessWith(t, encrypted, fakeserver.Options{}, Options{})
+}
+
+// newHarnessWith is newHarness with the fake server's and the interface's
+// own options set.
+func newHarnessWith(t *testing.T, encrypted bool, opt fakeserver.Options, ui Options) *harness {
+	t.Helper()
+	opt.Today = now
 	if encrypted {
 		opt.Passphrase, opt.Iterations = "pw", 1000
 	}
@@ -50,7 +57,8 @@ func newHarness(t *testing.T, encrypted bool) *harness {
 	if st.Device, err = pushsync.Open(c, filepath.Join(t.TempDir(), "device.json"), srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	m := New(Options{Store: st, Now: func() time.Time { return now }, UpcomingDays: 14})
+	ui.Store, ui.Now, ui.UpcomingDays = st, func() time.Time { return now }, 14
+	m := New(ui)
 	h := &harness{t: t, srv: srv, m: m}
 	h.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	h.drain(m.Init())
