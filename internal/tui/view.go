@@ -152,6 +152,9 @@ func (m Model) renderHeader(w int) string {
 	if m.loading || m.inflight > 0 {
 		right = append(right, m.spin.View())
 	}
+	if m.newVersion != "" {
+		right = append(right, sOK.Render("↑ "+m.newVersion+" available"))
+	}
 	if m.st != nil && m.st.Encrypted() {
 		right = append(right, sDim.Render("🔒 encrypted"))
 	}
@@ -685,6 +688,9 @@ func (m Model) renderFullHelp(w int) string {
 	}
 	if m.opt.Version != "" {
 		help += "\n\n" + sDim.Render("otclip "+m.opt.Version)
+	}
+	if notice := m.updateNotice(); notice != "" {
+		help += "\n" + sOK.Render("↑ ") + ansi.Truncate(notice, max(1, w-2), "…")
 	}
 	return help
 }

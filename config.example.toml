@@ -25,3 +25,7 @@ quick_add = "auto"
 # "sun" or "sat". Set it to match OpenTodo (Settings → Language and region →
 # Date and time).
 week_start = "mon"
+
+# Look for a newer otclip each time it starts (one request to GitHub, with
+# nothing about you or your tasks). false turns it off.
+update_check = true

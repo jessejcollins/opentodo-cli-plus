@@ -44,6 +44,9 @@ type Config struct {
 	// WeekStart is the first day of the week, for a saved view's "this
 	// week": "mon" (the default), "sun" or "sat", as set in OpenTodo.
 	WeekStart string `toml:"week_start,omitempty"`
+	// UpdateCheck asks GitHub at startup whether a newer otclip is out
+	// (default true). The check sends nothing about you or your tasks.
+	UpdateCheck *bool `toml:"update_check,omitempty"`
 }
 
 // Resolved is a loaded, validated configuration ready to use.
@@ -55,6 +58,7 @@ type Resolved struct {
 	RefreshInterval time.Duration
 	QuickAdd        string // auto, server or local
 	WeekStart       time.Weekday
+	UpdateCheck     bool
 	Warnings        []string
 }
 
@@ -125,6 +129,7 @@ func Load(path string) (*Resolved, error) {
 	default:
 		return nil, fmt.Errorf("%s: quick_add must be auto, server or local", path)
 	}
+	r.UpdateCheck = c.UpdateCheck == nil || *c.UpdateCheck
 	switch strings.ToLower(strings.TrimSpace(c.WeekStart)) {
 	case "", "mon", "monday":
 		r.WeekStart = time.Monday
