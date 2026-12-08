@@ -283,13 +283,14 @@ func (m Model) checkUpdate() tea.Cmd {
 	}
 }
 
-// updateNotice says a newer release is out and where to get it.
-func (m Model) updateNotice() string {
+// updateNotice says a newer release is out and where to get it. withCurrent
+// adds the version running, for where the screen doesn't already show it.
+func (m Model) updateNotice(withCurrent bool) string {
 	if m.newVersion == "" {
 		return ""
 	}
 	s := "otclip " + m.newVersion + " is available"
-	if m.opt.Version != "" {
+	if withCurrent && m.opt.Version != "" {
 		s += " (this is " + m.opt.Version + ")"
 	}
 	if m.opt.UpdateURL != "" {
@@ -443,7 +444,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Say so once, unless something else is being said: the header and
 		// the help keep showing it.
 		if m.newVersion != "" && m.status == "" && m.mode == modeNormal {
-			return m, m.flash(m.updateNotice(), false)
+			return m, m.flash(m.updateNotice(true), false)
 		}
 		return m, nil
 

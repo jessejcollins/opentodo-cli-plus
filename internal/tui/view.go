@@ -724,7 +724,8 @@ func (m Model) renderFullHelp(w int) string {
 	if m.opt.Version != "" {
 		help += "\n\n" + sDim.Render("otclip "+m.opt.Version)
 	}
-	if notice := m.updateNotice(); notice != "" {
+	// The line above says which version this is.
+	if notice := m.updateNotice(false); notice != "" {
 		help += "\n" + sOK.Render("↑ ") + ansi.Truncate(notice, max(1, w-2), "…")
 	}
 	return help

@@ -34,7 +34,9 @@ func TestNewerVersionIsAnnounced(t *testing.T) {
 		t.Fatalf("the notice didn't clear:\n%s", h.screen())
 	}
 	h.key("?")
-	if s := h.screen(); !strings.Contains(s, "otclip 0.0.5") || !strings.Contains(s, "otclip 0.0.6 is available (this is 0.0.5): "+url) {
+	// The version it runs is on the line above, so the notice leaves it out.
+	if s := h.screen(); !strings.Contains(s, "otclip 0.0.5") || !strings.Contains(s, "otclip 0.0.6 is available: "+url) ||
+		strings.Contains(s, "this is 0.0.5") {
 		t.Errorf("the help doesn't say so:\n%s", s)
 	}
 	// It is asked once, not at every refresh.
