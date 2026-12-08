@@ -60,16 +60,16 @@ func (m Model) searchResults() []line {
 	return out
 }
 
-// closeSearch goes back to Today or Upcoming. With jump, it goes to the
-// selected result: in the current view if it's listed there, else in the
-// other one. Otherwise, or when it's in neither, the selection goes back to
+// closeSearch goes back to the list the search began in. With jump, it goes
+// to the selected result: in that list if it's there, else in the next one
+// that has it. Otherwise, or when it's in none, the selection goes back to
 // where it was before the search.
 func (m *Model) closeSearch(jump bool) {
 	sel, began := m.selID, m.view
 	m.searchOn, m.query = false, ""
 	if jump && sel != "" {
-		for _, v := range []viewKind{began, (began + 1) % numViews} {
-			m.view, m.selID = v, sel
+		for i := viewKind(0); i < numViews; i++ {
+			m.view, m.selID = (began+i)%numViews, sel
 			m.rebuild()
 			if t, ok := m.selected(); ok && t.ID == sel {
 				return

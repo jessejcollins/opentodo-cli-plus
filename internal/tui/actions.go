@@ -245,7 +245,15 @@ func (m *Model) groupAfter(t api.Task, due api.Due) string {
 	}
 	now := m.today()
 	groups := agenda.Today([]api.Task{t}, now, m.focus)
-	if m.view == viewUpcoming {
+	switch m.view {
+	case viewInbox:
+		// A date is a plan: the task leaves the Inbox, unless it is the
+		// subtask of one that stays.
+		if _, sub := m.parentOf(t); sub && m.cursor >= 0 && m.cursor < len(m.lines) {
+			return m.lines[m.cursor].group
+		}
+		return ""
+	case viewUpcoming:
 		groups = agenda.Upcoming([]api.Task{t}, now, m.opt.UpcomingDays, m.focus)
 	}
 	for _, g := range groups {
@@ -432,8 +440,9 @@ func (m *Model) runUndo() tea.Cmd {
 // when it matches the line.
 func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd {
 	st, snap, now := m.st, m.snap, m.today()
-	// In Today a task typed without a date is for today. A saved view isn't
-	// Today, whichever list it was opened from.
+	// In Today a task typed without a date is for today; in the Inbox and in
+	// Upcoming it gets what is typed and no more. A saved view isn't Today,
+	// whichever list it was opened from.
 	forToday := m.view == viewToday && !m.viewOn
 	server := m.opt.ServerQuickAdd
 	return m.run("", "", func(ctx context.Context) actionMsg {

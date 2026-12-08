@@ -46,14 +46,19 @@ type Options struct {
 
 type viewKind int
 
+// The lists, in the order of their tabs. otclip opens on Today.
 const (
-	viewToday viewKind = iota
+	viewInbox viewKind = iota
+	viewToday
 	viewUpcoming
 	numViews
 )
 
 func (v viewKind) String() string {
-	if v == viewUpcoming {
+	switch v {
+	case viewInbox:
+		return "Inbox"
+	case viewUpcoming:
 		return "Upcoming"
 	}
 	return "Today"
@@ -213,6 +218,7 @@ func New(opt Options) Model {
 		opt:     opt,
 		st:      opt.Store,
 		keys:    newKeyMap(),
+		view:    viewToday,
 		spin:    spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(cMagenta))),
 		input:   ti,
 		notes:   newNotesEditor(),
@@ -852,13 +858,19 @@ func (m *Model) rebuild() {
 	for _, id := range m.focus {
 		m.focusSet[id] = true
 	}
+	inboxGroups := agenda.InboxGroups(tasks, m.snap.Sections)
 	todayGroups := agenda.Today(tasks, now, m.focus)
 	upcomingGroups := agenda.Upcoming(tasks, now, m.opt.UpcomingDays, m.focus)
+	// The Inbox counts what is left to sort, subtasks included.
+	m.counts[viewInbox] = countTasks(inboxGroups)
 	m.counts[viewToday] = countTasks(todayGroups)
 	// Upcoming's count is its own days' tasks, focus or not, not today's focus.
 	m.counts[viewUpcoming] = countTasks(agenda.Upcoming(tasks, now, m.opt.UpcomingDays, nil))
 	groups := todayGroups
-	if m.view == viewUpcoming {
+	switch m.view {
+	case viewInbox:
+		groups = inboxGroups
+	case viewUpcoming:
 		groups = upcomingGroups
 	}
 	if m.searchOn {
@@ -898,6 +910,8 @@ func (m *Model) rebuild() {
 		case len(g.Tasks) > 0:
 		case g.Key == groupSubOpen:
 			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press A to add one"})
+		case g.Key == agenda.InboxKey:
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press n to add a task"})
 		case g.Key != agenda.SearchKey:
 			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press n to add a task"})
 		case strings.TrimSpace(m.query) == "":

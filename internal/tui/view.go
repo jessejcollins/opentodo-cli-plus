@@ -275,6 +275,11 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case l.group == agenda.SearchKey:
 		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
+	case agenda.IsInboxGroup(l.group) && t.Due.Date < today:
+		// Only a subtask has a date here, under a parent that has none.
+		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
+	case agenda.IsInboxGroup(l.group):
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	case agenda.ViewGroupDate(l.group) == t.Due.Date:
 		// A view grouped by due date: the group's title says the day.
 	case agenda.IsViewGroup(l.group) && t.Due.Date < today && !done:
@@ -290,8 +295,12 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sTime.Render(t.Due.Time))
 	}
 
-	// What: project, labels, deadline and estimate, under the title.
+	// What: project, labels, deadline and estimate, under the title. In the
+	// Inbox, where no task has a project, how long it has waited.
 	var what []string
+	if agenda.IsInboxGroup(l.group) && t.CreatedAt > 0 {
+		what = append(what, sDim.Render(addedAgo(t.CreatedAt, now)))
+	}
 	if t.ProjectID != nil && m.snap != nil {
 		if p, ok := m.snap.Projects[*t.ProjectID]; ok && p.Name != "" {
 			what = append(what, sProject.Render("#"+p.Name))
@@ -539,6 +548,8 @@ func (m Model) renderFooter(w int) string {
 			hint += sDim.Render("    it is listed here only if it matches the view")
 		case m.view == viewToday:
 			hint += sDim.Render("    no date → today")
+		case m.view == viewInbox:
+			hint += sDim.Render("    stays here unless you type a date or a #project")
 		}
 		if !m.opt.ServerQuickAdd {
 			hint += sDim.Render("  ·  parsed on this machine")
@@ -747,6 +758,19 @@ func overlayRight(s, tag string, w int) string {
 		return s
 	}
 	return s + strings.Repeat(" ", gap) + tag
+}
+
+// addedAgo says how long ago a task was added (created is Unix
+// milliseconds), in days: "added today", "added 3 days ago".
+func addedAgo(created int64, now time.Time) string {
+	switch d := agenda.DaysBetween(time.UnixMilli(created).In(now.Location()), now); {
+	case d <= 0:
+		return "added today"
+	case d == 1:
+		return "added yesterday"
+	default:
+		return fmt.Sprintf("added %d days ago", d)
+	}
 }
 
 func shortDate(date string, now time.Time) string {
