@@ -14,7 +14,7 @@ type keyMap struct {
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
 	Project, Labels, Focus                  key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
-	Notes, Energy                           key.Binding
+	Notes, Energy, Estimate                 key.Binding
 	// AddHere is A in the subtask view, where it adds to the task shown; it
 	// is only for the shortcut bar.
 	AddHere                               key.Binding
@@ -52,6 +52,7 @@ func newKeyMap() keyMap {
 		Edit:       key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit title")),
 		Notes:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "notes")),
 		Energy:     key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "energy…")),
+		Estimate:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "estimate…")),
 		Priority:   key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4", "priority")),
 		Delete:     key.NewBinding(key.WithKeys("D", "delete"), key.WithHelp("D", "delete")),
 		Undo:       key.NewBinding(key.WithKeys("u", "ctrl+z"), key.WithHelp("u", "undo")),
@@ -76,7 +77,7 @@ func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
 	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
-		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Priority, &k.Delete, &k.Details} {
+		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Priority, &k.Delete, &k.Details} {
 		b.SetEnabled(ok)
 	}
 	if ok {
@@ -123,7 +124,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.CloseSearch, k.CloseView, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.Views, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Energy}
+	return []key.Binding{k.CloseSearch, k.CloseView, k.Back, k.Complete, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.AddHere, k.New, k.Undo, k.Focus, k.Search, k.Views, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy}
 }
 
 type helpSection struct {
@@ -135,7 +136,7 @@ type helpSection struct {
 func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project, k.Labels}},
-		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Priority, k.Energy, k.Delete, k.Undo}},
+		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Priority, k.Energy, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
 		{"View", []key.Binding{k.NextView, k.Search, k.Views, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
 	}

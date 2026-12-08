@@ -70,6 +70,7 @@ const (
 	modeNotes
 	modePickView
 	modePickEnergy
+	modeEstimate
 )
 
 type lineKind int
@@ -586,6 +587,13 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startInput(modeEdit, t.Title, "")
 	case key.Matches(msg, k.Notes):
 		return m, m.openNotes(t)
+	case key.Matches(msg, k.Estimate):
+		m.target = t
+		current := ""
+		if t.Estimate != nil && *t.Estimate > 0 {
+			current = formatMinutes(*t.Estimate)
+		}
+		return m, m.startInput(modeEstimate, current, "30m, 1h30, 2h, 1.5h… or none")
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(t)
 	case key.Matches(msg, k.AddSubtask):
@@ -704,6 +712,8 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m, m.rename(t, value)
+		case modeEstimate:
+			return m, m.setEstimateExpr(t, value)
 		}
 		return m, nil
 	}

@@ -96,3 +96,31 @@ func TestParseEnergy(t *testing.T) {
 		}
 	}
 }
+
+func TestParseEstimate(t *testing.T) {
+	for in, want := range map[string]int{
+		"Write the report +30m":         30,
+		"Write the report +45min p2":    45,
+		"+2h Write the report tomorrow": 120,
+		"Write the report +1h30":        90,
+		"Write the report +1.5h @phone": 90,
+	} {
+		r := Parse(in, now, projects, labels)
+		if r.Fields.Estimate == nil || *r.Fields.Estimate != want {
+			t.Errorf("Parse(%q).Estimate = %v, want %d", in, r.Fields.Estimate, want)
+		}
+		if r.Title != "Write the report" {
+			t.Errorf("Parse(%q).Title = %q", in, r.Title)
+		}
+	}
+	// A date keeps its meaning, and so does anything that isn't a length.
+	r := Parse("Later +2w", now, projects, labels)
+	if r.Fields.Estimate != nil || r.Fields.Due == nil || r.Fields.Due.Date != "2026-12-19" {
+		t.Errorf("+2w: estimate %v, due %+v", r.Fields.Estimate, r.Fields.Due)
+	}
+	for _, in := range []string{"Add +30mg of salt", "Score was +2 hours ago", "Too long +200h"} {
+		if r := Parse(in, now, projects, labels); r.Fields.Estimate != nil || r.Title != in {
+			t.Errorf("Parse(%q) = %q with estimate %v", in, r.Title, r.Fields.Estimate)
+		}
+	}
+}

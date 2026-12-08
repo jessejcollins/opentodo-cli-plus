@@ -23,6 +23,7 @@ without touching the mouse.
   ones as you go.
 - **Notes**: write or edit a task's notes with `N`.
 - **Energy**: mark a task as deep, medium or low energy with `E`.
+- **Estimates**: say how long a task should take with `d`.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -254,6 +255,7 @@ something isn't working.
 | `e`                 | edit the title                                                 |
 | `N`                 | write or edit the notes (see [Notes](#notes))                  |
 | `E`                 | set the energy it asks for (see [Energy](#energy))             |
+| `d`                 | set how long it should take (see [Estimates](#estimates))      |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
@@ -335,6 +337,7 @@ reveal the title. The built-in parser understands:
 | -------------------------------------------------------------------------- | ---------------------------------------------- |
 | `p1` … `p4`                                                                | priority                                       |
 | `~deep` `~medium` `~low`                                                   | the energy the task asks for                   |
+| `+30m` `+45min` `+2h` `+1h30` `+1.5h`                                      | the estimate (`+3d` and `+2w` are dates)       |
 | `#project`                                                                 | an existing project (`-` and `_` match spaces) |
 | `@label`                                                                   | a label, created if it doesn't exist           |
 | `every …`                                                                  | a repeat rule, to the end of the line          |
@@ -557,6 +560,30 @@ the next one by how much you have. Press `E` on a task to set its level:
 OpenTodo shows the level on its own rows once **Energy levels** is turned on
 there. The level isn't task content, so it is stored unencrypted, like the
 priority.
+
+### Estimates
+
+A task with an estimate shows it under its name (`◷ 15m`). Press `d` (for
+duration) on a task to set or change it:
+
+- The prompt opens with the estimate the task has. Type a length in minutes
+  or hours and press `enter`:
+
+  | You type                         | Estimate           |
+  | -------------------------------- | ------------------ |
+  | `45`, `45m`, `45min`             | 45 minutes         |
+  | `2h`, `2 hours`                  | 2 hours            |
+  | `1h30`, `1h30m`, `1:30`, `1.5h`  | 1 hour 30 minutes  |
+  | `none` (or `0`)                  | no estimate        |
+
+- The line under the prompt shows how otclip reads what you typed, or why it
+  can't be saved. An estimate is 7 days at most.
+- `esc` leaves the estimate as it was, and `u` puts the old one back.
+- In quick-add, write the estimate after a `+`, with its unit: `+30m`, `+2h`,
+  `+1h30`.
+
+OpenTodo's calendar draws a task that has a due time as a block of this
+length.
 
 ### Labels
 
