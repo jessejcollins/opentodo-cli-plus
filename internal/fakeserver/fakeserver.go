@@ -410,6 +410,13 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 				return
 			}
 		}
+		if e, ok := body["estimate_minutes"]; ok && e != nil {
+			// An integer from 1 minute to 7 days, or null.
+			if n, isNum := e.(float64); !isNum || n != float64(int(n)) || n < 1 || n > 10080 {
+				fail(w, 400, "invalid_input", "task.estimate_minutes must be an integer from 1 to 10080")
+				return
+			}
+		}
 		for k, v := range body {
 			t[k] = v
 		}

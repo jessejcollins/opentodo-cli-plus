@@ -571,6 +571,21 @@ func (m Model) renderFooter(w int) string {
 		}
 		bottom = keyHint("enter", "move") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    a repeating task moves as a whole, and repeats from there")
+	case modeEstimate:
+		top = sPrompt.Render("◷ Estimate of "+quote(m.target)+"  ") + m.input.View()
+		// How the typed length reads, or why it can't be saved.
+		if v := strings.TrimSpace(m.input.Value()); v != "" {
+			switch minutes, clear, err := parseEstimate(v); {
+			case err != nil:
+				top += "\n" + sDim.Render("→ "+err.Error())
+			case clear:
+				top += "\n" + sDim.Render("→ ") + "no estimate"
+			default:
+				top += "\n" + sDim.Render("→ ") + formatMinutes(minutes)
+			}
+		}
+		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") +
+			sDim.Render("    minutes or hours: 45, 30m, 2h, 1h30, 1.5h · none removes it")
 	case modeEdit:
 		top = sPrompt.Render("✎ Title  ") + m.input.View()
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")

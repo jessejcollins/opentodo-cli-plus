@@ -9,6 +9,7 @@
 //	  - #project          an existing project (case-insensitive; - and _ match spaces)
 //	  - @label            a label (created when it does not exist)
 //	  - ~deep ~medium ~low the energy the task asks for
+//	  - +30m +2h +1h30    an estimate (with its unit: +3d and +2w are dates)
 //	  - every …           a recurrence rule, to the end of the line (the server validates it)
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
 //	    2026-12-24, 4pm, 4:30pm, 16:00, optionally after "at" or "on"
@@ -39,6 +40,10 @@ type Result struct {
 
 var prioRe = regexp.MustCompile(`^(?i)p([1-4])$`)
 
+// estimateRe is an estimate: + and a length with its unit, such as +30m,
+// +45min, +2h, +1h30 or +1.5h. A bare number (+3) is left to the date.
+var estimateRe = regexp.MustCompile(`^\+\d*[.,]?\d+(m|min|mins|h|hr|hrs)\d{0,2}m?$`)
+
 // Parse reads line at now, matching #project and @label against the given names.
 func Parse(line string, now time.Time, projects, labels []Name) Result {
 	var r Result
@@ -62,6 +67,13 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 			level := lw[1:]
 			r.Fields.Energy = &level
 			r.Chips = append(r.Chips, chip("energy", lw))
+		case estimateRe.MatchString(lw):
+			if n, ok := agenda.ParseDuration(lw); ok && n <= agenda.MaxEstimate {
+				r.Fields.Estimate = &n
+				r.Chips = append(r.Chips, chip("estimate", w))
+			} else {
+				keep = append(keep, w)
+			}
 		case len(w) > 1 && w[0] == '#':
 			if id, name, ok := match(w[1:], projects); ok {
 				r.Fields.ProjectID = &id
