@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +49,9 @@ type Config struct {
 	// UpdateCheck asks GitHub at startup whether a newer otclip is out
 	// (default true). The check sends nothing about you or your tasks.
 	UpdateCheck *bool `toml:"update_check,omitempty"`
+	// Theme is the colour theme, by id: "terminal" (the default), or a
+	// palette such as "tokyo-night". The settings screen writes it.
+	Theme string `toml:"theme,omitempty"`
 }
 
 // Resolved is a loaded, validated configuration ready to use.
@@ -59,6 +64,7 @@ type Resolved struct {
 	QuickAdd        string // auto, server or local
 	WeekStart       time.Weekday
 	UpdateCheck     bool
+	Theme           string // as written; the interface knows the themes
 	Warnings        []string
 }
 
@@ -107,6 +113,63 @@ func Write(path string, c Config) error {
 	return os.Rename(tmp, path)
 }
 
+// settingLine matches a top-level line that sets a key, capturing the key.
+var settingLine = regexp.MustCompile(`^\s*([A-Za-z0-9_-]+)\s*=`)
+
+// Set writes one string setting to the config file at path and leaves the
+// rest of the file as it is: the other settings, their order and the
+// comments. The key's line is replaced where it stands, or added at the end
+// (before the first table, if the file has one). A missing file is created,
+// readable only by the user.
+func Set(path, key, value string) error {
+	if !settingLine.MatchString(key + "=") {
+		return fmt.Errorf("%q is not a setting's name", key)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	mode := fs.FileMode(0o600)
+	if fi, err := os.Stat(path); err == nil {
+		mode = fi.Mode().Perm()
+	}
+	line := key + " = " + strconv.Quote(value)
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	if len(data) == 0 {
+		lines = nil
+	}
+	at, table := -1, len(lines)
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "[") {
+			table = i // keys after a table header belong to the table
+			break
+		}
+		if m := settingLine.FindStringSubmatch(l); m != nil && m[1] == key {
+			at = i
+		}
+	}
+	switch {
+	case at >= 0:
+		lines[at] = line
+	default:
+		lines = append(lines[:table], append([]string{line}, lines[table:]...)...)
+	}
+	out := strings.Join(lines, "\n") + "\n"
+	// The result must still be a config otclip can read.
+	var check Config
+	if _, err := toml.Decode(out, &check); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(out), mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 // Load reads the config file at path (DefaultPath when empty), applies
 // environment overrides and resolves the token.
 func Load(path string) (*Resolved, error) {
@@ -121,7 +184,7 @@ func Load(path string) (*Resolved, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd}
+	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd, Theme: c.Theme}
 	switch r.QuickAdd {
 	case "":
 		r.QuickAdd = "auto"

@@ -22,8 +22,13 @@ func (m Model) View() tea.View {
 	}
 	parts = append(parts, footer)
 
-	v := tea.NewView(sApp.Render(strings.Join(parts, "\n")))
+	v := tea.NewView(paint(sApp.Render(strings.Join(parts, "\n")), m.width))
 	v.AltScreen = true
+	if theme.painted() {
+		// The terminal's own background and text colour, for as long as
+		// otclip runs, so the edges of the window match the theme.
+		v.BackgroundColor, v.ForegroundColor = theme.Bg, theme.Fg
+	}
 	v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", m.view, m.counts[m.view])
 	if sv, ok := m.currentView(); ok {
 		v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", sv.Name, max(m.viewCount, 0))
@@ -368,9 +373,9 @@ func (m Model) highlight(lines []string, selected bool, w int) []string {
 	if !selected {
 		return lines
 	}
-	bg := selectionDark
+	bg := selection
 	if m.lightBg {
-		bg = selectionLight
+		bg = selectionOnLight
 	}
 	on := ansi.Style{}.BackgroundColor(bg).String()
 	keep := strings.NewReplacer("\x1b[0m", "\x1b[0m"+on, "\x1b[m", "\x1b[m"+on, "\x1b[49m", on)
@@ -544,7 +549,7 @@ func (m Model) renderFooter(w int) string {
 			for _, c := range p.chips {
 				st, ok := chipColor[c.Kind]
 				if !ok {
-					st = sChip.Background(cDim)
+					st = chipColor["unmatched"]
 				}
 				chips = append(chips, st.Render(c.Text))
 			}
@@ -619,6 +624,13 @@ func (m Model) renderFooter(w int) string {
 		top = m.renderEnergyPicker(w)
 		bottom = keyHint("enter", "set") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    or press a level’s letter")
+	case modeSettings:
+		top = m.renderSettings(w)
+		bottom = keyHint("enter", "change") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "close")
+	case modePickTheme:
+		top = m.renderThemePicker(w)
+		bottom = keyHint("enter", "use it") + "   " + keyHint("↑ ↓", "try one") + "   " + keyHint("esc", "back") +
+			sDim.Render("    type to filter")
 	case modePickProject:
 		top = m.renderPicker(w)
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +

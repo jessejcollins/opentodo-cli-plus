@@ -146,3 +146,74 @@ func TestUpdateCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestSetKeepsTheRestOfTheFile(t *testing.T) {
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "")
+	const before = `# my otclip settings
+server = "https://todo.example.com"
+
+# from the password manager
+token_command = "echo ot_cmd"
+upcoming_days = 7 # a week
+`
+	p := write(t, before, 0o600)
+	if err := Set(p, "theme", "tokyo-night"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(p)
+	if want := before + "theme = \"tokyo-night\"\n"; string(data) != want {
+		t.Fatalf("after adding:\n%s\nwant:\n%s", data, want)
+	}
+	// Setting it again replaces the line where it stands.
+	if err := Set(p, "theme", "nord"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(p)
+	if n := strings.Count(string(data), "theme ="); n != 1 || !strings.Contains(string(data), `theme = "nord"`) ||
+		!strings.Contains(string(data), "# from the password manager") || !strings.Contains(string(data), "upcoming_days = 7 # a week") {
+		t.Fatalf("after replacing:\n%s", data)
+	}
+	r, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Theme != "nord" || r.UpcomingDays != 7 || r.Token != "ot_cmd" || r.Server != "https://todo.example.com" {
+		t.Errorf("loaded %+v", r)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+			t.Errorf("mode is now %v", fi.Mode().Perm())
+		}
+	}
+}
+
+func TestSetCreatesTheFileAndRefusesBadNames(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "otclip", "config.toml")
+	if err := Set(p, "theme", `a "quoted" name`); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Read(p)
+	if err != nil || c.Theme != `a "quoted" name` {
+		t.Fatalf("read back %q, %v", c.Theme, err)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+			t.Errorf("a new config file has mode %v", fi.Mode().Perm())
+		}
+	}
+	for _, key := range []string{"", "the me", "theme]", "a=b"} {
+		if err := Set(p, key, "x"); err == nil {
+			t.Errorf("Set(%q) was accepted", key)
+		}
+	}
+	// A setting goes before a table, where top-level keys belong.
+	p2 := write(t, "server = \"https://todo.example.com\"\n[extra]\nname = \"x\"\n", 0o600)
+	if err := Set(p2, "theme", "dracula"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(p2)
+	if want := "server = \"https://todo.example.com\"\ntheme = \"dracula\"\n[extra]\nname = \"x\"\n"; string(data) != want {
+		t.Errorf("with a table:\n%s", data)
+	}
+}

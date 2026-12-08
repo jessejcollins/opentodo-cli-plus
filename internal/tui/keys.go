@@ -22,6 +22,7 @@ type keyMap struct {
 	Details, Compact, Refresh, Help, Quit key.Binding
 	Search, CloseSearch                   key.Binding
 	Views, CloseView                      key.Binding
+	Settings                              key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -66,6 +67,7 @@ func newKeyMap() keyMap {
 		CloseSearch: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close search")),
 		Views:       key.NewBinding(key.WithKeys("V"), key.WithHelp("V", "saved views")),
 		CloseView:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close view")),
+		Settings:    key.NewBinding(key.WithKeys(","), key.WithHelp(",", "settings")),
 		Quit:        key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
@@ -138,6 +140,6 @@ func (k keyMap) fullHelp() []helpSection {
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Priority, k.Energy, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
-		{"View", []key.Binding{k.NextView, k.Search, k.Views, k.Details, k.Compact, k.Refresh, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Search, k.Views, k.Details, k.Compact, k.Refresh, k.Settings, k.Help, k.Quit}},
 	}
 }

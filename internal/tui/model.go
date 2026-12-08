@@ -37,6 +37,11 @@ type Options struct {
 	// newer release ("" when there is none). UpdateURL is where to get it.
 	CheckUpdate func(ctx context.Context) (string, error)
 	UpdateURL   string
+	// Theme is the id of the theme to start with; empty is the default.
+	Theme string
+	// SaveSetting keeps a setting changed in the settings screen (its key
+	// and value as the config file has them). nil keeps it for this run only.
+	SaveSetting func(key, value string) error
 }
 
 type viewKind int
@@ -71,6 +76,8 @@ const (
 	modePickView
 	modePickEnergy
 	modeEstimate
+	modeSettings
+	modePickTheme
 )
 
 type lineKind int
@@ -175,6 +182,12 @@ type Model struct {
 	preview    *previewState
 	previewSeq int
 
+	// The settings screen: the row selected in it, the theme in use (as
+	// saved), and while themes are being tried the one to go back to.
+	settingSel  int
+	themeID     string
+	themeBefore string
+
 	details   bool
 	compact   bool
 	lightBg   bool // the terminal reported a light background
@@ -209,6 +222,11 @@ func New(opt Options) Model {
 		loading: true,
 		loadGen: 1, // Init's load
 	}
+	th, known := themeByID(opt.Theme)
+	if !known {
+		opt.Warnings = append(opt.Warnings, "no theme named “"+opt.Theme+"”: press , to choose one")
+	}
+	m.setTheme(th)
 	if len(opt.Warnings) > 0 {
 		m.status, m.statusErr = strings.Join(opt.Warnings, " · "), true
 	}
@@ -494,6 +512,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSearch()
 	case key.Matches(msg, k.Views):
 		return m, m.openViewPicker()
+	case key.Matches(msg, k.Settings):
+		return m, m.openSettings()
 	case key.Matches(msg, k.Back):
 		m.closeSubtasks(1)
 		return m, nil
@@ -665,6 +685,12 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if model, cmd, handled := m.updateViewPicker(msg); handled {
 			return model, cmd
 		}
+	}
+	if m.mode == modeSettings {
+		return m.updateSettings(msg)
+	}
+	if m.mode == modePickTheme {
+		return m.updateThemePicker(msg)
 	}
 	if m.mode == modeSearch {
 		return m.updateSearch(msg)

@@ -189,6 +189,8 @@ func runTUI(cfgPath string) error {
 		WeekStart:       cfg.WeekStart,
 		CheckUpdate:     updateCheck(cfg),
 		UpdateURL:       update.DownloadURL,
+		Theme:           cfg.Theme,
+		SaveSetting:     func(key, value string) error { return config.Set(cfg.Path, key, value) },
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err
