@@ -556,19 +556,7 @@ func (m Model) renderFooter(w int) string {
 		}
 		bottom = hint
 		if p := m.preview; p != nil {
-			var chips []string
-			for _, c := range p.chips {
-				st, ok := chipColor[c.Kind]
-				if !ok {
-					st = chipColor["unmatched"]
-				}
-				chips = append(chips, st.Render(c.Text))
-			}
-			preview := sDim.Render("→ ") + p.draft.Title
-			if len(chips) > 0 {
-				preview += "   " + strings.Join(chips, " ")
-			}
-			top += "\n" + preview
+			top += "\n" + previewLine(*p, p.draft.Title)
 		}
 	case modeMove:
 		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
@@ -621,8 +609,21 @@ func (m Model) renderFooter(w int) string {
 		}
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modeEdit:
-		top = sPrompt.Render("✎ Title  ") + m.input.View()
-		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")
+		top = sPrompt.Render("✎ Edit  ") + m.input.View()
+		// What the line changes, once it differs from the title. With no
+		// title left, the title stays.
+		if p := m.preview; p != nil && p.line != m.target.Title {
+			title := p.draft.Title
+			if strings.TrimSpace(title) == "" {
+				title = m.target.Title
+			}
+			top += "\n" + previewLine(*p, title)
+		}
+		hint := "    a date, p1, #project, @label… change those too"
+		if !m.opt.ServerQuickAdd {
+			hint += "  ·  parsed on this machine"
+		}
+		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modeNotes:
 		top = sPrompt.Render("✎ Notes of "+quote(m.target)) + "\n" + m.notes.View()
 		// Offer a new-line key this terminal can send: shift+enter where it
@@ -825,4 +826,22 @@ func clampPrio(p int) int {
 		return 4
 	}
 	return p
+}
+
+// previewLine is a parsed quick-add line as the prompt shows it: the title,
+// then a chip for each thing it sets.
+func previewLine(p previewState, title string) string {
+	var chips []string
+	for _, c := range p.chips {
+		st, ok := chipColor[c.Kind]
+		if !ok {
+			st = chipColor["unmatched"]
+		}
+		chips = append(chips, st.Render(c.Text))
+	}
+	line := sDim.Render("→ ") + title
+	if len(chips) > 0 {
+		line += "   " + strings.Join(chips, " ")
+	}
+	return line
 }

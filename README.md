@@ -311,7 +311,7 @@ something isn't working.
 | `A`                 | add a subtask to the selected task                             |
 | `→`                 | open the selected task's subtasks (see [Subtasks](#subtasks))  |
 | `←` or `h`          | go back from the subtasks                                      |
-| `F2`                | edit the title                                                 |
+| `F2`                | edit the title, and more in quick-add words ([more](#editing)) |
 | `N`                 | write or edit the notes (see [Notes](#notes))                  |
 | `Y`                 | set the energy it asks for (see [Energy](#energy))             |
 | `e`                 | set how long it should take (see [Estimates](#estimates))      |
@@ -424,6 +424,30 @@ reveal the title. The built-in parser understands:
 | `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                     |
 
 Set `quick_add` to `"server"` or `"local"` to choose yourself.
+
+### Editing
+
+`F2` opens the selected task's title for editing, and reads the line the way
+quick-add does. So besides fixing the title, you can type what else should
+change:
+
+```text
+Buy milk tomorrow p1 @errands #Home
+```
+
+- The line under the prompt shows the title and what was understood, once
+  the line differs from the title. `enter` saves it all, and one `u` puts it
+  all back.
+- A date moves the task as `m` does: a day alone keeps its time of day, and
+  a [repeating task](#repeating-tasks) moves as a whole. `by fri` sets the
+  [deadline](#deadlines), `p1`…`p4` the priority, `~deep` the
+  [energy](#energy), `+30m` the [estimate](#estimates), `every …` the repeat
+  rule, and `#project` moves it with its subtasks, as `p` does.
+- `@label` **adds** a label: the task keeps the ones it has. `l` takes one off.
+- Delete the whole title and type only `fri`, `p2` or `#Work`, and the title
+  stays as it was.
+- Words that aren't quick-add stay in the title, as when adding: `Fix bug
+  #123` keeps `#123` when there is no project of that name.
 
 ### Today's focus
 

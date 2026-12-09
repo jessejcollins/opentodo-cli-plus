@@ -153,12 +153,7 @@ func (m *Model) moveTo(t api.Task, w agenda.When) tea.Cmd {
 	ok := "Moved " + quote(t) + " to " + dayName + at
 	if series {
 		ok += ", and it repeats from there"
-		if t.Deadline != nil {
-			fields["deadline"], old["deadline"] = agenda.ShiftDate(*t.Deadline, t.Due.Date, date), *t.Deadline
-		}
-		if t.Start != nil && *t.Start != "someday" {
-			fields["start"], old["start"] = agenda.ShiftDate(*t.Start, t.Due.Date, date), *t.Start
-		}
+		shiftSeries(t, date, fields, old)
 	}
 	st := m.st
 	return m.run(t.ID, "→ "+strings.TrimSpace(dayName+" "+w.Time), func(ctx context.Context) actionMsg {
@@ -174,6 +169,17 @@ func (m *Model) moveTo(t api.Task, w agenda.When) tea.Cmd {
 			return err
 		}}}
 	})
+}
+
+// shiftSeries adds to fields what moving series t to date moves with it, its
+// deadline and start by as many days, and to old what puts them back.
+func shiftSeries(t api.Task, date string, fields, old map[string]any) {
+	if t.Deadline != nil {
+		fields["deadline"], old["deadline"] = agenda.ShiftDate(*t.Deadline, t.Due.Date, date), *t.Deadline
+	}
+	if t.Start != nil && *t.Start != "someday" {
+		fields["start"], old["start"] = agenda.ShiftDate(*t.Start, t.Due.Date, date), *t.Start
+	}
 }
 
 // takenState reads the state from the server's series_date_taken message.
@@ -200,13 +206,16 @@ func seriesDateRefusal(t api.Task, day, why string) string {
 // dueAfter is t's due once it is moved as w asks. A day alone keeps the time
 // of day. A time alone keeps the day, or means today when t is overdue or has
 // no date.
-func (m *Model) dueAfter(t api.Task, w agenda.When) api.Due {
+func (m *Model) dueAfter(t api.Task, w agenda.When) api.Due { return dueFor(t, w, m.today()) }
+
+// dueFor is dueAfter with today given, for work done off the UI.
+func dueFor(t api.Task, w agenda.When, today time.Time) api.Due {
 	due := api.Due{Date: w.Date}
 	if t.Due != nil {
 		due.Time, due.TZ = t.Due.Time, t.Due.TZ
 	}
 	if due.Date == "" {
-		due.Date = m.today().Format(time.DateOnly)
+		due.Date = today.Format(time.DateOnly)
 		if t.Due != nil && t.Due.Date > due.Date {
 			due.Date = t.Due.Date
 		}
@@ -379,18 +388,6 @@ func (m *Model) toggleFocus(t api.Task) tea.Cmd {
 		}
 		return actionMsg{ok: ok, undo: &undoEntry{desc: "today’s focus", run: func(ctx context.Context) error {
 			return st.SetFocus(ctx, day, before)
-		}}}
-	})
-}
-
-func (m *Model) rename(t api.Task, title string) tea.Cmd {
-	st, snap := m.st, m.snap
-	return m.run(t.ID, "✎", func(ctx context.Context) actionMsg {
-		if err := st.Rename(ctx, snap, t, title); err != nil {
-			return actionMsg{err: fmt.Errorf("rename: %w", err)}
-		}
-		return actionMsg{ok: "Renamed to “" + title + "”", undo: &undoEntry{desc: "rename", run: func(ctx context.Context) error {
-			return st.Rename(ctx, snap, t, t.Title)
 		}}}
 	})
 }

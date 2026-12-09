@@ -428,13 +428,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case previewDueMsg:
-		if msg.seq != m.previewSeq || !m.adding() {
+		if msg.seq != m.previewSeq || !m.parsing() {
 			return m, nil
 		}
 		return m, m.serverPreview(msg.seq, m.input.Value())
 
 	case previewMsg:
-		if msg.seq == m.previewSeq && m.adding() {
+		if msg.seq == m.previewSeq && m.parsing() {
 			p := msg.res
 			m.preview = &p
 		}
@@ -653,6 +653,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // adding reports whether a new task or subtask is being typed.
 func (m Model) adding() bool { return m.mode == modeAdd || m.mode == modeAddSubtask }
 
+// parsing reports whether the line typed is read as quick-add: a new task,
+// or an edited one.
+func (m Model) parsing() bool { return m.adding() || m.mode == modeEdit }
+
 func (m *Model) startInput(md mode, value, placeholder string) tea.Cmd {
 	m.mode = md
 	m.preview = nil
@@ -748,7 +752,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if value == t.Title {
 				return m, nil
 			}
-			return m, m.rename(t, value)
+			return m, m.editTask(t, value, pv)
 		case modeEstimate:
 			return m, m.setEstimateExpr(t, value)
 		case modeDeadline:
@@ -759,7 +763,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	before := m.input.Value()
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	if m.adding() && m.input.Value() != before {
+	if m.parsing() && m.input.Value() != before {
 		return m, tea.Batch(cmd, m.schedulePreview())
 	}
 	if (m.mode == modePickProject || m.mode == modePickLabel || m.mode == modePickView) && m.input.Value() != before {
@@ -780,6 +784,9 @@ func (m *Model) schedulePreview() tea.Cmd {
 	}
 	if !m.opt.ServerQuickAdd {
 		p := m.localPreview(line)
+		if m.mode == modeEdit {
+			p = parseEditLocal(m.snap, line, m.today())
+		}
 		m.preview = &p
 		return nil
 	}
