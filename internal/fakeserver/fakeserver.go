@@ -63,6 +63,9 @@ type Options struct {
 	KeepOpenSubtasks bool
 	// NoViews makes the fake an older server, with no saved views.
 	NoViews bool
+	// Demo seeds a fuller account, made to be looked at: `otclip demo` and
+	// pictures of otclip. The tests use the smaller one.
+	Demo bool
 }
 
 type register struct {
@@ -93,7 +96,11 @@ func New(opt Options) (*Server, error) {
 		rec.CreatedAt = 1
 		s.record, s.key = &rec, key
 	}
-	s.seed(opt.Today)
+	if opt.Demo {
+		s.seedDemo(opt.Today)
+	} else {
+		s.seed(opt.Today)
+	}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s, nil
 }
@@ -205,6 +212,31 @@ func (s *Server) id(prefix string) string {
 	return fmt.Sprintf("%s-%04d", prefix, s.nextID)
 }
 
+// addTask stores a task as the seeds describe it: its title and notes are
+// content, so they are encrypted on an encrypted account; f sets its other
+// fields.
+func (s *Server) addTask(today time.Time, title string, f map[string]any) string {
+	id := s.id("t")
+	t := map[string]any{"id": id, "title": s.seal("task", id, "title", title), "priority": 4,
+		"position": float64(len(s.order)), "labels": []any{}, "completed_at": nil, "deleted_at": nil,
+		"created_at": today.AddDate(0, 0, -3).UnixMilli()}
+	for k, v := range f {
+		t[k] = v
+	}
+	if desc, ok := t["description"].(string); ok {
+		t["description"] = s.seal("task", id, "description", desc)
+	}
+	// Where a task came from is an object, or on an encrypted account
+	// that object as one ciphertext string.
+	if o, ok := t["origin"].(map[string]any); ok && s.key != nil {
+		b, _ := json.Marshal(o)
+		t["origin"] = s.seal("task", id, "origin", string(b))
+	}
+	s.tasks[id] = t
+	s.order = append(s.order, id)
+	return id
+}
+
 func (s *Server) seed(today time.Time) {
 	d := func(n int) string { return today.AddDate(0, 0, n).Format(time.DateOnly) }
 	home, work, family := s.id("p"), s.id("p"), s.id("p")
@@ -219,27 +251,7 @@ func (s *Server) seed(today time.Time) {
 		{"id": errands, "name": s.seal("label", errands, "name", "errands")},
 		{"id": waiting, "name": s.seal("label", waiting, "name", "waiting for")}, // on no task yet
 	}
-	add := func(title string, f map[string]any) string {
-		id := s.id("t")
-		t := map[string]any{"id": id, "title": s.seal("task", id, "title", title), "priority": 4,
-			"position": float64(len(s.order)), "labels": []any{}, "completed_at": nil, "deleted_at": nil,
-			"created_at": today.AddDate(0, 0, -3).UnixMilli()}
-		for k, v := range f {
-			t[k] = v
-		}
-		if desc, ok := t["description"].(string); ok {
-			t["description"] = s.seal("task", id, "description", desc)
-		}
-		// Where a task came from is an object, or on an encrypted account
-		// that object as one ciphertext string.
-		if o, ok := t["origin"].(map[string]any); ok && s.key != nil {
-			b, _ := json.Marshal(o)
-			t["origin"] = s.seal("task", id, "origin", string(b))
-		}
-		s.tasks[id] = t
-		s.order = append(s.order, id)
-		return id
-	}
+	add := func(title string, f map[string]any) string { return s.addTask(today, title, f) }
 	add("Pay rent", map[string]any{"due": map[string]any{"date": d(-2)}, "priority": 1, "project_id": home})
 	add("Standup notes", map[string]any{"due": map[string]any{"date": d(0), "time": "09:30"}, "recurrence": "every weekday", "project_id": work})
 	add("Water the plants", map[string]any{"due": map[string]any{"date": d(0)}, "recurrence": "every day", "labels": []any{errands}})

@@ -38,11 +38,14 @@ without touching the mouse.
 - **No secrets in the repository**: the token comes from your password
   manager, an environment variable or a private file.
 - **Tells you when a newer version is out**, at startup.
+- **A demo**: `otclip demo` opens otclip on a made-up account, with no
+  server and nothing to set up.
 
 ## Contents
 
 - [Requirements](#requirements)
 - [Install](#install)
+- [Try it first: `otclip demo`](#try-it-first-otclip-demo)
 - [Set up with `otclip init`](#set-up-with-otclip-init)
 - [Using otclip](#using-otclip)
 - [Commands](#commands)
@@ -145,6 +148,36 @@ go build -o otclip ./cmd/otclip
 > If your shell says `go: command not found`, Go isn't installed or isn't on
 > your `PATH`. Install it from [go.dev/dl](https://go.dev/dl/). Distribution
 > packages such as Ubuntu's `golang-go` are often too old.
+
+## Try it first: `otclip demo`
+
+```sh
+otclip demo
+```
+
+opens otclip on a made-up account that lives inside the program: a fortnight
+of tasks, with something in the Inbox, Today and Upcoming, a focus for the
+day, projects, labels, subtasks, repeating tasks, notes and saved views.
+Every key works, so you can try anything.
+
+- The demo reads no config file, contacts no server and saves nothing. What
+  you change is gone when you quit, and your own OpenTodo is never touched,
+  set up or not.
+- The header shows `demo` where your server's name would be.
+- A theme chosen in the settings (`,`) lasts until you quit.
+
+| Option              | What it does                                                    |
+| ------------------- | --------------------------------------------------------------- |
+| `--theme ID`        | start in a [theme](#settings-and-themes), such as `tokyo-night` |
+| `--date YYYY-MM-DD` | the day it is, instead of today                                 |
+| `--encrypted`       | make the account end-to-end encrypted: the header shows 🔒      |
+
+The demo is also how to take **pictures of otclip** without showing your own
+tasks. With `--date` the lists read the same whenever you take them:
+
+```sh
+otclip demo --date 2026-12-06 --theme dracula
+```
 
 ## Set up with `otclip init`
 
@@ -768,6 +801,7 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 | `otclip unlock --recovery` | unlock with your recovery key instead                                   |
 | `otclip lock`              | delete the stored encryption key                                        |
 | `otclip status`            | show the config file, server, account, token, encryption and version    |
+| `otclip demo`              | [try otclip](#try-it-first-otclip-demo) on a made-up account            |
 | `otclip version`           | print the version                                                       |
 
 Every command accepts `--config FILE` to use another config file.
@@ -907,7 +941,7 @@ go run ./cmd/otclip
 
 | Path                  | What's there                                                    |
 | --------------------- | --------------------------------------------------------------- |
-| `cmd/otclip`          | the command: `init`, `unlock`, `lock`, `status`, the interface  |
+| `cmd/otclip`          | the command: `init`, `unlock`, `lock`, `status`, `demo`, the UI |
 | `internal/api`        | the OpenTodo REST client (`/api/v1`)                            |
 | `internal/store`      | loads and decrypts data, encrypts what is written               |
 | `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
@@ -918,7 +952,7 @@ go run ./cmd/otclip
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
 | `internal/update`     | asks GitHub whether a newer release is out                      |
-| `internal/fakeserver` | an in-memory OpenTodo for tests, trying otclip and the picture  |
+| `internal/fakeserver` | an in-memory OpenTodo for tests, the demo and the picture       |
 
 The picture at the top of this file is `docs/today.svg`. To redraw it after
 the interface changes, run `scripts/screenshot.sh`. It drives otclip against
@@ -926,6 +960,13 @@ the fake server with a few key presses and renders the screen with
 [freeze](https://github.com/charmbracelet/freeze)
 (`go install github.com/charmbracelet/freeze@latest`), using the DejaVu Sans
 Mono font (`fonts-dejavu-core` on Debian and Ubuntu).
+
+For a picture of otclip in a real terminal, run
+[`otclip demo`](#try-it-first-otclip-demo) (or `go run ./cmd/otclip demo`
+from a clone) and use your system's screenshot tool. Its account is
+`seedDemo` in `internal/fakeserver/demo.go`: add to it when a new feature has
+nothing to show. The tests use the smaller account in `fakeserver.go`, whose
+counts they rely on.
 
 The interface tests drive the real Bubble Tea model with key presses against
 the fake server, encrypted and not, and check that no plaintext reaches it.

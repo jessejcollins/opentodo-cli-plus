@@ -28,11 +28,12 @@ import (
 const usage = `otclip: a keyboard-driven terminal client for OpenTodo
 
 Usage:
-  otclip [--config FILE]       open the Today / Upcoming view
+  otclip [--config FILE]       open your tasks, on Today
   otclip init                  set the server and API token
   otclip unlock [--recovery]   unlock an end-to-end encrypted account on this machine
   otclip lock                  forget the stored encryption key
   otclip status                show the connection and encryption state
+  otclip demo                  try otclip on a made-up account (see otclip demo --help)
   otclip version
 
 Environment:
@@ -71,6 +72,8 @@ func main() {
 		err = runLock(*cfgPath)
 	case "status":
 		err = runStatus(*cfgPath)
+	case "demo":
+		err = runDemo(args)
 	case "version", "--version":
 		fmt.Println("otclip", version)
 	case "help", "-h", "--help":
