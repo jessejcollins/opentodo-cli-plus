@@ -627,6 +627,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startInput(modeDeadline, "", "fri, tomorrow, +3, 12-24, 2026-12-24… or none")
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(t)
+	case key.Matches(msg, k.Evening):
+		return m, m.toggleEvening(t)
 	case key.Matches(msg, k.AddSubtask):
 		m.target = t
 		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")

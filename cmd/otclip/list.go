@@ -148,6 +148,9 @@ func taskLine(snap *store.Snapshot, g agenda.Group, t api.Task, now time.Time) s
 	if t.Energy != nil && *t.Energy != "" {
 		parts = append(parts, "↯ "+*t.Energy)
 	}
+	if t.Evening && g.Key != "evening" {
+		parts = append(parts, "☾ evening")
+	}
 	return strings.Join(parts, "  ")
 }
 
