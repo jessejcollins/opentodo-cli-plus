@@ -44,14 +44,39 @@ Press ? inside otclip for the keys.
 `
 
 func main() {
+	// Started from Windows Explorer (a double-click, a shortcut), otclip has
+	// a console window of its own, which closes the moment otclip ends.
+	alone := ownsConsole()
+	cmd, code := run(os.Args[1:], alone)
+	if pauseBeforeExit(alone, cmd, code) {
+		waitForEnter()
+	}
+	os.Exit(code)
+}
+
+// pauseBeforeExit reports whether to wait for Enter before ending, so that
+// what was printed can be read before the window closes: an error, or the
+// output of a command. Leaving the task list needs no pause.
+func pauseBeforeExit(alone bool, cmd string, code int) bool {
+	return alone && (code != 0 || cmd != "")
+}
+
+func waitForEnter() {
+	fmt.Fprint(os.Stderr, "\nPress Enter to close this window. ")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+// run runs the command line and returns the command's name ("" for the task
+// list) and the exit code. alone says otclip has its console to itself.
+func run(argv []string, alone bool) (string, int) {
 	fs := flag.NewFlagSet("otclip", flag.ContinueOnError)
 	cfgPath := fs.String("config", "", "config file (default: "+defaultPathHint()+")")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
-	if err := fs.Parse(os.Args[1:]); err != nil {
+	if err := fs.Parse(argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return
+			return "help", 0
 		}
-		os.Exit(2)
+		return "", 2
 	}
 	args := fs.Args()
 	cmd := ""
@@ -62,6 +87,12 @@ func main() {
 	switch cmd {
 	case "":
 		err = runTUI(*cfgPath)
+		// Nobody can type `otclip init` into a window that is about to
+		// close: offer the setup here.
+		var setup *config.SetupError
+		if alone && errors.As(err, &setup) {
+			err = firstRun(*cfgPath, setup)
+		}
 	case "init":
 		err = runInit(*cfgPath)
 	case "unlock":
@@ -77,12 +108,29 @@ func main() {
 		fmt.Print(usage)
 	default:
 		fmt.Fprintf(os.Stderr, "otclip: unknown command %q\n\n%s", cmd, usage)
-		os.Exit(2)
+		return cmd, 2
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "otclip:", err)
-		os.Exit(1)
+		return cmd, 1
 	}
+	return cmd, 0
+}
+
+// firstRun is the task list started in a window of its own before otclip
+// can connect: it says why, offers the setup, and then opens the list.
+func firstRun(cfgPath string, why error) error {
+	fmt.Printf("otclip can't start yet: %v\n\n", why)
+	in := bufio.NewReader(os.Stdin)
+	if a := strings.ToLower(prompt(in, "Set it up now? (y/n)", "y", "")); a != "y" && a != "yes" {
+		return errors.New("not set up")
+	}
+	fmt.Println()
+	ready, err := setup(cfgPath)
+	if err != nil || !ready {
+		return err
+	}
+	return runTUI(cfgPath)
 }
 
 func defaultPathHint() string {
@@ -197,30 +245,41 @@ func runTUI(cfgPath string) error {
 }
 
 func runInit(cfgPath string) error {
+	ready, err := setup(cfgPath)
+	if err == nil && ready {
+		fmt.Println("\nAll set. Run `otclip` to start.")
+	}
+	return err
+}
+
+// setup asks for the server and the token, saves them, checks the connection
+// and unlocks encryption. ready is false when the token is still to come,
+// from an environment variable that isn't set yet.
+func setup(cfgPath string) (ready bool, err error) {
 	if cfgPath == "" {
 		p, err := config.DefaultPath()
 		if err != nil {
-			return err
+			return false, err
 		}
 		cfgPath = p
 	}
 	cur, err := config.Read(cfgPath)
 	if err != nil {
-		return err
+		return false, err
 	}
 	in := bufio.NewReader(os.Stdin)
 	fmt.Printf("Configuring otclip (%s)\n\n", cfgPath)
 
 	server := prompt(in, "OpenTodo server address", cur.Server, "https://todo.example.com")
 	if server == "" {
-		return errors.New("a server address is required")
+		return false, errors.New("a server address is required")
 	}
 	if !strings.Contains(server, "://") {
 		server = "https://" + server
 	}
 	server = strings.TrimRight(server, "/")
 	if _, err := api.New(server, "", ""); err != nil {
-		return err
+		return false, err
 	}
 
 	fmt.Println(`
@@ -239,7 +298,7 @@ Where should otclip read it from?
 	case "1":
 		token, err = readSecret("API token (input hidden): ")
 		if err != nil {
-			return err
+			return false, err
 		}
 		token = strings.TrimSpace(token)
 		next.Token, next.TokenCommand = token, ""
@@ -247,7 +306,7 @@ Where should otclip read it from?
 		next.TokenCommand = prompt(in, "Command", cur.TokenCommand, "")
 		next.Token = ""
 		if next.TokenCommand == "" {
-			return errors.New("a token command is required")
+			return false, errors.New("a token command is required")
 		}
 	case "3":
 		next.Token, next.TokenCommand = "", ""
@@ -256,21 +315,21 @@ Where should otclip read it from?
 			fmt.Println("\nSet OPENTODO_TOKEN in your shell profile, then run `otclip status` to check it.")
 		}
 	default:
-		return fmt.Errorf("unknown choice %q", choice)
+		return false, fmt.Errorf("unknown choice %q", choice)
 	}
 	if err := config.Write(cfgPath, next); err != nil {
-		return err
+		return false, err
 	}
 	fmt.Printf("\nSaved %s\n", cfgPath)
 
 	if choice == "3" && token == "" {
-		return nil
+		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cfg, c, me, err := connect(ctx, cfgPath)
 	if err != nil {
-		return err
+		return false, err
 	}
 	fmt.Printf("Connected to %s as %s (token scope: %s).\n", cfg.Server, displayName(me), me.Auth.Scope)
 	if me.Auth.Scope == "read" {
@@ -279,11 +338,10 @@ Where should otclip read it from?
 	if me.Encryption.Enabled {
 		fmt.Println("\nThis account uses end-to-end encryption.")
 		if _, err := unlock(cfg, c, false); err != nil {
-			return err
+			return false, err
 		}
 	}
-	fmt.Println("\nAll set. Run `otclip` to start.")
-	return nil
+	return true, nil
 }
 
 func runUnlock(cfgPath string, recovery bool) error {

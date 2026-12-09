@@ -104,6 +104,23 @@ On **Windows**, download the `.exe`, rename it to `otclip.exe`, and put it in
 a folder on your `PATH`. Run it in Windows Terminal. Windows may warn about an
 unrecognised app the first time; choose **More info → Run anyway**.
 
+You can also **double-click** `otclip.exe` in Explorer, or start it from a
+shortcut. Windows opens a window for it, and closes that window when otclip
+ends, so otclip takes care that you can read what it says first:
+
+- If it isn't set up yet, it says so and offers to set it up there and then
+  (the questions of [`otclip init`](#2-run-otclip-init)), and opens your
+  tasks when that is done.
+- If it can't start, or you run a command such as `otclip status` from a
+  shortcut, the window stays open until you press Enter.
+- Leaving your tasks with `q` closes the window.
+
+A program started from Explorer doesn't run your shell's profile. If otclip
+reads its token from `OPENTODO_TOKEN`, set that variable for your Windows
+account (**Edit environment variables for your account** in the Start menu),
+not only in PowerShell's profile. The same goes for a `token_command` that
+needs something only your profile puts on the `PATH`.
+
 To update, install the new release the same way. Your settings and stored
 encryption key are kept.
 

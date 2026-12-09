@@ -207,7 +207,7 @@ func Load(path string) (*Resolved, error) {
 		r.Server = v
 	}
 	if r.Server == "" {
-		return nil, fmt.Errorf("no server configured: run `otclip init`, or set %s", EnvServer)
+		return nil, &SetupError{fmt.Sprintf("no server configured: run `otclip init`, or set %s", EnvServer)}
 	}
 	if r.UpcomingDays <= 0 {
 		r.UpcomingDays = 14
@@ -241,10 +241,17 @@ func Load(path string) (*Resolved, error) {
 	}
 	r.Token = strings.TrimSpace(r.Token)
 	if r.Token == "" {
-		return nil, fmt.Errorf("no API token: run `otclip init`, set %s, or set token_command in %s", EnvToken, path)
+		return nil, &SetupError{fmt.Sprintf("no API token: run `otclip init`, set %s, or set token_command in %s", EnvToken, path)}
 	}
 	return r, nil
 }
+
+// SetupError is what Load returns when otclip has no server or no token to
+// use: it hasn't been set up, or what it was set up with isn't there (an
+// environment variable that this program wasn't started with, say).
+type SetupError struct{ msg string }
+
+func (e *SetupError) Error() string { return e.msg }
 
 func runTokenCommand(command string) (string, error) {
 	var cmd *exec.Cmd
