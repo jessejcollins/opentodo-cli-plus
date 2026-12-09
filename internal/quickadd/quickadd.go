@@ -14,6 +14,7 @@
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
 //	    2026-12-24, 4pm, 4:30pm, 16:00, optionally after "at" or "on"
 //	  - by <date>, deadline <date>   the deadline, after the date if there is one
+//	  - tonight, this evening        This Evening, today unless a date is typed
 package quickadd
 
 import (
@@ -50,6 +51,7 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	var r Result
 	words := strings.Fields(line)
 	keep := make([]string, 0, len(words))
+	evening := false
 
 	for i := 0; i < len(words); i++ {
 		w := words[i]
@@ -60,6 +62,12 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 			r.Fields.Recurrence = &rule
 			r.Chips = append(r.Chips, chip("recurrence", rule))
 			i = len(words)
+		case lw == "tonight" || lw == "this" && i+1 < len(words) && strings.ToLower(words[i+1]) == "evening":
+			if lw == "this" {
+				i++
+			}
+			evening = true
+			r.Chips = append(r.Chips, chip("evening", "This Evening"))
 		case prioRe.MatchString(w):
 			p, _ := strconv.Atoi(w[1:])
 			r.Fields.Priority = &p
@@ -128,6 +136,14 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	if clock != "" {
 		// "Call back by 5pm" is due at 17:00.
 		keep = trimFiller(keep, "by")
+	}
+	if evening {
+		// This evening is today's, whatever the time.
+		if date == "" {
+			date = now.Format(time.DateOnly)
+		}
+		t := true
+		r.Fields.Evening = &t
 	}
 	if clock != "" && date == "" {
 		date = now.Format(time.DateOnly)

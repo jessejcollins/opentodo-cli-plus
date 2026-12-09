@@ -26,6 +26,7 @@ without touching the mouse.
 - **Energy**: mark a task as deep, medium or low energy with `Y`.
 - **Estimates**: say how long a task should take with `e`.
 - **Deadlines**: say which day a task must be done by with `d`.
+- **This Evening**: keep a task for later in the day with `E`.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -274,9 +275,10 @@ something isn't working.
   [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
   and its time (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
   labels (`@errands` in pink), the [deadline](#deadlines) (`⚑ due today`, red once it has
-  come), the estimate (`◷ 15m`), its [energy](#energy) (`↯ deep`), for a task with
-  [subtasks](#subtasks) how many are done (`◔ 1/3`), and `≡` when it has
-  [notes](#notes).
+  come), the estimate (`◷ 15m`), its [energy](#energy) (`↯ deep`),
+  `☾ evening` for a task in [This Evening](#this-evening) outside that group,
+  for a task with [subtasks](#subtasks) how many are done (`◔ 1/3`), and `≡`
+  when it has [notes](#notes).
 - A **subtask** listed in the same group as its parent is indented under it.
   Listed anywhere else, it names its parent (`↳ Plan the trip`).
 - The **selected task** has a bar at its left and a slightly different
@@ -304,6 +306,7 @@ something isn't working.
 | `T`                 | move to today                                                  |
 | `s` or `K`          | skip this occurrence (repeating tasks only)                    |
 | `f`                 | add to today's focus, or take it out (three at most)           |
+| `E`                 | put in This Evening, or take it out ([more](#this-evening))    |
 | `m`                 | move to a day, a time or both: `fri`, `+3`, `tomorrow 12pm`, … |
 | `p`                 | move to another project (or the Inbox)                         |
 | `l`                 | add or remove a label (see [Labels](#labels))                  |
@@ -422,6 +425,7 @@ reveal the title. The built-in parser understands:
 | `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title              |
 | `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                       |
 | `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                     |
+| `tonight` `this evening`                                                   | [This Evening](#this-evening), today           |
 
 Set `quick_add` to `"server"` or `"local"` to choose yourself.
 
@@ -721,6 +725,23 @@ shows it under its name (`⚑ due Dec 11`, red once the day has come). Press
   there is one: `Send the report tomorrow by fri`. With a time
   (`Call back by 5pm`, `Pay tax by fri 5pm`) it is the date and time
   instead, because a deadline has no time.
+
+### This Evening
+
+**This Evening** is a group at the end of Today for what you'll do once the
+day's work is done, as in OpenTodo. Press `E` on a task to put it there, and
+`E` again to take it out:
+
+- The task keeps its date and time. One due today moves to This Evening at
+  once; one due another day goes there on that day, and shows `☾ evening`
+  under its name until then. `enter` lists it in the details.
+- A task with no date waits for one: `T` or `m` gives it a day.
+- `u` puts it back as it was.
+- In quick-add, `tonight` or `this evening` makes a task due today and puts
+  it in This Evening, and a time still sets the due time:
+  `Call Ana tonight at 8pm`. With a date as well (`Movie night fri this
+  evening`), it is that day's evening. The same words work in the
+  [edit line](#editing).
 
 ### Settings and themes
 

@@ -326,6 +326,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if e := energyOf(t); e != "" {
 		what = append(what, energyMark(e))
 	}
+	if t.Evening && l.group != "evening" {
+		what = append(what, sDim.Render("☾ evening")) // This Evening names it
+	}
 	if pr, ok := m.progress[t.ID]; ok {
 		what = append(what, progressRing(pr))
 	}
@@ -457,7 +460,12 @@ func (m Model) renderDetails(t api.Task, w int) string {
 				v += " (" + t.Due.TZ + ")"
 			}
 		}
+		if t.Evening {
+			v += " · this evening"
+		}
 		add("Due", v)
+	} else if t.Evening {
+		add("Due", "this evening, once it has a date")
 	}
 	if t.Deadline != nil {
 		add("Deadline", agenda.DayTitle(*t.Deadline, now))

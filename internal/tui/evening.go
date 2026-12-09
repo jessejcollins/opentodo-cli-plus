@@ -1,0 +1,44 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+)
+
+// This Evening: E puts a task in it or takes it out, as Shift+E does in
+// OpenTodo. Its date and time stay: a task due today moves to the This
+// Evening group, one due another day goes there on that day.
+
+// toggleEvening puts t in This Evening, or takes it out when it is in.
+func (m *Model) toggleEvening(t api.Task) tea.Cmd {
+	on := !t.Evening
+	fields, old := map[string]any{"evening": on}, map[string]any{"evening": t.Evening}
+	if on {
+		// Evening is a part of the day of its own: no morning or afternoon.
+		fields["day_part"], old["day_part"] = nil, orNull(t.DayPart)
+	}
+	pending, ok := "☾", "Put "+quote(t)+" in This Evening"
+	switch {
+	case !on:
+		pending, ok = "☀", "Took "+quote(t)+" out of This Evening"
+	case t.Due == nil:
+		ok += " (it shows there once it has a date)"
+	case t.Due.Date != m.today().Format(time.DateOnly):
+		ok += ", for its day"
+	}
+	st := m.st
+	return m.run(t.ID, pending, func(ctx context.Context) actionMsg {
+		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
+			return actionMsg{err: fmt.Errorf("this evening: %w", err)}
+		}
+		return actionMsg{ok: ok, undo: &undoEntry{desc: "This Evening for " + quote(t), run: func(ctx context.Context) error {
+			_, err := st.API.UpdateTask(ctx, t.ID, old)
+			return err
+		}}}
+	})
+}

@@ -159,3 +159,26 @@ func TestParseDeadline(t *testing.T) {
 		t.Errorf("chips = %+v", r.Chips)
 	}
 }
+
+func TestParseEvening(t *testing.T) {
+	cases := []struct{ in, title, date, time string }{
+		{"Read chapter 3 tonight", "Read chapter 3", "2026-12-05", ""},
+		{"Call Ana tonight at 8pm", "Call Ana", "2026-12-05", "20:00"},
+		{"Call Ana this evening 9am", "Call Ana", "2026-12-05", "09:00"}, // passed, but still today
+		{"Movie night fri this evening", "Movie night", "2026-12-11", ""},
+		{"This evening tidy up p2", "tidy up", "2026-12-05", ""},
+	}
+	for _, c := range cases {
+		r := Parse(c.in, now, projects, labels)
+		if r.Title != c.title || r.Fields.Evening == nil || !*r.Fields.Evening || r.Fields.Due == nil ||
+			r.Fields.Due.Date != c.date || r.Fields.Due.Time != c.time {
+			t.Errorf("Parse(%q) = %q, evening %v, due %+v; want %q on %s %s", c.in, r.Title, r.Fields.Evening, r.Fields.Due, c.title, c.date, c.time)
+		}
+	}
+	// Anything else stays in the title.
+	for _, in := range []string{"Prepare this evenings talk", "Evening walk", "Plan this"} {
+		if r := Parse(in, now, projects, labels); r.Fields.Evening != nil || r.Title != in {
+			t.Errorf("Parse(%q) = %q, evening %v", in, r.Title, r.Fields.Evening)
+		}
+	}
+}

@@ -144,6 +144,7 @@ func applyTheme(t Theme) {
 		"project":    chip(cBlue),
 		"label":      chip(cYellow),
 		"recurrence": chip(cMagenta),
+		"evening":    chip(cMagenta),
 		"unmatched":  chip(cDim),
 	}
 }
