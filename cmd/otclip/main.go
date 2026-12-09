@@ -19,8 +19,6 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
-	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
-	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/update"
 )
@@ -29,6 +27,7 @@ const usage = `otclip: a keyboard-driven terminal client for OpenTodo
 
 Usage:
   otclip [--config FILE]       open your tasks, on Today
+  otclip add TASK…             add a task without opening otclip (see otclip add --help)
   otclip init                  set the server and API token
   otclip unlock [--recovery]   unlock an end-to-end encrypted account on this machine
   otclip lock                  forget the stored encryption key
@@ -94,6 +93,8 @@ func run(argv []string, alone bool) (string, int) {
 		if alone && errors.As(err, &setup) {
 			err = firstRun(*cfgPath, setup)
 		}
+	case "add":
+		err = runAdd(*cfgPath, args)
 	case "init":
 		err = runInit(*cfgPath)
 	case "unlock":
@@ -186,45 +187,11 @@ func keyPath(cfg *config.Resolved) string {
 }
 
 func runTUI(cfgPath string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	cfg, c, me, err := connect(ctx, cfgPath)
-	cancel()
+	s, err := openSession(cfgPath)
 	if err != nil {
 		return err
 	}
-	var key []byte
-	var warnings []string
-	if me.Encryption.Enabled {
-		kf, k, err := e2ee.LoadKey(keyPath(cfg))
-		if err != nil {
-			return err
-		}
-		if k == nil || strings.TrimRight(kf.Server, "/") != strings.TrimRight(cfg.Server, "/") {
-			if !term.IsTerminal(int(os.Stdin.Fd())) {
-				return errors.New("this account uses end-to-end encryption: run `otclip unlock` first")
-			}
-			fmt.Println("This account uses end-to-end encryption. Unlock it on this machine to read your tasks.")
-			if k, err = unlock(cfg, c, false); err != nil {
-				return err
-			}
-		} else if kf.KeyVersion != me.Encryption.KeyVersion {
-			warnings = append(warnings, "your encryption key record changed since you unlocked; run `otclip unlock` if titles don't decrypt")
-		}
-		key = k
-	}
-	st, err := store.New(c, me, key)
-	if err != nil {
-		return err
-	}
-	// This installation's device id and clock, for the writes that go through
-	// sync (today's focus).
-	if st.Device, err = pushsync.Open(c, pushsync.Path(filepath.Dir(cfg.Path), cfg.Server), cfg.Server); err != nil {
-		return err
-	}
-	serverQuickAdd := cfg.QuickAdd == "server" || (cfg.QuickAdd == "auto" && !st.Encrypted())
-	if cfg.QuickAdd == "server" && st.Encrypted() {
-		warnings = append(warnings, "quick_add = \"server\" sends new task titles to the server's parser in plaintext")
-	}
+	cfg, st, warnings := s.cfg, s.st, s.warnings
 	host := cfg.Server
 	if u, err := url.Parse(cfg.Server); err == nil && u.Host != "" {
 		host = u.Host
@@ -234,7 +201,7 @@ func runTUI(cfgPath string) error {
 		ServerHost:      host,
 		UpcomingDays:    cfg.UpcomingDays,
 		RefreshInterval: cfg.RefreshInterval,
-		ServerQuickAdd:  serverQuickAdd,
+		ServerQuickAdd:  s.serverQuickAdd(),
 		Warnings:        warnings,
 		Version:         version,
 		WeekStart:       cfg.WeekStart,

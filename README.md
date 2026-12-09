@@ -30,7 +30,8 @@ without touching the mouse.
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
 - **Quick-add** in the same language as OpenTodo's
-  (`Call mom tomorrow 4pm p1 #Family`), with a live preview.
+  (`Call mom tomorrow 4pm p1 #Family`), with a live preview, and from the
+  shell with `otclip add`.
 - **End-to-end encryption**: otclip decrypts and encrypts on your machine and
   never sends plaintext content to the server.
 - **Themes**: Tokyo Night, Dracula, Catppuccin, Nord and the other palettes
@@ -813,6 +814,7 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 | Command                    | What it does                                                            |
 | -------------------------- | ----------------------------------------------------------------------- |
 | `otclip`                   | open otclip on Today, with the Inbox and Upcoming a `tab` away          |
+| `otclip add TASK…`         | add a task from the shell ([more](#adding-a-task-from-the-shell))       |
 | `otclip init`              | set the server and token, check the connection, unlock encryption       |
 | `otclip unlock`            | unlock an encrypted account on this machine (asks for the passphrase)   |
 | `otclip unlock --recovery` | unlock with your recovery key instead                                   |
@@ -821,7 +823,36 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 | `otclip demo`              | [try otclip](#try-it-first-otclip-demo) on a made-up account            |
 | `otclip version`           | print the version                                                       |
 
-Every command accepts `--config FILE` to use another config file.
+Every command accepts `--config FILE` to use another config file, before the
+command: `otclip --config FILE status`.
+
+### Adding a task from the shell
+
+`otclip add` adds a task and ends, for when a thought shouldn't cost you your
+place: from a shell, a script, or a launcher's keyboard shortcut.
+
+```sh
+otclip add "Call mom tomorrow 4pm p1 #Family"
+# Added “Call mom” · Tomorrow · Thu Dec 3 at 16:00 · #Family
+otclip add Buy stamps
+# Added “Buy stamps” · the Inbox
+```
+
+- The words are read as in [quick-add](#quick-add): a date and time, a
+  deadline (`by fri`), `p1`…`p4`, `#project`, `@label`, `~deep`, `+30m` and
+  `every …`. With no date and no project the task goes to the
+  [Inbox](#the-views).
+- **Put the task in quotes** when it has a `#` or an `@`: bash, zsh and
+  PowerShell read those themselves, so `otclip add Call mom #Family` would
+  lose the project.
+- With nothing after `add`, otclip reads the tasks from its input, one for
+  each line: `pbpaste | otclip add`, or `otclip add < tasks.txt`.
+- On an [encrypted account](#end-to-end-encryption) the title is encrypted
+  on your machine, as in otclip itself, so the account has to be unlocked
+  here first (`otclip unlock`). OpenTodo's own `ot add` can't do this: the
+  server refuses a plaintext title for an encrypted account.
+- It prints where each task went, and exits with an error if one couldn't be
+  added.
 
 ## Configuration
 
@@ -958,7 +989,7 @@ go run ./cmd/otclip
 
 | Path                  | What's there                                                    |
 | --------------------- | --------------------------------------------------------------- |
-| `cmd/otclip`          | the command: `init`, `unlock`, `lock`, `status`, `demo`, the UI |
+| `cmd/otclip`          | the command: `init`, `add`, `demo`, `status`, … and the UI      |
 | `internal/api`        | the OpenTodo REST client (`/api/v1`)                            |
 | `internal/store`      | loads and decrypts data, encrypts what is written               |
 | `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
