@@ -12,7 +12,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
-// Estimates: d sets how long a task is expected to take.
+// Estimates: e sets how long a task is expected to take.
 
 // parseEstimate reads a typed estimate: a length of time in minutes, or
 // clear for the words that remove it.

@@ -443,6 +443,14 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 				return
 			}
 		}
+		if d, ok := body["deadline"]; ok && d != nil {
+			// A day, or null.
+			s, _ := d.(string)
+			if _, err := time.Parse(time.DateOnly, s); err != nil {
+				fail(w, 400, "invalid_input", "task.deadline must be a YYYY-MM-DD date")
+				return
+			}
+		}
 		for k, v := range body {
 			t[k] = v
 		}
