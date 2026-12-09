@@ -23,8 +23,9 @@ without touching the mouse.
 - **Labels**: add a label to a task or take one off with `l`, and create new
   ones as you go.
 - **Notes**: write or edit a task's notes with `N`.
-- **Energy**: mark a task as deep, medium or low energy with `E`.
-- **Estimates**: say how long a task should take with `d`.
+- **Energy**: mark a task as deep, medium or low energy with `Y`.
+- **Estimates**: say how long a task should take with `e`.
+- **Deadlines**: say which day a task must be done by with `d`.
 - **Subtasks**: listed under their parent with its progress (`◑ 2/4`), added
   with `A`, and completed or deleted along with their parent, as in OpenTodo.
   `→` opens a task's subtasks to work on them one by one, and `←` goes back.
@@ -219,7 +220,7 @@ something isn't working.
   marker (`↻` for a repeating task, `↻¹` for
   [one occurrence on its own](#repeating-tasks)), how overdue it is (`Dec 3`)
   and its time (`09:30`). The second line has the project (`#Work` in blue, or `Inbox`),
-  labels (`@errands` in pink), the deadline (`⚑ due today`, red once it has
+  labels (`@errands` in pink), the [deadline](#deadlines) (`⚑ due today`, red once it has
   come), the estimate (`◷ 15m`), its [energy](#energy) (`↯ deep`), for a task with
   [subtasks](#subtasks) how many are done (`◔ 1/3`), and `≡` when it has
   [notes](#notes).
@@ -257,10 +258,11 @@ something isn't working.
 | `A`                 | add a subtask to the selected task                             |
 | `→`                 | open the selected task's subtasks (see [Subtasks](#subtasks))  |
 | `←` or `h`          | go back from the subtasks                                      |
-| `e`                 | edit the title                                                 |
+| `F2`                | edit the title                                                 |
 | `N`                 | write or edit the notes (see [Notes](#notes))                  |
-| `E`                 | set the energy it asks for (see [Energy](#energy))             |
-| `d`                 | set how long it should take (see [Estimates](#estimates))      |
+| `Y`                 | set the energy it asks for (see [Energy](#energy))             |
+| `e`                 | set how long it should take (see [Estimates](#estimates))      |
+| `d`                 | set the day it must be done by (see [Deadlines](#deadlines))   |
 | `1` `2` `3` `4`     | set the priority                                               |
 | `D` or `delete`     | delete, with its subtasks (asks first; they go to the Trash)   |
 | `u` or `ctrl+z`     | undo the last change (repeatable)                              |
@@ -366,6 +368,7 @@ reveal the title. The built-in parser understands:
 | `every …`                                                                  | a repeat rule, to the end of the line          |
 | `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title              |
 | `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                       |
+| `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                     |
 
 Set `quick_add` to `"server"` or `"local"` to choose yourself.
 
@@ -422,7 +425,7 @@ agree.
   under **Done**. The header shows where you are (`› Plan the trip`). The
   usual keys act on the selected subtask: `c` completes it (or reopens one
   that's done), `t`, `T`, `m`, `s` and `f` work as anywhere else, and so do
-  `e`, `N`, `l`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
+  `F2`, `N`, `l`, `1`–`4`, `D` and `u`. `A` adds another subtask to the task shown. `n`
   and `p` belong to top-level tasks, so they do nothing here. `→` on a
   subtask that has its own subtasks goes a level deeper.
 - **Going back**: `←` (or `h`) goes back a level, with the parent selected;
@@ -569,7 +572,7 @@ its details. Press `N` on a task to write or edit them:
 ### Energy
 
 OpenTodo's Energy levels say how much energy a task asks for, so you can pick
-the next one by how much you have. Press `E` on a task to set its level:
+the next one by how much you have. Press `Y` on a task to set its level:
 
 - The list shows **Deep**, **Medium**, **Low** and **None**, with a tick on
   the level the task has. Press a level's letter (`d`, `m`, `l` or `n`), or
@@ -587,8 +590,8 @@ priority.
 
 ### Estimates
 
-A task with an estimate shows it under its name (`◷ 15m`). Press `d` (for
-duration) on a task to set or change it:
+A task with an estimate shows it under its name (`◷ 15m`). Press `e` (for
+estimate) on a task to set or change it:
 
 - The prompt opens with the estimate the task has. Type a length in minutes
   or hours and press `enter`:
@@ -608,6 +611,39 @@ duration) on a task to set or change it:
 
 OpenTodo's calendar draws a task that has a due time as a block of this
 length.
+
+### Deadlines
+
+A task has two days. Its **date** is the day you plan to work on it, set with
+`t`, `T` and `m`. Its **deadline** is the day it must be done by: a report
+planned for Tuesday that your boss needs on Friday. A task with a deadline
+shows it under its name (`⚑ due Dec 11`, red once the day has come). Press
+`d` (for deadline) on a task to set or change it:
+
+- Type a day and press `enter`:
+
+  | You type                          | Deadline                                 |
+  | --------------------------------- | ---------------------------------------- |
+  | `today`, `tomorrow`               | that day                                 |
+  | `fri`, `friday`, `next fri`       | the next Friday                          |
+  | `+3`, `+3d`, `+2w`                | 3 days or 2 weeks from today             |
+  | `12-24`, `12/24`, `2026-12-24`    | that date (this year's, or next year's)  |
+  | `none`                            | no deadline                              |
+
+- The line under the prompt shows how otclip reads what you typed, or why it
+  can't be saved. The line at the bottom names the deadline the task has now.
+- `esc` leaves the deadline as it was, and `u` puts the old one back.
+- The date stays as it is: a deadline never moves the day a task is planned
+  for, and `t`, `T` and `m` never move the deadline. (Moving a
+  [repeating task](#repeating-tasks) as a whole is the exception: its
+  deadline moves by as many days.)
+- A task shows up in **Today** once its deadline has come, whatever its date.
+  In the **Inbox** a deadline alone doesn't sort a task out, so it stays there
+  until you give it a date or a project.
+- In quick-add, write `by` or `deadline` before the day, after the date if
+  there is one: `Send the report tomorrow by fri`. With a time
+  (`Call back by 5pm`, `Pay tax by fri 5pm`) it is the date and time
+  instead, because a deadline has no time.
 
 ### Settings and themes
 

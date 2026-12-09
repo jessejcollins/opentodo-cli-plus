@@ -602,6 +602,24 @@ func (m Model) renderFooter(w int) string {
 		}
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    minutes or hours: 45, 30m, 2h, 1h30, 1.5h · none removes it")
+	case modeDeadline:
+		top = sPrompt.Render("⚑ "+quote(m.target)+" is due by  ") + m.input.View()
+		// How the typed day reads, or why it can't be saved.
+		if v := strings.TrimSpace(m.input.Value()); v != "" {
+			switch date, clear, err := parseDeadline(v, m.today()); {
+			case err != nil:
+				top += "\n" + sDim.Render("→ "+err.Error())
+			case clear:
+				top += "\n" + sDim.Render("→ ") + "no deadline"
+			default:
+				top += "\n" + sDim.Render("→ ") + agenda.DayTitle(date, m.today())
+			}
+		}
+		hint := "    the day it must be done by · its date stays as it is"
+		if d := deadlineOf(m.target); d != "" {
+			hint = "    now " + agenda.DayTitle(d, m.today()) + " · none removes it"
+		}
+		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modeEdit:
 		top = sPrompt.Render("✎ Title  ") + m.input.View()
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel")

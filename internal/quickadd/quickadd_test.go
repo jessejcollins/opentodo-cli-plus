@@ -124,3 +124,38 @@ func TestParseEstimate(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDeadline(t *testing.T) {
+	cases := []struct{ in, title, deadline, due, time string }{
+		{"Install winter tires by 12-31", "Install winter tires", "2026-12-31", "", ""},
+		{"Send report deadline friday", "Send report", "2026-12-11", "", ""},
+		{"Pay tax tomorrow by fri", "Pay tax", "2026-12-11", "2026-12-06", ""},
+		{"Plan the party 4pm by next mon p2", "Plan the party", "2026-12-07", "2026-12-05", "16:00"},
+		{"File the claim 9am by today", "File the claim", "2026-12-05", "2026-12-05", "09:00"},
+		// A deadline has no time: with one, by is part of the due date.
+		{"Pay tax by friday 5pm", "Pay tax", "", "2026-12-11", "17:00"},
+		{"Call back by 5pm", "Call back", "", "2026-12-05", "17:00"},
+		// Without a date after it, the word is just text.
+		{"Review deadline policy", "Review deadline policy", "", "", ""},
+		{"Stand by", "Stand by", "", "", ""},
+		{"by friday", "by", "", "2026-12-11", ""},
+	}
+	for _, c := range cases {
+		r := Parse(c.in, now, projects, labels)
+		deadline, due, clock := "", "", ""
+		if r.Fields.Deadline != nil {
+			deadline = *r.Fields.Deadline
+		}
+		if r.Fields.Due != nil {
+			due, clock = r.Fields.Due.Date, r.Fields.Due.Time
+		}
+		if r.Title != c.title || deadline != c.deadline || due != c.due || clock != c.time {
+			t.Errorf("Parse(%q) = %q, deadline %q, due %q %q; want %q, %q, %q %q",
+				c.in, r.Title, deadline, due, clock, c.title, c.deadline, c.due, c.time)
+		}
+	}
+	r := Parse("Pay tax tomorrow by fri", now, projects, labels)
+	if len(r.Chips) != 2 || r.Chips[0].Kind != "due" || r.Chips[1].Kind != "deadline" || r.Chips[1].Text != "by Fri Dec 11" {
+		t.Errorf("chips = %+v", r.Chips)
+	}
+}

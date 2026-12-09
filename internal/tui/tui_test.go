@@ -110,6 +110,8 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		case "esc":
 			h.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+		case "f2":
+			h.send(tea.KeyPressMsg{Code: tea.KeyF2})
 		case "tab":
 			h.send(tea.KeyPressMsg{Code: tea.KeyTab})
 		case "shift+tab":
@@ -372,7 +374,7 @@ func TestCompactToggle(t *testing.T) {
 func TestEditPriorityDelete(t *testing.T) {
 	h := newHarness(t, true)
 	h.selectTask("Buy milk")
-	h.key("e")
+	h.key("f2")
 	for range len("Buy milk") {
 		h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
@@ -792,7 +794,7 @@ func TestSubtaskView(t *testing.T) {
 	if h.selectedTitle() != "Book flights" || !strings.Contains(h.screen(), "tomorrow") {
 		t.Errorf("moved subtask lost or undated:\n%s", h.screen())
 	}
-	h.key("e")
+	h.key("f2")
 	h.key(" now", "enter")
 	if h.serverTask("Book flights now") == nil {
 		t.Fatal("rename failed")

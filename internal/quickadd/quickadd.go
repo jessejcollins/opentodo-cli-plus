@@ -13,6 +13,7 @@
 //	  - every …           a recurrence rule, to the end of the line (the server validates it)
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
 //	    2026-12-24, 4pm, 4:30pm, 16:00, optionally after "at" or "on"
+//	  - by <date>, deadline <date>   the deadline, after the date if there is one
 package quickadd
 
 import (
@@ -93,6 +94,17 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		}
 	}
 
+	// A deadline closes the line: "by" or "deadline" and a date. It has no
+	// time, so "by fri 5pm" is left to be read as a due date below.
+	var deadline string
+	if len(keep) > 2 {
+		if d, n, ok := parseTrailingDate(keep, now); ok && len(keep) > n+1 {
+			if w := strings.ToLower(keep[len(keep)-n-1]); w == "by" || w == "deadline" {
+				deadline, keep = d, keep[:len(keep)-n-1]
+			}
+		}
+	}
+
 	// Trailing date and time, in either order, with optional "at"/"on".
 	var date, clock string
 	for len(keep) > 1 {
@@ -113,11 +125,20 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		}
 		break
 	}
+	if clock != "" {
+		// "Call back by 5pm" is due at 17:00.
+		keep = trimFiller(keep, "by")
+	}
 	if clock != "" && date == "" {
 		date = now.Format(time.DateOnly)
-		if clock < now.Format("15:04") {
+		// A deadline of today keeps a time that has passed on today.
+		if clock < now.Format("15:04") && deadline != date {
 			date = now.AddDate(0, 0, 1).Format(time.DateOnly)
 		}
+	}
+	if deadline != "" {
+		r.Fields.Deadline = &deadline
+		r.Chips = append([]api.QuickAddChip{chip("deadline", "by "+agenda.DayTitle(deadline, now))}, r.Chips...)
 	}
 	if date != "" {
 		r.Fields.Due = &api.Due{Date: date, Time: clock}

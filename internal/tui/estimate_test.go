@@ -14,7 +14,7 @@ func TestEstimate(t *testing.T) {
 
 		// d asks for a length, and shows how it reads as it is typed.
 		h.selectTask("Pay rent")
-		h.key("d", "1h30")
+		h.key("e", "1h30")
 		if s := h.screen(); !strings.Contains(s, "Estimate of “Pay rent”") || !strings.Contains(s, "→ 1h30m") {
 			t.Fatalf("encrypted=%v: prompt:\n%s", encrypted, s)
 		}
@@ -28,7 +28,7 @@ func TestEstimate(t *testing.T) {
 
 		// The prompt opens with the estimate the task has, ready to change.
 		h.selectTask("Buy milk") // 15 minutes
-		h.key("d")
+		h.key("e")
 		if got := h.model().input.Value(); got != "15m" {
 			t.Fatalf("encrypted=%v: prompt opens with %q", encrypted, got)
 		}
@@ -48,7 +48,7 @@ func TestEstimate(t *testing.T) {
 		// none removes it: the server gets null, never 0.
 		writes := len(h.srv.Writes)
 		h.selectTask("Buy milk")
-		h.key("d")
+		h.key("e")
 		for range 3 {
 			h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		}
@@ -69,7 +69,7 @@ func TestEstimate(t *testing.T) {
 		writes = len(h.srv.Writes)
 		h.selectTask("Pay rent")
 		for typed, why := range map[string]string{"soon": "not a length of time", "200h": "7 days at most"} {
-			h.key("d")
+			h.key("e")
 			for range 5 {
 				h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			}
@@ -83,7 +83,7 @@ func TestEstimate(t *testing.T) {
 			}
 		}
 		// The same estimate again, esc, and an empty line write nothing either.
-		h.key("d", "enter", "d", "esc", "d")
+		h.key("e", "enter", "e", "esc", "e")
 		for range 5 {
 			h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		}

@@ -11,7 +11,7 @@ func TestEnergy(t *testing.T) {
 		h.selectTask("Buy milk")
 
 		// E offers the levels, on None for a task without one.
-		h.key("E")
+		h.key("Y")
 		s := h.screen()
 		for _, want := range []string{"Energy of “Buy milk”", "Deep", "Medium", "Low", "✓  n  None"} {
 			if !strings.Contains(s, want) {
@@ -33,7 +33,7 @@ func TestEnergy(t *testing.T) {
 		h.key("enter")
 
 		// The picker opens on the level the task has; ↓ and enter choose.
-		h.key("E")
+		h.key("Y")
 		if s := h.screen(); !strings.Contains(s, "✓  d  Deep") {
 			t.Fatalf("encrypted=%v: current level not ticked:\n%s", encrypted, s)
 		}
@@ -47,7 +47,7 @@ func TestEnergy(t *testing.T) {
 			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
 		}
 		// None clears it: the server gets null, and the row loses the mark.
-		h.key("E", "n")
+		h.key("Y", "n")
 		if got, ok := h.serverTask("Buy milk")["energy"]; !ok || got != nil {
 			t.Fatalf("encrypted=%v: after clearing: %v (set %v)", encrypted, got, ok)
 		}
@@ -56,8 +56,8 @@ func TestEnergy(t *testing.T) {
 		}
 		// Choosing what it already has changes nothing; esc leaves it alone.
 		writes := len(h.srv.Writes)
-		h.key("E", "n", "E", "esc", "E", "l")
-		h.key("E", "l", "E", "E")
+		h.key("Y", "n", "Y", "esc", "Y", "l")
+		h.key("Y", "l", "Y", "Y")
 		if len(h.srv.Writes) != writes+1 || h.serverTask("Buy milk")["energy"] != "low" || h.model().mode != modeNormal {
 			t.Errorf("encrypted=%v: wrote %v, mode %v", encrypted, h.srv.Writes[writes:], h.model().mode)
 		}
@@ -86,7 +86,7 @@ func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 	// A saved view that filters by energy follows the change.
 	h.srv.AddView("Easy wins", "energy: low", nil)
 	h.selectTask("Buy milk")
-	h.key("E", "l", "r", "V", "easy", "enter")
+	h.key("Y", "l", "r", "V", "easy", "enter")
 	if !h.model().viewOn || !h.listed("Buy milk") || h.listed("Draft the proposal") {
 		t.Errorf("energy: low lists:\n%s", h.screen())
 	}

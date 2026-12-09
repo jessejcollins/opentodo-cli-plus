@@ -81,6 +81,7 @@ const (
 	modePickView
 	modePickEnergy
 	modeEstimate
+	modeDeadline
 	modeSettings
 	modePickTheme
 )
@@ -621,6 +622,9 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			current = formatMinutes(*t.Estimate)
 		}
 		return m, m.startInput(modeEstimate, current, "30m, 1h30, 2h, 1.5h… or none")
+	case key.Matches(msg, k.Deadline):
+		m.target = t
+		return m, m.startInput(modeDeadline, "", "fri, tomorrow, +3, 12-24, 2026-12-24… or none")
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(t)
 	case key.Matches(msg, k.AddSubtask):
@@ -747,6 +751,8 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.rename(t, value)
 		case modeEstimate:
 			return m, m.setEstimateExpr(t, value)
+		case modeDeadline:
+			return m, m.setDeadlineExpr(t, value)
 		}
 		return m, nil
 	}
