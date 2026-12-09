@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -215,5 +216,25 @@ func TestSetCreatesTheFileAndRefusesBadNames(t *testing.T) {
 	data, _ := os.ReadFile(p2)
 	if want := "server = \"https://todo.example.com\"\ntheme = \"dracula\"\n[extra]\nname = \"x\"\n"; string(data) != want {
 		t.Errorf("with a table:\n%s", data)
+	}
+}
+
+func TestNothingToConnectWithIsASetupError(t *testing.T) {
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "")
+	var setup *SetupError
+	// No file at all, and a file with a server but no token.
+	_, err := Load(filepath.Join(t.TempDir(), "none.toml"))
+	if !errors.As(err, &setup) || !strings.Contains(err.Error(), "no server configured") {
+		t.Errorf("no config: %v", err)
+	}
+	_, err = Load(write(t, "server = \"https://todo.example.com\"\n", 0o600))
+	if !errors.As(err, &setup) || !strings.Contains(err.Error(), "no API token") {
+		t.Errorf("no token: %v", err)
+	}
+	// A mistake in the file is not something the setup would fix.
+	_, err = Load(write(t, "server = \"https://todo.example.com\"\nquick_add = \"maybe\"\n", 0o600))
+	if err == nil || errors.As(err, &setup) {
+		t.Errorf("a bad value: %v", err)
 	}
 }
