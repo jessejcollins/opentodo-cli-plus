@@ -28,6 +28,7 @@ const usage = `otclip: a keyboard-driven terminal client for OpenTodo
 Usage:
   otclip [--config FILE]       open your tasks, on Today
   otclip add TASK…             add a task without opening otclip (see otclip add --help)
+  otclip today                 print today's tasks and end (also: inbox, upcoming; --json)
   otclip init                  set the server and API token
   otclip unlock [--recovery]   unlock an end-to-end encrypted account on this machine
   otclip lock                  forget the stored encryption key
@@ -95,6 +96,8 @@ func run(argv []string, alone bool) (string, int) {
 		}
 	case "add":
 		err = runAdd(*cfgPath, args)
+	case "today", "inbox", "upcoming":
+		err = runList(*cfgPath, cmd, args)
 	case "init":
 		err = runInit(*cfgPath)
 	case "unlock":

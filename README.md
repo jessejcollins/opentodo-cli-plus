@@ -41,6 +41,8 @@ without touching the mouse.
 - **Tells you when a newer version is out**, at startup.
 - **A demo**: `otclip demo` opens otclip on a made-up account, with no
   server and nothing to set up.
+- **Prints a list** for scripts and status bars: `otclip today`, `inbox` and
+  `upcoming`, as text or JSON.
 
 ## Contents
 
@@ -815,6 +817,9 @@ below shows how it reads (`→ Tomorrow · Thu Dec 3 at 12:00`).
 | -------------------------- | ----------------------------------------------------------------------- |
 | `otclip`                   | open otclip on Today, with the Inbox and Upcoming a `tab` away          |
 | `otclip add TASK…`         | add a task from the shell ([more](#adding-a-task-from-the-shell))       |
+| `otclip today`             | print today's tasks and end ([more](#printing-a-list))                  |
+| `otclip inbox`             | print the Inbox                                                         |
+| `otclip upcoming`          | print the days ahead                                                    |
 | `otclip init`              | set the server and token, check the connection, unlock encryption       |
 | `otclip unlock`            | unlock an encrypted account on this machine (asks for the passphrase)   |
 | `otclip unlock --recovery` | unlock with your recovery key instead                                   |
@@ -853,6 +858,43 @@ otclip add Buy stamps
   server refuses a plaintext title for an encrypted account.
 - It prints where each task went, and exits with an error if one couldn't be
   added.
+
+### Printing a list
+
+`otclip today`, `otclip inbox` and `otclip upcoming` print what the list of
+that name shows in otclip, and end: for a look without opening it, a
+terminal's greeting, a status bar or a script.
+
+```text
+$ otclip today
+Overdue  1
+  ○ Pay rent  Nov 30  #Home  p1
+
+Today · Wed Dec 2  4
+  ○ Standup notes  09:30  ↻  #Work
+  ○ Email Sam about the offsite  #Work  p2  ⚑ due today
+  ○ Water the plants  ↻  @errands
+  ○ Buy milk  @errands  ◷ 15m
+
+This Evening  1
+  ○ Read chapter 3
+```
+
+- Each group has its title and count, then a task on each line: its title,
+  its day when the group doesn't say it, its time, `↻` for a repeat, the
+  project, labels, priority (`p1` to `p3`), deadline, estimate and energy.
+  Subtasks are indented under their parent.
+- `otclip today` starts with [today's focus](#todays-focus), as the screen
+  does. `otclip upcoming` prints its own days only.
+- An empty list says so (`Nothing due today.`).
+- `--json` prints the same tasks as a JSON array, for scripts: `group`, `id`,
+  `title`, `due`, `time`, `deadline`, `project` and `labels` (by name),
+  `priority`, `estimate_minutes`, `energy`, `recurrence`, `parent_id` and
+  `evening`. `otclip today --json | jq length` counts today's tasks.
+- On an [encrypted account](#end-to-end-encryption) the titles are decrypted
+  on your machine, so the account has to be unlocked here first
+  (`otclip unlock`). OpenTodo's own `ot today` shows such titles as
+  ciphertext.
 
 ## Configuration
 
@@ -989,7 +1031,7 @@ go run ./cmd/otclip
 
 | Path                  | What's there                                                    |
 | --------------------- | --------------------------------------------------------------- |
-| `cmd/otclip`          | the command: `init`, `add`, `demo`, `status`, … and the UI      |
+| `cmd/otclip`          | the command: `init`, `add`, `today`, `demo`, … and the UI       |
 | `internal/api`        | the OpenTodo REST client (`/api/v1`)                            |
 | `internal/store`      | loads and decrypts data, encrypts what is written               |
 | `internal/e2ee`       | OpenTodo's encryption: key unwrapping, `enc:v1`/`enc:v2` values |
