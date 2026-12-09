@@ -41,7 +41,7 @@ func newKeyMap() keyMap {
 		Complete: key.NewBinding(key.WithKeys("c", "x"), key.WithHelp("c", "complete")),
 		Tomorrow: key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tomorrow")),
 		Today:    key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "today")),
-		Skip:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "skip")),
+		Skip:     key.NewBinding(key.WithKeys("s", "K"), key.WithHelp("s", "skip")),
 		MoveTo:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "move do on…")),
 		Project:  key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "project…")),
 		Labels:   key.NewBinding(key.WithKeys("l"), key.WithHelp("l", "labels…")),

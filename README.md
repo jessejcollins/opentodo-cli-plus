@@ -302,7 +302,7 @@ something isn't working.
 | `c` or `x`          | complete, with its open subtasks (a repeating task moves on)   |
 | `t`                 | move to tomorrow                                               |
 | `T`                 | move to today                                                  |
-| `s`                 | skip this occurrence (repeating tasks only)                    |
+| `s` or `K`          | skip this occurrence (repeating tasks only)                    |
 | `f`                 | add to today's focus, or take it out (three at most)           |
 | `m`                 | move to a day, a time or both: `fri`, `+3`, `tomorrow 12pm`, … |
 | `p`                 | move to another project (or the Inbox)                         |
@@ -381,7 +381,7 @@ otclip follows OpenTodo's rules, so the app and otclip agree:
 - A series can't move onto a day whose occurrence is already done, skipped or
   on its own (`↻¹`, below), as in OpenTodo: otclip says so and leaves the
   series where it is.
-- `s` skips the occurrence. Skips don't count towards "for N times".
+- `s` or `K` skips the occurrence. Skips don't count towards "for N times".
 - `u` after a complete reopens that occurrence; after a skip it moves the
   series back.
 

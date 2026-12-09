@@ -258,6 +258,13 @@ func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-02" {
 		t.Fatalf("after undo, series due = %s", got)
 	}
+	// K skips too.
+	h.selectTask("Water the plants")
+	h.key("K")
+	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
+		t.Fatalf("after K, series due = %s", got)
+	}
+	h.key("u")
 	h.selectTask("Water the plants")
 	h.key("c")
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
