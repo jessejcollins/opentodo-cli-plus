@@ -70,7 +70,7 @@ func pauseBeforeExit(alone bool, cmd string, code int) bool {
 
 func waitForEnter() {
 	fmt.Fprint(os.Stderr, "\nPress Enter to close this window. ")
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	_, _ = stdin.ReadString('\n')
 }
 
 // run runs the command line and returns the command's name ("" for the task
@@ -134,8 +134,7 @@ func run(argv []string, alone bool) (string, int) {
 // can connect: it says why, offers the setup, and then opens the list.
 func firstRun(cfgPath string, why error) error {
 	fmt.Printf("otclip can't start yet: %v\n\n", why)
-	in := bufio.NewReader(os.Stdin)
-	if a := strings.ToLower(prompt(in, "Set it up now? (y/n)", "y", "")); a != "y" && a != "yes" {
+	if a := strings.ToLower(prompt(stdin, "Set it up now? (y/n)", "y", "")); a != "y" && a != "yes" {
 		return errors.New("not set up")
 	}
 	fmt.Println()
@@ -247,7 +246,7 @@ func setup(cfgPath string) (ready bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	in := bufio.NewReader(os.Stdin)
+	in := stdin
 	fmt.Printf("Configuring otclip (%s)\n\n", cfgPath)
 
 	server := prompt(in, "OpenTodo server address", cur.Server, "https://todo.example.com")
@@ -477,6 +476,11 @@ func insecureWarning(server string) string {
 	return server + " is plain http: your API token is sent unencrypted. Use https:// unless the server is on this computer"
 }
 
+// stdin is the one reader of the standard input. Every question reads from
+// it: a second reader would lose what the first had already buffered, such
+// as the token after the server's address when the answers are piped in.
+var stdin = bufio.NewReader(os.Stdin)
+
 func prompt(in *bufio.Reader, label, def, example string) string {
 	switch {
 	case def != "":
@@ -498,7 +502,7 @@ func readSecret(label string) (string, error) {
 	fmt.Print(label)
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		s, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		s, err := stdin.ReadString('\n')
 		if err != nil && s == "" {
 			return "", err
 		}

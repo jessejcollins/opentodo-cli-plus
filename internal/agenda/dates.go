@@ -44,11 +44,15 @@ func ParseDate(s string, today time.Time) (string, bool) {
 	}
 	for _, layout := range []string{"01-02", "1-2", "01/02", "1/2"} {
 		if d, err := time.ParseInLocation(layout, s, today.Location()); err == nil {
-			d = time.Date(today.Year(), d.Month(), d.Day(), 0, 0, 0, 0, today.Location())
-			if DaysBetween(today, d) < 0 {
-				d = d.AddDate(1, 0, 0)
+			// The next time that day comes round, today included: 2-29
+			// waits for a leap year rather than becoming March 1st.
+			for y := today.Year(); y <= today.Year()+8; y++ {
+				next := time.Date(y, d.Month(), d.Day(), 0, 0, 0, 0, today.Location())
+				if next.Day() == d.Day() && DaysBetween(today, next) >= 0 {
+					return next.Format(time.DateOnly), true
+				}
 			}
-			return d.Format(time.DateOnly), true
+			return "", false
 		}
 	}
 	return "", false
