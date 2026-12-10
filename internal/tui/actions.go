@@ -427,7 +427,8 @@ func (m *Model) runUndo() tea.Cmd {
 	m.undo = m.undo[:len(m.undo)-1]
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		if err := u.run(ctx); err != nil {
-			return actionMsg{err: fmt.Errorf("undo %s: %w", u.desc, err)}
+			// Keep it, so u can try again once the server answers.
+			return actionMsg{err: fmt.Errorf("undo %s: %w (u tries again)", u.desc, err), keepUndo: &u}
 		}
 		return actionMsg{ok: "Undid " + u.desc}
 	})
@@ -482,7 +483,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 		switch {
 		case f.Due != nil:
 			where = agenda.DayTitle(f.Due.Date, now)
-		case f.ProjectID != nil && snap != nil:
+		case f.ProjectID != nil && snap != nil && snap.Projects[*f.ProjectID].Name != "":
 			where = "#" + snap.Projects[*f.ProjectID].Name
 		}
 		ok := "Added “" + draft.Title + "” · " + where

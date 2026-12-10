@@ -1435,3 +1435,22 @@ func TestNotesNewLineKeyFollowsTheTerminal(t *testing.T) {
 		t.Fatalf("notes = %q", got)
 	}
 }
+
+// An undo the server refuses is kept, so u can try it again.
+func TestFailedUndoCanBeTriedAgain(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Buy milk")
+	h.key("c")
+	h.srv.FailWrites(1)
+	h.key("u")
+	if h.serverTask("Buy milk")["completed_at"] == nil {
+		t.Fatal("the failed undo reopened the task")
+	}
+	if !strings.Contains(h.screen(), "u tries again") {
+		t.Errorf("no error, or no hint to try again:\n%s", h.screen())
+	}
+	h.key("u")
+	if h.serverTask("Buy milk")["completed_at"] != nil {
+		t.Fatal("the second u didn't reopen the task")
+	}
+}

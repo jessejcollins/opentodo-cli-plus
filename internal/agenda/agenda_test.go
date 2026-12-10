@@ -451,3 +451,14 @@ func TestSearchByProject(t *testing.T) {
 		t.Errorf("ProjectsMatching() = %s", got)
 	}
 }
+
+// A month and day is the next time that day comes round, today included:
+// February 29th waits for a leap year.
+func TestParseDateNextLeapDay(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	for in, want := range map[string]string{"2-29": "2028-02-29", "02/29": "2028-02-29", "12-02": "2026-12-02", "12-01": "2027-12-01"} {
+		if got, ok := ParseDate(in, now); !ok || got != want {
+			t.Errorf("ParseDate(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+}

@@ -356,7 +356,7 @@ three tasks in a row. A move that takes a task out of its section (from
 Overdue to today, or to another day in Upcoming) also leaves the selection
 where it was, on the next task. The list refreshes once the server has confirmed. If
 something fails, the error shows in red at the bottom and the task is left as
-it was.
+it was. An undo that fails stays on the list, so `u` can try it again.
 
 ### The views
 
@@ -723,7 +723,7 @@ shows it under its name (`⚑ due Dec 11`, red once the day has come). Press
   | `today`, `tomorrow`               | that day                                 |
   | `fri`, `friday`, `next fri`       | the next Friday                          |
   | `+3`, `+3d`, `+2w`                | 3 days or 2 weeks from today             |
-  | `12-24`, `12/24`, `2026-12-24`    | that date (this year's, or next year's)  |
+  | `12-24`, `12/24`, `2026-12-24`    | that date, the next time it comes round  |
   | `none`                            | no deadline                              |
 
 - The line under the prompt shows how otclip reads what you typed, or why it

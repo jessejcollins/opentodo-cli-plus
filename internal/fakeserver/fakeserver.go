@@ -48,6 +48,17 @@ type Server struct {
 	// Writes holds the body of every POST and PATCH, for tests that check
 	// what left the client.
 	Writes []string
+	// failWrites is how many of the next changes (POST, PATCH, DELETE) fail,
+	// as a server that is down would; see FailWrites.
+	failWrites int
+}
+
+// FailWrites makes the next n changes fail with 503, as a server that is
+// down would, for tests of what the client does then.
+func (s *Server) FailWrites(n int) {
+	s.mu.Lock()
+	s.failWrites = n
+	s.mu.Unlock()
 }
 
 // Options configure the fake.
@@ -296,6 +307,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Bearer "+Token {
 		fail(w, 401, "unauthorized", "")
 		return
+	}
+	if r.Method != http.MethodGet {
+		s.mu.Lock()
+		down := s.failWrites > 0
+		if down {
+			s.failWrites--
+		}
+		s.mu.Unlock()
+		if down {
+			fail(w, 503, "unavailable", "the server is down")
+			return
+		}
 	}
 	var body map[string]any
 	if r.Method == http.MethodPost || r.Method == http.MethodPatch {
