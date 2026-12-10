@@ -118,7 +118,8 @@ func TestParseEstimate(t *testing.T) {
 	if r.Fields.Estimate != nil || r.Fields.Due == nil || r.Fields.Due.Date != "2026-12-19" {
 		t.Errorf("+2w: estimate %v, due %+v", r.Fields.Estimate, r.Fields.Due)
 	}
-	for _, in := range []string{"Add +30mg of salt", "Score was +2 hours ago", "Too long +200h"} {
+	// "+2" alone is two minutes, as in OpenTodo; "+2 hours" is not a length.
+	for _, in := range []string{"Add +30mg of salt", "Score was 2 hours ago", "Too long +200h"} {
 		if r := Parse(in, now, projects, labels); r.Fields.Estimate != nil || r.Title != in {
 			t.Errorf("Parse(%q) = %q with estimate %v", in, r.Title, r.Fields.Estimate)
 		}
@@ -180,5 +181,98 @@ func TestParseEvening(t *testing.T) {
 		if r := Parse(in, now, projects, labels); r.Fields.Evening != nil || r.Title != in {
 			t.Errorf("Parse(%q) = %q, evening %v", in, r.Title, r.Fields.Evening)
 		}
+	}
+}
+
+func TestParseSymbolsLikeOpenTodo(t *testing.T) {
+	projects := []Name{
+		{ID: "p1", Name: "Family"},
+		{ID: "p2", Name: "Home Garden"},
+		{ID: "p3", Name: "Home"},
+		{ID: "p4", Name: "Docs", ParentID: "p3"},
+		{ID: "p5", Name: "Docs", ParentID: "p1"},
+		{ID: "p6", Name: "Travel"},
+	}
+	cases := []struct {
+		in, title, project string
+	}{
+		{"Pack #trav", "Pack", "p6"},        // a unique prefix
+		{"Weed #homegarden", "Weed", "p2"},  // spaces ignored
+		{"Rake #Home", "Rake", "p3"},        // the exact name wins over the prefix
+		{"Fix #ho", "Fix #ho", ""},          // a prefix of two projects stays
+		{"Scan #Home/Docs", "Scan", "p4"},   // a sub-project by path
+		{"Scan #family/docs", "Scan", "p5"}, // any case
+		{"Scan #Travel/Docs", "Scan #Travel/Docs", ""},
+		{"Plan #trav #family", "Plan #family", "p6"}, // the first project counts
+	}
+	for _, c := range cases {
+		r := Parse(c.in, now, projects, labels)
+		got := ""
+		if r.Fields.ProjectID != nil {
+			got = *r.Fields.ProjectID
+		}
+		if r.Title != c.title || got != c.project {
+			t.Errorf("Parse(%q) = %q in %q, want %q in %q", c.in, r.Title, got, c.title, c.project)
+		}
+	}
+}
+
+func TestParseEnergyPrefixes(t *testing.T) {
+	cases := map[string]string{"~d": "deep", "~me": "medium", "~L": "low", "~deep,": "deep", "~m": "medium"}
+	for in, want := range cases {
+		r := Parse("Draft "+in, now, nil, nil)
+		if r.Fields.Energy == nil || *r.Fields.Energy != want || r.Title != "Draft" {
+			t.Errorf("Parse(%q): energy %v, title %q", in, r.Fields.Energy, r.Title)
+		}
+	}
+	if r := Parse("Dinner for ~6 people", now, nil, nil); r.Fields.Energy != nil || r.Title != "Dinner for ~6 people" {
+		t.Errorf("~6: energy %v, title %q", r.Fields.Energy, r.Title)
+	}
+	if r := Parse("Draft ~low ~deep", now, nil, nil); *r.Fields.Energy != "deep" {
+		t.Errorf("the last energy counts, got %v", *r.Fields.Energy)
+	}
+}
+
+func TestParseEstimatesLikeOpenTodo(t *testing.T) {
+	cases := map[string]int{"+30": 30, "+30m": 30, "+45min": 45, "+2h": 120, "+1h30": 90, "+1.5h": 90, "45min": 45, "2h": 120, "+2h,": 120}
+	for in, want := range cases {
+		r := Parse("Write "+in, now, nil, nil)
+		if r.Fields.Estimate == nil || *r.Fields.Estimate != want || r.Title != "Write" {
+			t.Errorf("Parse(%q): estimate %v, title %q", in, r.Fields.Estimate, r.Title)
+		}
+	}
+	for _, in := range []string{"Write 30m", "Write 1h30", "Write +0", "Write +10081"} {
+		if r := Parse(in, now, nil, nil); r.Fields.Estimate != nil {
+			t.Errorf("Parse(%q): estimate %d, want none", in, *r.Fields.Estimate)
+		}
+	}
+	if r := Parse("Later +3d", now, nil, nil); r.Fields.Estimate != nil || r.Fields.Due == nil || r.Fields.Due.Date != "2026-12-08" {
+		t.Errorf("+3d is a date: %+v", r.Fields)
+	}
+}
+
+func TestParseQuotesKeepWords(t *testing.T) {
+	r := Parse(`Watch "Next Friday" tomorrow`, now, projects, labels)
+	if r.Title != "Watch Next Friday" || r.Fields.Due == nil || r.Fields.Due.Date != "2026-12-06" {
+		t.Errorf("title %q, due %+v", r.Title, r.Fields.Due)
+	}
+	r = Parse(`Email "#Family @phone p1"`, now, projects, labels)
+	if r.Title != "Email #Family @phone p1" || r.Fields.ProjectID != nil || r.Fields.Labels != nil || r.Fields.Priority != nil {
+		t.Errorf("quoted tokens were read: %q %+v", r.Title, r.Fields)
+	}
+	r = Parse(`Buy 2" nails p2`, now, projects, labels)
+	if r.Title != `Buy 2" nails` || r.Fields.Priority == nil {
+		t.Errorf("an unpaired quote: %q %+v", r.Title, r.Fields)
+	}
+}
+
+func TestParseTrailingCommas(t *testing.T) {
+	r := Parse("Call Ana p2, @phone,", now, projects, labels)
+	if r.Title != "Call Ana" || r.Fields.Priority == nil || *r.Fields.Priority != 2 || len(r.Fields.Labels) != 1 || r.Fields.Labels[0].ID != "l1" {
+		t.Errorf("title %q, fields %+v", r.Title, r.Fields)
+	}
+	r = Parse("Call p1 p3", now, projects, labels)
+	if r.Title != "Call p3" || *r.Fields.Priority != 1 {
+		t.Errorf("the first priority counts: %q %d", r.Title, *r.Fields.Priority)
 	}
 }

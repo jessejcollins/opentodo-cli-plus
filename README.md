@@ -429,18 +429,29 @@ knows the full grammar. On an **encrypted** account it uses
 a built-in parser instead, because sending the line to the server would
 reveal the title. The built-in parser understands:
 
-| You type                                                                   | Meaning                                        |
-| -------------------------------------------------------------------------- | ---------------------------------------------- |
-| `p1` … `p4`                                                                | priority                                       |
-| `~deep` `~medium` `~low`                                                   | the energy the task asks for                   |
-| `+30m` `+45min` `+2h` `+1h30` `+1.5h`                                      | the estimate (`+3d` and `+2w` are dates)       |
-| `#project`                                                                 | an existing project (`-` and `_` match spaces) |
-| `@label`                                                                   | a label, created if it doesn't exist           |
-| `every …`                                                                  | a repeat rule, to the end of the line          |
-| `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title              |
-| `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                       |
-| `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                     |
-| `tonight` `this evening`                                                   | [This Evening](#this-evening), today           |
+| You type                                                                   | Meaning                                                                 |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `p1` … `p4`                                                                | priority                                                                |
+| `~deep` `~medium` `~low`, or any start of them (`~d`, `~me`, `~L`)         | the energy the task asks for                                            |
+| `+30` `+30m` `+45min` `+2h` `+1h30` `+1.5h`, and `45min` `2h`              | the estimate; `+30` is minutes (`+3d` and `+2w` are dates)              |
+| `#project`                                                                 | an existing project: its name, or the start of one (`#trav`)            |
+| `#Home/Docs`                                                               | the sub-project *Docs* of *Home*                                        |
+| `@label`                                                                   | a label, created if it doesn't exist                                    |
+| `every …`                                                                  | a repeat rule, to the end of the line                                   |
+| `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title                                       |
+| `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                                                |
+| `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                                              |
+| `tonight` `this evening`                                                   | [This Evening](#this-evening), today                                    |
+| `"Next Friday"`                                                            | words in double quotes stay in the title as typed, without the quotes   |
+
+As in OpenTodo:
+
+- A project name ignores case, spaces, `-` and `_` (`#homegarden` and
+  `#home-garden` both find *Home Garden*). The start of a name works when
+  only one project starts that way; otherwise the word stays in the title.
+- The first priority, project or estimate on the line counts, and a second
+  one stays in the title. The last energy counts.
+- A comma or semicolon after a word is fine: `Call Ana p2, @phone`.
 
 Set `quick_add` to `"server"` or `"local"` to choose yourself.
 
@@ -676,7 +687,8 @@ the next one by how much you have. Press `Y` on a task to set its level:
 - The task then shows `↯ deep`, `↯ medium` or `↯ low` under its name, and
   `enter` lists the level in its details. **None** takes it off.
 - `u` puts the old level back.
-- In quick-add, `~deep`, `~medium` or `~low` sets it as you type the task.
+- In quick-add, `~deep`, `~medium` or `~low` (or just `~d`, `~m`, `~l`) sets
+  it as you type the task.
 - A [saved view](#saved-views) can filter by it: `energy: low & today` lists
   today's easy wins.
 
@@ -702,8 +714,8 @@ estimate) on a task to set or change it:
 - The line under the prompt shows how otclip reads what you typed, or why it
   can't be saved. An estimate is 7 days at most.
 - `esc` leaves the estimate as it was, and `u` puts the old one back.
-- In quick-add, write the estimate after a `+`, with its unit: `+30m`, `+2h`,
-  `+1h30`.
+- In quick-add, write the estimate after a `+`: `+30` (minutes), `+30m`,
+  `+2h`, `+1h30`. `45min` and `2h` work without the `+`.
 
 OpenTodo's calendar draws a task that has a due time as a block of this
 length.
