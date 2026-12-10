@@ -930,7 +930,7 @@ func TestSubtaskViewDoneWhileSavingShowsDone(t *testing.T) {
 	// so a completed subtask can still be marked "✓ done".
 	m := h.model()
 	id, _ := h.srv.TaskByTitle("Book flights")
-	m.pending[id] = "✓ done"
+	m.pending[id] = pendingRow{kind: effDone, label: "✓ done"}
 	m.rebuild()
 	h.m = m
 	for _, row := range strings.Split(h.screen(), "\n") {
@@ -939,7 +939,7 @@ func TestSubtaskViewDoneWhileSavingShowsDone(t *testing.T) {
 		}
 	}
 	// Reopening one is what the open circle is for.
-	m.pending[id] = "○ reopening"
+	m.pending[id] = pendingRow{kind: effReopen, label: "○ reopening"}
 	m.rebuild()
 	h.m = m
 	if !strings.Contains(h.screen(), "○  Book flights") {

@@ -22,17 +22,22 @@ func (m *Model) toggleEvening(t api.Task) tea.Cmd {
 		// Evening is a part of the day of its own: no morning or afternoon.
 		fields["day_part"], old["day_part"] = nil, orNull(t.DayPart)
 	}
-	pending, ok := "☾", "Put "+quote(t)+" in This Evening"
+	pending, ok := "☾ evening", "Put "+quote(t)+" in This Evening"
+	// Due today, it changes group in Today: it moves.
+	kind := effEdit
+	if t.Due != nil && t.Due.Date == m.today().Format(time.DateOnly) {
+		kind = effMove
+	}
 	switch {
 	case !on:
-		pending, ok = "☀", "Took "+quote(t)+" out of This Evening"
+		pending, ok = "☀ today", "Took "+quote(t)+" out of This Evening"
 	case t.Due == nil:
 		ok += " (it shows there once it has a date)"
 	case t.Due.Date != m.today().Format(time.DateOnly):
 		ok += ", for its day"
 	}
 	st := m.st
-	return m.run(t.ID, pending, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, kind, pending, func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
 			return actionMsg{err: fmt.Errorf("this evening: %w", err)}
 		}

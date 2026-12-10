@@ -234,7 +234,11 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	t := l.task
 	now := m.today()
 	today := now.Format(time.DateOnly)
-	pendingLabel, pending := m.pending[t.ID]
+	pr, pending := m.pending[t.ID]
+	kind := effect(-1) // nothing on its way
+	if pending {
+		kind = pr.kind
+	}
 
 	bar := "  "
 	if selected {
@@ -242,17 +246,19 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	}
 	box := prioColor[clampPrio(t.Priority)].Render("○")
 	done := t.CompletedAt != nil
-	if done || pending && strings.HasPrefix(pendingLabel, "✓") {
+	switch {
+	case kind == effDelete:
+		box = sGone.UnsetStrikethrough().Render("✗")
+	case kind == effReopen:
+		box = prioColor[clampPrio(t.Priority)].Render("○")
+	case done, kind == effDone:
 		box = sOK.Render("✓")
-	}
-	if done && pending && strings.HasPrefix(pendingLabel, "○") {
-		box = prioColor[clampPrio(t.Priority)].Render("○") // being reopened
 	}
 
 	// When: on the title line, at the right; the repeat marker leads.
 	var when []string
 	if pending {
-		when = append(when, sPending.Render(pendingLabel))
+		when = append(when, m.effectLabel(pr))
 	}
 	switch {
 	case t.IsSeries():
@@ -344,7 +350,11 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	right := strings.Join(when, "  ")
 	style := func(title string) string {
 		switch {
-		case pending, done && !selected:
+		case kind == effDelete:
+			return sGone.Render(title)
+		case kind == effMove:
+			return sMoving.Render(title)
+		case kind == effDone, done && !selected && kind != effReopen:
 			return sDone.Render(title)
 		case selected:
 			return sSelected.Render(title)

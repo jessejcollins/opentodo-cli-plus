@@ -42,6 +42,10 @@ type Options struct {
 	// SaveSetting keeps a setting changed in the settings screen (its key
 	// and value as the config file has them). nil keeps it for this run only.
 	SaveSetting func(key, value string) error
+	// EffectTime is how long a changed task's row shows the change at least
+	// (a completion, a deletion) before the list is drawn again; a move shows
+	// it for 5/3 as long. Zero redraws as soon as the server has answered.
+	EffectTime time.Duration
 }
 
 type viewKind int
@@ -179,7 +183,8 @@ type Model struct {
 	loadGen      int
 	reloadQueued bool
 	inflight     int
-	pending      map[string]string
+	pending      map[string]pendingRow
+	frame        int // advances with the spinner: row effects move with it
 
 	mode       mode
 	target     api.Task
@@ -223,7 +228,7 @@ func New(opt Options) Model {
 		spin:    spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(cMagenta))),
 		input:   ti,
 		notes:   newNotesEditor(),
-		pending: map[string]string{},
+		pending: map[string]pendingRow{},
 		width:   80,
 		height:  24,
 		loading: true,
@@ -362,7 +367,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(msg)
+		m.frame++
 		return m, cmd
+
+	case effectDoneMsg:
+		if m.inflight > 0 {
+			m.reloadQueued = true
+			return m, nil
+		}
+		return m, m.reloadAfterEffects()
 
 	case loadedMsg:
 		if msg.gen != m.loadGen {
@@ -420,7 +433,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if m.inflight == 0 {
-			cmds = append(cmds, m.load())
+			cmds = append(cmds, m.reloadAfterEffects())
 		} else {
 			m.reloadQueued = true
 		}

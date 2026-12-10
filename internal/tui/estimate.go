@@ -64,7 +64,7 @@ func (m *Model) setEstimate(t api.Task, minutes int) tea.Cmd {
 	if minutes == 0 {
 		pending, ok = "◷ none", "No estimate for "+quote(t)
 	}
-	return m.run(t.ID, pending, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, pending, func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"estimate_minutes": value(minutes)}); err != nil {
 			return actionMsg{err: fmt.Errorf("set estimate: %w", err)}
 		}

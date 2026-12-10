@@ -108,7 +108,7 @@ func (m *Model) setEnergy(t api.Task, level string) tea.Cmd {
 	if level == "" {
 		pending, ok = "↯ none", "No energy level for "+quote(t)
 	}
-	return m.run(t.ID, pending, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, pending, func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"energy": value(level)}); err != nil {
 			return actionMsg{err: fmt.Errorf("set energy: %w", err)}
 		}

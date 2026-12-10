@@ -18,10 +18,11 @@ import (
 
 const actionTimeout = 30 * time.Second
 
-// run marks t as pending with label and performs fn in the background.
-func (m *Model) run(id, label string, fn func(ctx context.Context) actionMsg) tea.Cmd {
+// run marks t as pending, with the effect of kind and label, and performs
+// fn in the background.
+func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Context) actionMsg) tea.Cmd {
 	if id != "" {
-		m.pending[id] = label
+		m.pending[id] = pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame}
 	}
 	m.inflight++
 	return func() tea.Msg {
@@ -47,8 +48,8 @@ func quote(t api.Task) string {
 func (m *Model) complete(t api.Task) tea.Cmd {
 	// Tasks already being completed are left to the action doing it.
 	skip := map[string]bool{}
-	for id, label := range m.pending {
-		if strings.HasPrefix(label, "✓") {
+	for id, p := range m.pending {
+		if p.kind == effDone {
 			skip[id] = true
 		}
 	}
@@ -57,7 +58,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		for _, sub := range m.snap.Descendants(t.ID) {
 			if sub.CompletedAt == nil && !skip[sub.ID] {
 				leaving[sub.ID] = true
-				m.pending[sub.ID] = "✓ done"
+				m.pending[sub.ID] = pendingRow{kind: effDone, label: "✓ done", since: time.Now()}
 			}
 		}
 	}
@@ -65,7 +66,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 	parent, askParent := m.lastSubtaskOf(t, skip)
 
 	st, snap, now := m.st, m.snap, m.today()
-	cmd := m.run(t.ID, "✓ done", func(ctx context.Context) actionMsg {
+	cmd := m.run(t.ID, effDone, "✓ done", func(ctx context.Context) actionMsg {
 		res, err := st.Complete(ctx, snap, t, skip)
 		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("complete %s: %w", quote(t), err)}
@@ -156,7 +157,7 @@ func (m *Model) moveTo(t api.Task, w agenda.When) tea.Cmd {
 		shiftSeries(t, date, fields, old)
 	}
 	st := m.st
-	return m.run(t.ID, "→ "+strings.TrimSpace(dayName+" "+w.Time), func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effMove, strings.TrimSpace(dayName+" "+w.Time), func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
 			var e *api.Error
 			if errors.As(err, &e) && e.Code == "series_date_taken" {
@@ -318,7 +319,7 @@ func (m *Model) skip(t api.Task) tea.Cmd {
 	if t.Due != nil {
 		oldDue = *t.Due
 	}
-	return m.run(t.ID, "↷ skipped", func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effMove, "↷ next", func(ctx context.Context) actionMsg {
 		res, err := st.API.SkipOccurrence(ctx, seriesID, date)
 		if err != nil {
 			return actionMsg{err: fmt.Errorf("skip %s: %w", quote(t), err)}
@@ -346,7 +347,7 @@ func (m *Model) setPriority(t api.Task, p int) tea.Cmd {
 	if old < 1 || old > 4 {
 		old = 4
 	}
-	return m.run(t.ID, fmt.Sprintf("p%d", p), func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, fmt.Sprintf("p%d", p), func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"priority": p}); err != nil {
 			return actionMsg{err: fmt.Errorf("set priority: %w", err)}
 		}
@@ -382,7 +383,7 @@ func (m *Model) toggleFocus(t api.Task) tea.Cmd {
 	m.rebuild()
 	st := m.st
 	// No pending mark: the task is already shown where it goes.
-	return m.run("", "", func(ctx context.Context) actionMsg {
+	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		if err := st.SetFocus(ctx, day, next); err != nil {
 			return actionMsg{err: fmt.Errorf("today’s focus: %w", err)}
 		}
@@ -397,11 +398,11 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 	leaving := map[string]bool{t.ID: true}
 	for _, sub := range m.snap.Descendants(t.ID) {
 		leaving[sub.ID] = true
-		m.pending[sub.ID] = "✗ deleting"
+		m.pending[sub.ID] = pendingRow{kind: effDelete, label: "✗ deleting", since: time.Now()}
 	}
 	m.stepOff(leaving)
 	st, snap := m.st, m.snap
-	return m.run(t.ID, "✗ deleting", func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effDelete, "✗ deleting", func(ctx context.Context) actionMsg {
 		res, err := st.Delete(ctx, snap, t)
 		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("delete %s: %w", quote(t), err)}
@@ -424,7 +425,7 @@ func (m *Model) runUndo() tea.Cmd {
 	}
 	u := m.undo[len(m.undo)-1]
 	m.undo = m.undo[:len(m.undo)-1]
-	return m.run("", "", func(ctx context.Context) actionMsg {
+	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		if err := u.run(ctx); err != nil {
 			return actionMsg{err: fmt.Errorf("undo %s: %w", u.desc, err)}
 		}
@@ -442,7 +443,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 	// whichever list it was opened from.
 	forToday := m.view == viewToday && !m.viewOn
 	server := m.opt.ServerQuickAdd
-	return m.run("", "", func(ctx context.Context) actionMsg {
+	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		var draft store.Draft
 		switch {
 		case pv != nil && pv.line == line && pv.err == nil:

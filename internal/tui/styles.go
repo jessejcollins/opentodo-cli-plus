@@ -19,6 +19,7 @@ var (
 
 	sApp, sBrand, sTab, sTabActive, sRule, sDim, sGroup, sOverdue, sFocusHead, sCount lipgloss.Style
 	sBar, sSelected, sTime, sProject, sLabel, sRecur, sLate, sDone, sPending, sOK     lipgloss.Style
+	sGone, sMoving                                                                    lipgloss.Style
 	sErr, sPrompt, sChip, sDetails, sKey, sEmpty                                      lipgloss.Style
 
 	// Shortcut bar: each key drawn as a small coloured keycap, then its action.
@@ -101,6 +102,8 @@ func applyTheme(t Theme) {
 	sLate = lipgloss.NewStyle().Foreground(cRed)
 	sDone = lipgloss.NewStyle().Foreground(cDim).Strikethrough(true)
 	sPending = lipgloss.NewStyle().Foreground(cGreen).Italic(true)
+	sGone = lipgloss.NewStyle().Foreground(cRed).Strikethrough(true)
+	sMoving = lipgloss.NewStyle().Foreground(cDim).Italic(true)
 	sOK = lipgloss.NewStyle().Foreground(cGreen)
 	sErr = lipgloss.NewStyle().Foreground(cRed).Bold(true)
 	sPrompt = lipgloss.NewStyle().Foreground(cMagenta).Bold(true)
