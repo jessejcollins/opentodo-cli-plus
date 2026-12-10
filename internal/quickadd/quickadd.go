@@ -6,11 +6,14 @@
 //		Call mom tomorrow 4pm p1 #Family @phone every week
 //
 //	  - p1..p4            priority
-//	  - #project          an existing project (case-insensitive; - and _ match spaces)
+//	  - #project          an existing project: case-insensitive, spaces, - and _
+//	                      ignored, an exact name or else a unique prefix;
+//	                      #Parent/Child names a sub-project
 //	  - @label            a label (created when it does not exist)
-//	  - ~deep ~medium ~low the energy the task asks for
-//	  - +30m +2h +1h30    an estimate (with its unit: +3d and +2w are dates)
+//	  - ~deep ~medium ~low the energy the task asks for, or any start of it (~d)
+//	  - +30 +30m +2h +1h30 45min 2h   an estimate (+3d and +2w are dates)
 //	  - every …           a recurrence rule, to the end of the line (the server validates it)
+//	  - "quoted words"    kept in the title as typed, without the quotes
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
 //	    2026-12-24, 4pm, 4:30pm, 16:00, optionally after "at" or "on"
 //	  - by <date>, deadline <date>   the deadline, after the date if there is one
@@ -18,19 +21,25 @@
 package quickadd
 
 import (
+	"fmt"
+	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
-// Name is a project or label the parser can match.
+// Name is a project or label the parser can match. ParentID is the project a
+// sub-project belongs to, for #Parent/Child.
 type Name struct {
-	ID   string
-	Name string
+	ID       string
+	Name     string
+	ParentID string
 }
 
 // Result is a parsed line.
@@ -42,14 +51,16 @@ type Result struct {
 
 var prioRe = regexp.MustCompile(`^(?i)p([1-4])$`)
 
-// estimateRe is an estimate: + and a length with its unit, such as +30m,
-// +45min, +2h, +1h30 or +1.5h. A bare number (+3) is left to the date.
-var estimateRe = regexp.MustCompile(`^\+\d*[.,]?\d+(m|min|mins|h|hr|hrs)\d{0,2}m?$`)
+// quoted marks a word typed inside double quotes: it matches nothing and
+// stays in the title as typed.
+const quoted = "\x00"
 
 // Parse reads line at now, matching #project and @label against the given names.
+// As in OpenTodo, the first priority, project or estimate counts and a second
+// one stays in the title; the last energy counts.
 func Parse(line string, now time.Time, projects, labels []Name) Result {
 	var r Result
-	words := strings.Fields(line)
+	words := tokenize(line)
 	keep := make([]string, 0, len(words))
 	evening := false
 
@@ -57,8 +68,10 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		w := words[i]
 		lw := strings.ToLower(w)
 		switch {
+		case strings.HasPrefix(w, quoted):
+			keep = append(keep, w)
 		case lw == "every" && i+1 < len(words):
-			rule := strings.Join(words[i:], " ")
+			rule := strings.ReplaceAll(strings.Join(words[i:], " "), quoted, "")
 			r.Fields.Recurrence = &rule
 			r.Chips = append(r.Chips, chip("recurrence", rule))
 			i = len(words)
@@ -68,32 +81,30 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 			}
 			evening = true
 			r.Chips = append(r.Chips, chip("evening", "This Evening"))
-		case prioRe.MatchString(w):
-			p, _ := strconv.Atoi(w[1:])
+		case r.Fields.Priority == nil && prioRe.MatchString(trimPunct(w)):
+			p, _ := strconv.Atoi(trimPunct(w)[1:])
 			r.Fields.Priority = &p
-			r.Chips = append(r.Chips, chip("priority", strings.ToUpper(w)))
-		case lw == "~deep" || lw == "~medium" || lw == "~low":
-			level := lw[1:]
+			r.Chips = append(r.Chips, chip("priority", fmt.Sprintf("P%d", p)))
+		case energyOf(w) != "":
+			level := energyOf(w)
 			r.Fields.Energy = &level
-			r.Chips = append(r.Chips, chip("energy", lw))
-		case estimateRe.MatchString(lw):
-			if n, ok := agenda.ParseDuration(lw); ok && n <= agenda.MaxEstimate {
-				r.Fields.Estimate = &n
-				r.Chips = append(r.Chips, chip("estimate", w))
+			r.Chips = append(r.Chips, chip("energy", "~"+level))
+		case r.Fields.Estimate == nil && durationOf(w) > 0:
+			n := durationOf(w)
+			r.Fields.Estimate = &n
+			r.Chips = append(r.Chips, chip("estimate", trimPunct(w)))
+		case r.Fields.ProjectID == nil && len(w) > 1 && w[0] == '#':
+			if p, ok := matchProject(w[1:], projects); ok {
+				r.Fields.ProjectID = &p.ID
+				r.Chips = append(r.Chips, chip("project", "#"+p.Name))
 			} else {
 				keep = append(keep, w)
 			}
-		case len(w) > 1 && w[0] == '#':
-			if id, name, ok := match(w[1:], projects); ok {
-				r.Fields.ProjectID = &id
-				r.Chips = append(r.Chips, chip("project", "#"+name))
-			} else {
-				keep = append(keep, w)
-			}
-		case len(w) > 1 && w[0] == '@':
-			id, name, ok := match(w[1:], labels)
+		case len(trimPunct(w)) > 1 && w[0] == '@':
+			token := trimPunct(w)[1:]
+			id, name, ok := match(token, labels)
 			if !ok {
-				name = w[1:]
+				name = token
 			}
 			r.Fields.Labels = append(r.Fields.Labels, api.QuickAddLabel{ID: id, Name: name})
 			r.Chips = append(r.Chips, chip("label", "@"+name))
@@ -164,8 +175,208 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		}
 		r.Chips = append([]api.QuickAddChip{chip("due", label)}, r.Chips...)
 	}
-	r.Title = strings.Join(keep, " ")
+	r.Title = strings.ReplaceAll(strings.Join(keep, " "), quoted, "")
 	return r
+}
+
+// tokenize splits line into words. A balanced pair of double quotes keeps
+// the words between them as typed: each is marked with quoted, and the
+// quotes go. An unpaired quote is an ordinary character.
+func tokenize(line string) []string {
+	var marks []int
+	for i, c := range line {
+		if c == '"' {
+			marks = append(marks, i)
+		}
+	}
+	pair := map[int]bool{}
+	for k := 0; k+1 < len(marks); k += 2 {
+		pair[marks[k]], pair[marks[k+1]] = true, true
+	}
+	var words []string
+	var cur strings.Builder
+	inQuote := false
+	flush := func() {
+		if cur.Len() > 0 {
+			w := cur.String()
+			if inQuote {
+				w = quoted + w
+			}
+			words = append(words, w)
+			cur.Reset()
+		}
+	}
+	for i, c := range line {
+		switch {
+		case pair[i]:
+			flush()
+			inQuote = !inQuote
+		case unicode.IsSpace(c):
+			flush()
+		default:
+			cur.WriteRune(c)
+		}
+	}
+	flush()
+	return words
+}
+
+// trimPunct drops a comma or semicolon typed after a token ("@call,").
+func trimPunct(s string) string { return strings.TrimRight(s, ",;") }
+
+// energyOf reads ~deep, ~medium, ~low or any start of them (~d, ~me, ~L),
+// or returns "" (so "~6 people" stays text).
+func energyOf(w string) string {
+	w = strings.ToLower(trimPunct(w))
+	if len(w) < 2 || w[0] != '~' {
+		return ""
+	}
+	for _, level := range []string{"deep", "medium", "low"} {
+		if strings.HasPrefix(level, w[1:]) {
+			return level
+		}
+	}
+	return ""
+}
+
+var (
+	durHRe   = regexp.MustCompile(`^(\d+(?:[.,]\d+)?)h(?:(\d{1,2})(?:m|min)?)?$`)
+	durMRe   = regexp.MustCompile(`^(\d+)(m|min|mins|minutes)$`)
+	durNumRe = regexp.MustCompile(`^\d+$`)
+)
+
+// durationOf reads an estimate in minutes as OpenTodo does, or returns 0:
+// +30 (minutes), +30m, +45min, +2h, +1h30, +1.5h, and without the plus 45min
+// and 2h. +3d and +2w are left to the date.
+func durationOf(w string) int {
+	t := strings.ToLower(trimPunct(w))
+	plus := strings.HasPrefix(t, "+")
+	body := strings.TrimPrefix(t, "+")
+	minutes := -1.0
+	if m := durHRe.FindStringSubmatch(body); m != nil {
+		hours, _ := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
+		mins := 0.0
+		if m[2] != "" {
+			v, _ := strconv.Atoi(m[2])
+			mins = float64(v)
+		}
+		if mins > 59 || !plus && m[2] != "" {
+			return 0
+		}
+		minutes = math.Round(hours*60 + mins)
+	} else if m := durMRe.FindStringSubmatch(body); m != nil {
+		if !plus && m[2] == "m" {
+			return 0 // "30m" alone is too easily something else
+		}
+		v, _ := strconv.Atoi(m[1])
+		minutes = float64(v)
+	} else if plus && durNumRe.MatchString(body) {
+		v, _ := strconv.Atoi(body)
+		minutes = float64(v)
+	}
+	if minutes < 1 || minutes > agenda.MaxEstimate || minutes != math.Trunc(minutes) {
+		return 0
+	}
+	return int(minutes)
+}
+
+// foldProject compares project names as OpenTodo does: case, spaces, - and
+// _ ignored, so #homegarden and #home-garden both name "Home Garden".
+func foldProject(s string) string {
+	return strings.Map(func(c rune) rune {
+		if unicode.IsSpace(c) || c == '-' || c == '_' {
+			return -1
+		}
+		return unicode.ToLower(c)
+	}, s)
+}
+
+// matchProject finds the project a #token names: an exact name (the
+// shallowest when several share it), otherwise the one project whose name
+// starts with the token. #Parent/Child names each step exactly.
+func matchProject(token string, projects []Name) (Name, bool) {
+	byID := make(map[string]Name, len(projects))
+	for _, p := range projects {
+		byID[p.ID] = p
+	}
+	if strings.Contains(token, "/") {
+		return matchProjectPath(strings.Split(token, "/"), projects, byID)
+	}
+	want := foldProject(token)
+	if want == "" {
+		return Name{}, false
+	}
+	var exact, prefix []Name
+	for _, p := range projects {
+		f := foldProject(p.Name)
+		if f == want {
+			exact = append(exact, p)
+		}
+		if strings.HasPrefix(f, want) {
+			prefix = append(prefix, p)
+		}
+	}
+	if len(exact) > 0 {
+		sort.SliceStable(exact, func(i, j int) bool {
+			di, dj := depth(exact[i], byID), depth(exact[j], byID)
+			if di != dj {
+				return di < dj
+			}
+			return exact[i].ID < exact[j].ID
+		})
+		return exact[0], true
+	}
+	if len(prefix) == 1 {
+		return prefix[0], true
+	}
+	return Name{}, false
+}
+
+// matchProjectPath matches #Home/Docs: the last part is the project, and
+// each part before it is the parent of the next, all exact names.
+func matchProjectPath(parts []string, projects []Name, byID map[string]Name) (Name, bool) {
+	for i := range parts {
+		parts[i] = foldProject(parts[i])
+		if parts[i] == "" {
+			return Name{}, false
+		}
+	}
+	var found []Name
+	for _, p := range projects {
+		cur, ok := p, true
+		for i := len(parts) - 1; i >= 0; i-- {
+			if !ok || foldProject(cur.Name) != parts[i] {
+				ok = false
+				break
+			}
+			if i > 0 {
+				cur, ok = byID[cur.ParentID]
+			}
+		}
+		if ok {
+			found = append(found, p)
+		}
+	}
+	if len(found) == 1 {
+		return found[0], true
+	}
+	return Name{}, false
+}
+
+// depth is how many parents a project has.
+func depth(p Name, byID map[string]Name) int {
+	n := 0
+	seen := map[string]bool{p.ID: true}
+	for p.ParentID != "" {
+		parent, ok := byID[p.ParentID]
+		if !ok || seen[parent.ID] {
+			break
+		}
+		seen[parent.ID] = true
+		p = parent
+		n++
+	}
+	return n
 }
 
 func chip(kind, text string) api.QuickAddChip { return api.QuickAddChip{Kind: kind, Text: text} }

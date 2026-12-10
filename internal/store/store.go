@@ -138,7 +138,11 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		p.Name = s.open(snap, "project", p.ID, "name", p.Name)
 		snap.Projects[p.ID] = p
 		if !p.Archived {
-			snap.ProjectNames = append(snap.ProjectNames, quickadd.Name{ID: p.ID, Name: p.Name})
+			name := quickadd.Name{ID: p.ID, Name: p.Name}
+			if p.ParentID != nil {
+				name.ParentID = *p.ParentID
+			}
+			snap.ProjectNames = append(snap.ProjectNames, name)
 		}
 	}
 	for _, l := range labels {
