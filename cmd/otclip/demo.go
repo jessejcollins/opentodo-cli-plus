@@ -110,6 +110,7 @@ func newDemo(o demoOptions) (*demo, error) {
 		RefreshInterval: 2 * time.Minute,
 		Version:         version,
 		Theme:           o.theme,
+		EffectTime:      effectTime,
 		// No update check and nowhere to save a setting: the demo keeps to
 		// itself.
 	}

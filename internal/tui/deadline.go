@@ -68,7 +68,7 @@ func (m *Model) setDeadline(t api.Task, date string) tea.Cmd {
 	if date == "" {
 		pending, ok = "⚑ none", "No deadline for "+quote(t)
 	}
-	return m.run(t.ID, pending, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, pending, func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"deadline": value(date)}); err != nil {
 			return actionMsg{err: fmt.Errorf("set deadline: %w", err)}
 		}

@@ -74,7 +74,7 @@ func (m *Model) setNotes(t api.Task, notes string) tea.Cmd {
 		ok = "Added notes to " + quote(t)
 	}
 	st, snap := m.st, m.snap
-	return m.run(t.ID, "✎", func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, "✎ notes", func(ctx context.Context) actionMsg {
 		if err := st.SetNotes(ctx, snap, t, notes); err != nil {
 			return actionMsg{err: fmt.Errorf("save the notes of %s: %w", quote(t), err)}
 		}

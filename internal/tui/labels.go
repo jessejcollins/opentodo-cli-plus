@@ -110,14 +110,14 @@ func (m *Model) toggleLabel(t api.Task, p pick) tea.Cmd {
 	undo := &undoEntry{desc: "labels of " + quote(t), run: func(ctx context.Context) error { return save(ctx, old) }}
 	if p.on {
 		rest := slices.DeleteFunc(slices.Clone(old), func(id string) bool { return id == p.id })
-		return m.run(t.ID, "− "+name, func(ctx context.Context) actionMsg {
+		return m.run(t.ID, effEdit, "− "+name, func(ctx context.Context) actionMsg {
 			if err := save(ctx, rest); err != nil {
 				return actionMsg{err: fmt.Errorf("remove %s from %s: %w", name, quote(t), err)}
 			}
 			return actionMsg{ok: "Removed " + name + " from " + quote(t), undo: undo}
 		})
 	}
-	return m.run(t.ID, "+ "+name, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effEdit, "+ "+name, func(ctx context.Context) actionMsg {
 		id, ok := p.id, "Added "+name+" to "+quote(t)
 		if p.create {
 			l, err := st.CreateLabel(ctx, p.name)

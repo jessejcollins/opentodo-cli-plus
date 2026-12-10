@@ -23,6 +23,11 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/update"
 )
 
+// effectTime is how long a changed task's row shows the change (a
+// completion, a deletion) before it goes where it now belongs; a move shows
+// its chevrons for 5/3 of it, three steps of a quarter of a second.
+const effectTime = 450 * time.Millisecond
+
 const usage = `otclip: a keyboard-driven terminal client for OpenTodo
 
 Usage:
@@ -212,6 +217,7 @@ func runTUI(cfgPath string) error {
 		UpdateURL:       update.DownloadURL,
 		Theme:           cfg.Theme,
 		SaveSetting:     func(key, value string) error { return config.Set(cfg.Path, key, value) },
+		EffectTime:      effectTime,
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err

@@ -148,7 +148,8 @@ func planEdit(t api.Task, d store.Draft, snap *store.Snapshot, today time.Time) 
 func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 	st, snap, now := m.st, m.snap, m.today()
 	server := m.opt.ServerQuickAdd
-	return m.run(t.ID, "✎", func(ctx context.Context) actionMsg {
+	kind, label := m.editEffect(t, line, pv)
+	return m.run(t.ID, kind, label, func(ctx context.Context) actionMsg {
 		var parsed previewState
 		switch {
 		case pv != nil && pv.line == line && pv.err == nil:
@@ -272,4 +273,25 @@ func orNull(p *string) any {
 		return nil
 	}
 	return *p
+}
+
+// editEffect is the row effect for saving line as t's edit: a move when the
+// line gives it another date or project, as far as can be told before the
+// server has read it, else a change in place.
+func (m *Model) editEffect(t api.Task, line string, pv *previewState) (effect, string) {
+	var d store.Draft
+	switch {
+	case pv != nil && pv.line == line && pv.err == nil:
+		d = pv.draft
+	case !m.opt.ServerQuickAdd:
+		d = parseEditLocal(m.snap, line, m.today()).draft
+	default:
+		return effEdit, "✎"
+	}
+	if f := d.Fields; f.Due != nil {
+		return effMove, shortDate(f.Due.Date, m.today())
+	} else if f.ProjectID != nil && *f.ProjectID != currentProject(t) {
+		return effMove, m.projectName(f.ProjectID)
+	}
+	return effEdit, "✎"
 }

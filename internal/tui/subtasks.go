@@ -95,7 +95,7 @@ func (m *Model) subtaskGroups() ([]agenda.Group, bool) {
 // reopen marks a completed subtask as not done; undo completes it again.
 func (m *Model) reopen(t api.Task) tea.Cmd {
 	st, when := m.st, *t.CompletedAt
-	return m.run(t.ID, "○ reopening", func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effReopen, "○ reopening", func(ctx context.Context) actionMsg {
 		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"completed_at": nil}); err != nil {
 			return actionMsg{err: fmt.Errorf("reopen %s: %w", quote(t), err)}
 		}

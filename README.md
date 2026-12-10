@@ -284,6 +284,21 @@ something isn't working.
 - The **selected task** has a bar at its left and a slightly different
   background, darker or lighter to suit your terminal's theme.
 - The circle's colour is the **priority**: red p1, yellow p2, blue p3, grey p4.
+- A task you change shows **what is happening to it** while otclip saves it,
+  then the list is drawn again with the task where it now belongs. A task
+  leaving its place shows it for a moment, even when the server answers at
+  once:
+  - **complete** (`c`): `✓`, and the title struck through;
+  - **move** to a day, a project or This Evening, or **skip** (`t`, `T`,
+    `m`, `p`, `s`, `E`, or `F2` with a date or `#project`): the title dims,
+    and `>`, then `>>`, then `>>>` point to where it goes (`>>> Tomorrow`),
+    a quarter of a second each;
+  - **delete** (`D`): a red `✗`, and the title struck through in red;
+  - a **change in place** (priority, labels, notes, estimate, energy,
+    deadline, title): the title stays, and the new value (`p2`,
+    `+ @errands`) shows at the right;
+  - **reopen** a completed subtask: an open circle again, and the title no
+    longer struck through.
 - The **bar** at the bottom shows each key as a coloured keycap, using the
   [Dracula](https://draculatheme.com) palette, or your
   [theme](#settings-and-themes)'s: green to complete, orange for

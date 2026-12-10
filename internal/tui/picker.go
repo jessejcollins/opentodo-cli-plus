@@ -105,7 +105,7 @@ func (m *Model) moveProject(t api.Task, p pick) tea.Cmd {
 		return m.flash(quote(t)+" is already in "+label, false)
 	}
 	st, snap := m.st, m.snap
-	return m.run(t.ID, "→ "+label, func(ctx context.Context) actionMsg {
+	return m.run(t.ID, effMove, label, func(ctx context.Context) actionMsg {
 		res, err := st.MoveToProject(ctx, snap, t, p.id)
 		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("move %s to %s: %w", quote(t), label, err)}
