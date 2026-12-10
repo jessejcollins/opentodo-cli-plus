@@ -1017,6 +1017,9 @@ otclip looks for the API token in this order and uses the first it finds:
 3. **`token`** in the config file. otclip writes the file readable only by
    you, and warns if that ever changes.
 
+`token_command` runs as you, so otclip won't run it from a config file that
+anyone else can change, and warns when your group can.
+
 This repository never contains a server address or token, and its
 `.gitignore` excludes config and key files.
 
@@ -1059,6 +1062,17 @@ turned off and on again, you'll need to run `otclip unlock` again.
 more than 10,000,000 iterations, or one older than the record it was unlocked
 from. A value it can't decrypt shows as `[Cannot decrypt]`.
 
+**Text from the server.** Titles, notes and names come from the server, and
+in a shared project from other people. Before showing or printing them,
+otclip removes the control characters a terminal would obey (escape
+sequences that could rewrite the screen, change the window title or write
+to your clipboard) and the invisible characters that can reverse how text
+reads. Titles and names are kept to one line.
+
+**Plain http.** otclip warns when the server's address is `http://` to
+another computer, since the API token would cross the network unencrypted,
+and it never follows a redirect from `https://` to `http://`.
+
 ## Troubleshooting
 
 | Problem                                           | What to do                                                                     |
@@ -1074,6 +1088,9 @@ from. A value it can't decrypt shows as `[Cannot decrypt]`.
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `Couldn't load your saved views`                  | your server may be older than saved views; the tasks still load without them   |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown; the file holds your token or key                        |
+| `… is plain http: your API token is sent unencrypted` | use an `https://` address; plain http is only safe to a server on this computer |
+| `the server redirected to …, which isn't https`   | the server sent otclip to plain http; fix the server, or use the address it should be |
+| `not running token_command: anyone can change …`  | run the `chmod` shown, so only you can change the config file and its folder   |
 | boxes or `?` instead of `○ ◔ ◑ ● ↻ ⚑ ◷ ↳ ≡`       | use a terminal font with Unicode symbols                                       |
 
 `otclip status` shows the config file in use, the server, your account, the

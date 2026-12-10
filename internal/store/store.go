@@ -19,6 +19,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/quickadd"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/safetext"
 )
 
 // CannotDecrypt is shown in place of a value that fails to decrypt.
@@ -207,7 +208,7 @@ func (s *Store) origin(snap *Snapshot, t *api.Task) *api.Origin {
 		if json.Unmarshal(raw, &sealed) != nil {
 			return nil
 		}
-		plain := s.open(snap, "task", t.ID, "origin", sealed)
+		plain := s.decrypt(snap, "task", t.ID, "origin", sealed)
 		if Unreadable(plain) {
 			return nil
 		}
@@ -217,10 +218,22 @@ func (s *Store) origin(snap *Snapshot, t *api.Task) *api.Origin {
 	if json.Unmarshal(raw, &o) != nil || o.Kind == "" {
 		return nil
 	}
+	api.Clean(&o)
 	return &o
 }
 
+// open decrypts a content value, and keeps what it shows from steering the
+// terminal (see safetext): notes keep their lines, everything else is one
+// line. Decrypted text is cleaned here, as the client only cleans what the
+// server sent, and plaintext is cleaned again for its single line.
 func (s *Store) open(snap *Snapshot, entity, id, field, value string) string {
+	if field == "description" {
+		return safetext.Text(s.decrypt(snap, entity, id, field, value))
+	}
+	return safetext.Line(s.decrypt(snap, entity, id, field, value))
+}
+
+func (s *Store) decrypt(snap *Snapshot, entity, id, field, value string) string {
 	if !e2ee.IsCiphertext(value) {
 		return value
 	}

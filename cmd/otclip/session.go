@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
@@ -70,6 +71,9 @@ func openSession(cfgPath string) (*session, error) {
 	// sync (today's focus).
 	if s.st.Device, err = pushsync.Open(c, pushsync.Path(filepath.Dir(cfg.Path), cfg.Server), cfg.Server); err != nil {
 		return nil, err
+	}
+	if api.Insecure(cfg.Server) {
+		s.warnings = append(s.warnings, insecureWarning(cfg.Server))
 	}
 	if cfg.QuickAdd == "server" && s.st.Encrypted() {
 		s.warnings = append(s.warnings, "quick_add = \"server\" sends new task titles to the server's parser in plaintext")

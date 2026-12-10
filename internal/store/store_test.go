@@ -481,3 +481,40 @@ func TestLoadWithoutSavedViews(t *testing.T) {
 		t.Error("the tasks didn't load")
 	}
 }
+
+// Text that would steer the terminal never reaches the screen: a title or
+// name with escape sequences, written by a collaborator or by the server,
+// whether stored as plaintext or encrypted.
+func TestLoadRemovesControlCharacters(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		_, st := setup(t, encrypted)
+		ctx := context.Background()
+		snap, err := st.Load(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		evil := "Pay \x1b]52;c;ZXZpbA==\x07rent\nnow"
+		created, _, err := st.Create(ctx, snap, Draft{Title: evil})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetNotes(ctx, snap, *created, "line one\r\nline two \x1b[2J"); err != nil {
+			t.Fatal(err)
+		}
+		snap, err = st.Load(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tk := range snap.Tasks {
+			if tk.ID != created.ID {
+				continue
+			}
+			if tk.Title != "Pay ]52;c;ZXZpbA==rent now" {
+				t.Errorf("encrypted=%v: title = %q", encrypted, tk.Title)
+			}
+			if tk.Description != "line one\nline two [2J" {
+				t.Errorf("encrypted=%v: notes = %q", encrypted, tk.Description)
+			}
+		}
+	}
+}
