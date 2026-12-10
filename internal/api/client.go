@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/safetext"
 )
 
 // Client talks to one OpenTodo server with a bearer token.
@@ -38,9 +41,39 @@ func New(serverURL, token, userAgent string) (*Client, error) {
 	return &Client{
 		base:      u.String(),
 		token:     token,
-		http:      &http.Client{Timeout: 20 * time.Second},
+		http:      &http.Client{Timeout: 20 * time.Second, CheckRedirect: keepHTTPS},
 		userAgent: userAgent,
 	}, nil
+}
+
+// keepHTTPS refuses a redirect from https to plain http. Go keeps the
+// Authorization header on a redirect to the same host, so following one
+// would send the API token unencrypted.
+func keepHTTPS(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("the server redirected to %s, which isn't https: refusing to send the API token there", req.URL.Host)
+	}
+	return nil
+}
+
+// Insecure reports whether serverURL is plain http to another computer, so
+// that the API token would cross the network unencrypted. http to this
+// computer (localhost, 127.0.0.1, ::1) is fine.
+func Insecure(serverURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(serverURL))
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	switch h := u.Hostname(); {
+	case h == "localhost", strings.HasSuffix(h, ".localhost"):
+		return false
+	default:
+		ip := net.ParseIP(h)
+		return ip == nil || !ip.IsLoopback()
+	}
 }
 
 // Error is an error answer from the server.
@@ -51,11 +84,13 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
+	// The message is the server's: keep it to one plain line.
+	msg, code := safetext.Line(e.Message), safetext.Line(e.Code)
 	switch {
-	case e.Message != "" && e.Code != "":
-		return fmt.Sprintf("%s (%s, HTTP %d)", e.Message, e.Code, e.Status)
-	case e.Message != "":
-		return fmt.Sprintf("%s (HTTP %d)", e.Message, e.Status)
+	case msg != "" && code != "":
+		return fmt.Sprintf("%s (%s, HTTP %d)", msg, code, e.Status)
+	case msg != "":
+		return fmt.Sprintf("%s (HTTP %d)", msg, e.Status)
 	default:
 		return fmt.Sprintf("HTTP %d", e.Status)
 	}
@@ -119,6 +154,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("decoding %s %s: %w", method, path, err)
 	}
+	Clean(out)
 	return nil
 }
 

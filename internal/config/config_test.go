@@ -238,3 +238,30 @@ func TestNothingToConnectWithIsASetupError(t *testing.T) {
 		t.Errorf("a bad value: %v", err)
 	}
 }
+
+// token_command runs as you, so it doesn't run from a config file anyone can
+// change, and a group-writable one gets a warning.
+func TestTokenCommandNeedsAPrivateConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("server = \"https://todo.example.com\"\ntoken_command = \"echo ot_x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvToken, "")
+	t.Setenv(EnvServer, "")
+	if _, err := Load(path); err != nil {
+		t.Fatalf("a private config: %v", err)
+	}
+	os.Chmod(path, 0o620)
+	r, err := Load(path)
+	if err != nil || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "group") {
+		t.Fatalf("a group-writable config: %v %v", err, r)
+	}
+	os.Chmod(path, 0o602)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "not running token_command") {
+		t.Fatalf("a world-writable config ran token_command: %v", err)
+	}
+}

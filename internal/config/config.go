@@ -110,6 +110,10 @@ func Write(path string, c Config) error {
 	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
 		return err
 	}
+	// WriteFile keeps the mode of a file that was already there.
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		return err
+	}
 	return os.Rename(tmp, path)
 }
 
@@ -228,6 +232,15 @@ func Load(path string) (*Resolved, error) {
 	case os.Getenv(EnvToken) != "":
 		r.Token = os.Getenv(EnvToken)
 	case c.TokenCommand != "":
+		// token_command runs as you: a config file someone else can change
+		// would let them run anything as you.
+		refuse, warn := othersCanWrite(path)
+		if refuse != "" {
+			return nil, errors.New(refuse)
+		}
+		if warn != "" {
+			r.Warnings = append(r.Warnings, warn)
+		}
 		tok, err := runTokenCommand(c.TokenCommand)
 		if err != nil {
 			return nil, err
@@ -279,6 +292,29 @@ func runTokenCommand(command string) (string, error) {
 		return "", errors.New("token_command printed nothing")
 	}
 	return tok, nil
+}
+
+// othersCanWrite checks who else can change the config file or its folder,
+// since token_command runs as you. When anyone can (world-writable), refuse
+// says why it won't run. When your group can, warn says so: on many systems
+// that group is you alone, so it still runs.
+func othersCanWrite(path string) (refuse, warn string) {
+	if runtime.GOOS == "windows" {
+		return "", ""
+	}
+	for _, p := range []string{path, filepath.Dir(path)} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		switch perm := fi.Mode().Perm(); {
+		case perm&0o002 != 0:
+			return fmt.Sprintf("not running token_command: anyone can change %s; run: chmod go-w %q", p, p), ""
+		case perm&0o020 != 0 && warn == "":
+			warn = fmt.Sprintf("token_command comes from %s, which your group can change; run: chmod g-w %q", p, p)
+		}
+	}
+	return "", warn
 }
 
 func checkPrivate(path string) string {

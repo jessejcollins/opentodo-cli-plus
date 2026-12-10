@@ -19,6 +19,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/safetext"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/update"
 )
@@ -260,6 +261,9 @@ func setup(cfgPath string) (ready bool, err error) {
 	if _, err := api.New(server, "", ""); err != nil {
 		return false, err
 	}
+	if api.Insecure(server) {
+		fmt.Println("warning: " + insecureWarning(server))
+	}
 
 	fmt.Println(`
 otclip needs an API token. Create one in OpenTodo under
@@ -428,6 +432,9 @@ func runStatus(cfgPath string) error {
 	}
 	fmt.Printf("config:     %s\n", cfg.Path)
 	fmt.Printf("server:     %s\n", cfg.Server)
+	if api.Insecure(cfg.Server) {
+		fmt.Printf("warning:    %s\n", insecureWarning(cfg.Server))
+	}
 	fmt.Printf("account:    %s\n", displayName(me))
 	fmt.Printf("token:      %s scope\n", me.Auth.Scope)
 	state := "off"
@@ -459,9 +466,15 @@ func runStatus(cfgPath string) error {
 
 func displayName(me *api.Me) string {
 	if me.User.Name != "" {
-		return me.User.Name
+		return safetext.Line(me.User.Name)
 	}
-	return me.User.Email
+	return safetext.Line(me.User.Email)
+}
+
+// insecureWarning is what to say when the server is plain http to another
+// computer: the API token crosses the network unencrypted.
+func insecureWarning(server string) string {
+	return server + " is plain http: your API token is sent unencrypted. Use https:// unless the server is on this computer"
 }
 
 func prompt(in *bufio.Reader, label, def, example string) string {
