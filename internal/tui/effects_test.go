@@ -89,7 +89,7 @@ func TestEachChangeHasItsEffect(t *testing.T) {
 	}{
 		{"Buy milk", []string{"t"}, effMove, "Tomorrow"},
 		{"Pay rent", []string{"2"}, effEdit, "p2"},
-		{"Water the plants", []string{"s"}, effMove, "↷ next"},
+		{"Water the plants", []string{"K"}, effMove, "↷ next"},
 		{"Read chapter 3", []string{"E"}, effMove, "☀ today"},
 		{"Email Sam about the offsite", []string{"c"}, effDone, "✓ done"},
 		{"Standup notes", []string{"e", "15m", "enter"}, effEdit, "◷ 15m"},
@@ -131,7 +131,7 @@ func TestAChangeInPlaceDoesNotWait(t *testing.T) {
 		t.Fatalf("still pending: %v", h.model().pending)
 	}
 	h.selectTask("Pay rent")
-	h.key("D", "y")
+	h.key("delete", "y")
 	if h.serverTask("Pay rent")["deleted_at"] == nil {
 		t.Errorf("the delete after a change in place was ignored")
 	}

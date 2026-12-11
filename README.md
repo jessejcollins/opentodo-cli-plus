@@ -194,7 +194,7 @@ closes:
   tasks.
 - If it can't start, or you run a command such as `otclip status` from a
   shortcut, the window stays open until you press Enter.
-- Quitting with `q` closes the window.
+- Quitting with `ctrl+c` closes the window.
 
 > **Note:** a program started from Explorer doesn't run your shell's
 > profile. If otclip reads its token from `OPENTODO_TOKEN`, set that variable
@@ -388,9 +388,9 @@ leaving lingers for a moment, so you can see where it went:
 
 - **Complete** it (`c`): `✓`, and the title struck through.
 - **Move** it to a day, a project or This Evening, or **skip** it (`t`, `T`,
-  `m`, `p`, `s`, `E`, or `F2` with a date or `#project`): the title dims,
+  `s`, `#`, `K`, `E`, or `F2` with a date or `#project`): the title dims,
   and `>`, `>>`, then `>>>` point to where it's going (`>>> Tomorrow`).
-- **Delete** it (`D`): a red `✗`, and the title struck through in red.
+- **Delete** it (`delete`): a red `✗`, and the title struck through in red.
 - **Change something in place** (priority, labels, notes, estimate, energy,
   deadline or title): the title stays, and the new value (`p2`,
   `+ @errands`) shows at the right.
@@ -399,10 +399,11 @@ leaving lingers for a moment, so you can see where it went:
 **The bar at the bottom** shows the keys that apply to the selected task,
 as coloured keycaps: green to complete, orange for tomorrow, yellow for
 today and focus, pink to skip, cyan to move or edit, purple for a new task,
-and red to delete. It adapts as you go: `s` appears only for repeating
+and red to delete. It adapts as you go: `K` appears only for repeating
 tasks, `T` and `t` hide when the task is already due that day, `u` appears
 once there's something to undo, and `f` reads `unfocus` for a task in
-today's focus. Press `?` to see every key, with otclip's version.
+today's focus. A shortcut with two keys shows both (`L @`), and `^` stands
+for `ctrl`. Press `?` to see every key, with otclip's version.
 
 ### Keyboard shortcuts
 
@@ -413,13 +414,14 @@ Press `?` in otclip for this list at any time.
 | Key                 | What it does                                                       |
 | ------------------- | ------------------------------------------------------------------ |
 | `j` `k` or `↓` `↑`  | move down and up                                                   |
-| `g` / `G`           | first / last task (also `home` / `end`)                            |
+| `g i` `g t` `g u`   | go to the Inbox, Today or Upcoming: press `g`, then the letter     |
+| `g g` / `G`         | first / last task (also `home` / `end`)                            |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                       |
 | `tab` / `shift+tab` | next / previous list: Inbox, Today, Upcoming                       |
 | `enter` or `space`  | show or hide the details: notes, project, labels, subtasks, repeat |
 | `→`                 | open the selected task's [subtasks](#subtasks)                     |
 | `←` or `h`          | go back from the subtasks                                          |
-| `/`                 | [search](#searching) by name, `@label` or `#project`               |
+| `/` or `ctrl+k`     | [search](#searching) by name, `@label` or `#project`               |
 | `V`                 | open a [saved view](#saved-views)                                  |
 | `v`                 | switch between the compact and roomy layout                        |
 
@@ -427,26 +429,26 @@ Press `?` in otclip for this list at any time.
 
 | Key             | What it does                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
-| `c` or `x`      | complete, with its open subtasks (a repeating task moves on)                         |
+| `c`             | complete, with its open subtasks (a repeating task moves on)                         |
 | `t`             | move to tomorrow                                                                     |
 | `T`             | move to today                                                                        |
-| `s` or `K`      | skip this occurrence (repeating tasks only)                                          |
+| `K`             | skip this occurrence (repeating tasks only)                                          |
 | `f`             | add to [today's focus](#todays-focus), or take it out                                |
 | `E`             | put in [This Evening](#this-evening), or take it out                                 |
-| `m`             | [move to a day, a time or both](#moving-to-a-date-and-time): `fri`, `tomorrow 12pm`  |
-| `p`             | [move to another project](#moving-to-a-project), or the Inbox                        |
-| `D` or `delete` | delete, with its subtasks (asks first; they go to the Trash)                         |
+| `s` or `m`      | [move to a day, a time or both](#moving-to-a-date-and-time): `fri`, `tomorrow 12pm`  |
+| `#`             | [move to another project](#moving-to-a-project), or the Inbox                        |
+| `delete`        | delete, with its subtasks (asks first; they go to the Trash); `backspace` works too  |
 | `u` or `ctrl+z` | undo the last change (press again to undo more)                                      |
 
 **Adding and changing**
 
 | Key             | What it does                                                   |
 | --------------- | -------------------------------------------------------------- |
-| `n` or `a`      | [add a task](#adding-tasks)                                    |
-| `A`             | add a subtask to the selected task                             |
+| `q`             | [add a task](#adding-tasks)                                    |
+| `a`             | add a subtask to the selected task                             |
 | `F2`            | [edit](#editing-a-task) the title, and more in quick-add words |
 | `1` `2` `3` `4` | set the priority                                               |
-| `l`             | add or remove a [label](#labels)                               |
+| `L`, `@` or `l` | add or remove a [label](#labels)                               |
 | `N`             | write or edit the [notes](#notes)                              |
 | `d`             | set the [deadline](#deadlines)                                 |
 | `e`             | set the [estimate](#estimates)                                 |
@@ -459,7 +461,7 @@ Press `?` in otclip for this list at any time.
 | `r` or `ctrl+r` | refresh now (otclip also refreshes every 2 minutes) |
 | `,`             | [settings](#settings-and-themes): choose a theme    |
 | `?`             | show every key, and otclip's version                |
-| `q`             | quit                                                |
+| `ctrl+c`        | quit                                                |
 
 **Changes feel instant.** The task is marked right away and the selection
 moves on to the next one, so `c c c` completes three tasks in a row. A task
@@ -492,8 +494,8 @@ manual order from OpenTodo, just like OpenTodo's own Inbox.
 
 - A due date, a start date, Someday, or a week, month or quarter counts as a
   plan and takes a task out of the Inbox. A deadline alone doesn't.
-- So sorting a task is one key: `t` or `T` gives it a day, `m` a day and a
-  time, and `p` a project. `u` brings it back.
+- So sorting a task is one key: `t` or `T` gives it a day, `s` a day and a
+  time, and `#` a project. `u` brings it back.
 - Subtasks stay under their parent, whatever their own dates.
 - If your Inbox has sections in OpenTodo, the tasks are grouped by section.
 - Each row says how long the task has waited (`added 3 days ago`).
@@ -505,7 +507,7 @@ any of them either: find it with [search](#searching) or a
 
 ### Adding tasks
 
-Press `n` and type a task the way you would in OpenTodo:
+Press `q` and type a task the way you would in OpenTodo:
 
 ```text
 Call mom tomorrow 4pm p1 #Family @phone every week
@@ -566,13 +568,13 @@ Buy milk tomorrow p1 @errands #Home
 - The preview shows the title and what otclip understood, once the line
   differs from the title. `enter` saves it all, and a single `u` puts it all
   back.
-- **A date** moves the task, as `m` does: a day on its own keeps the time,
+- **A date** moves the task, as `s` does: a day on its own keeps the time,
   and a [repeating task](#repeating-tasks) moves as a whole.
 - **`by fri`** sets the [deadline](#deadlines), **`p1`…`p4`** the priority,
   **`~deep`** the [energy](#energy), **`+30m`** the [estimate](#estimates),
   and **`every …`** the repeat rule.
-- **`#project`** moves the task and its subtasks, as `p` does.
-- **`@label`** *adds* a label and keeps the ones the task has. Use `l` to
+- **`#project`** moves the task and its subtasks, as the `#` key does.
+- **`@label`** *adds* a label and keeps the ones the task has. Use `L` to
   take one off.
 - **Only changing the date or priority?** Clear the title and type just
   `fri`, `p2` or `#Work`: the title stays as it was.
@@ -584,13 +586,13 @@ Buy milk tomorrow p1 @errands #Home
 otclip follows OpenTodo's rules, so the app and otclip always agree.
 
 - `c` completes **this occurrence**, and the series moves on to its next date.
-- `t`, `T` and `m` move **the whole series**, which then repeats from its new
+- `t`, `T` and `s` move **the whole series**, which then repeats from its new
   date: a weekly task moved from Saturday to Monday comes back every Monday.
   Its deadline and start date move by the same number of days.
 - A series can't move onto a day whose occurrence is already done, skipped
   or on its own (see below). otclip says so and leaves the series where it
   is, as OpenTodo does.
-- `s` or `K` skips this occurrence. Skips don't count towards "for N times".
+- `K` skips this occurrence. Skips don't count towards "for N times".
 - `u` after completing reopens the occurrence; after a skip, it moves the
   series back.
 
@@ -598,7 +600,7 @@ otclip follows OpenTodo's rules, so the app and otclip always agree.
 one moved by itself in OpenTodo's app, or a completed one you reopened with
 `u`. It shows `↻¹` instead of `↻`, and its details explain
 (`this occurrence only, moved from Fri Dec 4 · the series repeats every
-day`). `c`, `t`, `T` and `m` act on that occurrence alone.
+day`). `c`, `t`, `T` and `s` act on that occurrence alone.
 
 ### Today's focus
 
@@ -652,15 +654,15 @@ otclip handles subtasks the way OpenTodo does.
   list, open ones first and completed ones under **Done**. The header shows
   where you are (`› Plan the trip`).
   - The usual keys act on the selected subtask: `c` completes it (or reopens
-    one that's done), and `t`, `T`, `m`, `s`, `f`, `F2`, `N`, `l`, `1`–`4`,
-    `D` and `u` work as anywhere else.
-  - `A` adds another subtask. `n` and `p` belong to top-level tasks, so they
+    one that's done), and `t`, `T`, `s`, `K`, `f`, `F2`, `N`, `L`, `1`–`4`,
+    `delete` and `u` work as anywhere else.
+  - `a` adds another subtask. `q` and `#` belong to top-level tasks, so they
     do nothing here.
   - `→` on a subtask with its own subtasks goes a level deeper.
 - **Going back**: `←` (or `h`) goes up a level with the parent selected, and
   `esc` goes all the way back to the list. `tab` and `/` also leave.
-- **Adding**: `A` adds a subtask to the selected task, in the same quick-add
-  language as `n`. It goes in its parent's project (a `#project` you type is
+- **Adding**: `a` adds a subtask to the selected task, in the same quick-add
+  language as `q`. It goes in its parent's project (a `#project` you type is
   ignored, and otclip tells you), and it has no date unless you type one.
 - **Completing**: `c` on a task also completes its open subtasks, at every
   depth, unless you've turned off **Complete subtasks with parent** in
@@ -672,16 +674,17 @@ otclip handles subtasks the way OpenTodo does.
 - **Kept subtasks**: with **Complete subtasks with parent** turned off, a
   completed task's open subtasks are *kept*. Like OpenTodo, otclip leaves them
   out of its lists and counts, but they still show in the parent's progress.
-- **Deleting**: `D` on a task moves its subtasks to the Trash as well, and
+- **Deleting**: `delete` on a task moves its subtasks to the Trash as well, and
   the question says how many. `u` brings them all back.
 - **Moving** to another project takes the subtasks along. Moving to another
-  date with `t`, `T` or `m` moves only the task.
+  date with `t`, `T` or `s` moves only the task.
 
 ### Searching
 
-Press `/` and start typing part of a task's name. The list shows matching
-open tasks as you type: from the Inbox, Today and Upcoming, and also undated
-tasks in projects and tasks further ahead than Upcoming looks.
+Press `/` (or `ctrl+k`) and start typing part of a task's name. The list
+shows matching open tasks as you type: from the Inbox, Today and Upcoming,
+and also undated tasks in projects and tasks further ahead than Upcoming
+looks.
 
 - **Every word counts**, in any order and case: `milk buy` finds "Buy oat
   milk".
@@ -738,7 +741,7 @@ otclip lays a view out the way you set it up in OpenTodo:
 - **Nest subtasks**: if it's on, subtasks are indented under their parent.
 
 Every task key works in a view. A task that no longer matches after a change
-leaves the view. A task added with `n` has no date unless you type one, and
+leaves the view. A task added with `q` has no date unless you type one, and
 appears only if it matches. `esc` closes the view, `tab` closes it and goes
 to the next list, and `/` closes it to search.
 
@@ -765,8 +768,9 @@ section you no longer have, a note above the tasks says so
 
 ### Moving to a date and time
 
-Press `m` and type a day, a time, or both in either order. As you type, the
-line below shows how otclip reads it (`→ Tomorrow · Thu Dec 3 at 12:00`).
+Press `s` (or `m`) and type a day, a time, or both in either order. As you
+type, the line below shows how otclip reads it
+(`→ Tomorrow · Thu Dec 3 at 12:00`).
 
 | You type                                        | The task moves to                        |
 | ----------------------------------------------- | ---------------------------------------- |
@@ -792,7 +796,7 @@ line below shows how otclip reads it (`→ Tomorrow · Thu Dec 3 at 12:00`).
 
 ### Moving to a project
 
-Press `p` to pick a project. The list shows the Inbox and your open projects
+Press `#` to pick a project. The list shows the Inbox and your open projects
 in OpenTodo's order, with the task's current one marked. Type to filter
 (`wo` finds `#Work`), choose with `↑` `↓`, and press `enter` to move it
 (`esc` cancels). `u` moves it back.
@@ -810,7 +814,7 @@ in OpenTodo's order, with the task's current one marked. Type to filter
 
 ### Labels
 
-A task's labels show under its title (`@errands`). Press `l` to change them:
+A task's labels show under its title (`@errands`). Press `L` (or `@`) to change them:
 
 - The list shows every label, the task's own first with a `✓`. Type to
   narrow it (a leading `@` is fine) and choose with `↑` `↓`.
@@ -825,7 +829,7 @@ A task's labels show under its title (`@errands`). Press `l` to change them:
 - On an **encrypted** account, a new label's name is encrypted on your
   computer, like a task's title.
 
-`l` changes one label at a time; press it again for another. You can also
+`L` changes one label at a time; press it again for another. You can also
 label a task while adding it (`Buy milk @errands`), and list a label's tasks
 with [`/` and `@label`](#searching). To rename, recolour or delete labels, use
 OpenTodo's app.
@@ -854,7 +858,7 @@ details. Press `N` to write or edit them:
 ### Deadlines
 
 A task can have two days. Its **date** is when you plan to work on it, set
-with `t`, `T` and `m`. Its **deadline** is when it must be done by: a report
+with `t`, `T` and `s`. Its **deadline** is when it must be done by: a report
 you plan to write on Tuesday that your boss needs on Friday.
 
 A task with a deadline shows it under its title (`⚑ due Dec 11`), in red
@@ -872,7 +876,7 @@ once the day has come. Press `d` to set or change it:
   can't be saved.
 - `esc` leaves the deadline as it was, and `u` puts the old one back.
 - **The date and the deadline are independent**: setting a deadline never
-  moves the task, and `t`, `T` and `m` never move the deadline. The one
+  moves the task, and `t`, `T` and `s` never move the deadline. The one
   exception is moving a [repeating task](#repeating-tasks) as a whole: its
   deadline moves by the same number of days.
 - A task shows up in **Today** once its deadline has come, whatever its
@@ -932,7 +936,7 @@ again to take it out.
 - The task keeps its date and time. A task due today moves to This Evening
   right away; one due another day goes there on that day, and shows
   `☾ evening` under its title until then.
-- A task with no date waits for one: `T` or `m` gives it a day.
+- A task with no date waits for one: `T` or `s` gives it a day.
 - `u` puts it back as it was.
 - **In quick-add**, `tonight` or `this evening` makes a task due today and
   puts it in This Evening. A time still sets the due time

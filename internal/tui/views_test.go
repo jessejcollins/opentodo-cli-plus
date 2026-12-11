@@ -193,7 +193,7 @@ func TestSavedViewActions(t *testing.T) {
 	}
 
 	// A task typed in a view gets no date of its own: a view isn't Today.
-	h.key("n")
+	h.key("q")
 	if s := h.screen(); !strings.Contains(s, "only if it matches the view") || strings.Contains(s, "no date → today") {
 		t.Errorf("new-task hint in a view:\n%s", s)
 	}
@@ -210,7 +210,7 @@ func TestSavedViewByLabelKeepsTheLineSelected(t *testing.T) {
 	h := newHarness(t, false)
 	h.srv.AddView("By label", `@errands | @"waiting for"`, map[string]any{"group_by": "label"})
 	h.selectTask("Buy milk")
-	h.key("l", "wait", "enter") // now it has both labels
+	h.key("L", "wait", "enter") // now it has both labels
 	h.key("V", "label", "enter")
 
 	// It is listed under each label.

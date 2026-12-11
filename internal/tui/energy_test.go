@@ -72,7 +72,7 @@ func TestEnergy(t *testing.T) {
 
 func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 	h := newHarness(t, true) // encrypted: the line is read on this machine
-	h.key("n", "Draft the proposal ~deep")
+	h.key("q", "Draft the proposal ~deep")
 	if s := h.screen(); !strings.Contains(s, "~deep") || !strings.Contains(s, "Draft the proposal") {
 		t.Fatalf("no preview of the energy:\n%s", h.screen())
 	}

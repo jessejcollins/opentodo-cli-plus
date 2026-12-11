@@ -30,7 +30,7 @@ import (
 )
 
 func main() {
-	width := flag.Int("width", 90, "terminal columns")
+	width := flag.Int("width", 94, "terminal columns")
 	height := flag.Int("height", 29, "terminal rows")
 	theme := flag.String("theme", "", "the theme to draw with (default: the terminal's colours, shown as Dracula)")
 	flag.Parse()
@@ -66,9 +66,9 @@ func main() {
 	r.drain(r.m.Init())
 	// Add a task and complete it, so the status line confirms it and u shows,
 	// then go back to the top of the list.
-	r.keys("n", "Book the plumber")
+	r.keys("q", "Book the plumber")
 	r.send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	r.keys("c", "g")
+	r.keys("c", "gg")
 
 	fmt.Print(dracula("\x1b[0m" + r.m.View().Content))
 }

@@ -66,7 +66,7 @@ func TestEvening(t *testing.T) {
 
 func TestEveningFromQuickAdd(t *testing.T) {
 	h := newHarness(t, true) // encrypted: the line is read on this machine
-	h.key("tab", "n", "Call Ana tonight at 8pm")
+	h.key("tab", "q", "Call Ana tonight at 8pm")
 	if s := h.screen(); !strings.Contains(s, "→ Call Ana") || !strings.Contains(s, "This Evening") {
 		t.Fatalf("no preview of the evening:\n%s", s)
 	}

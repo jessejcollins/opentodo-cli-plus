@@ -88,6 +88,7 @@ const (
 	modeDeadline
 	modeSettings
 	modePickTheme
+	modeGo // g was pressed: the next key says where to go
 )
 
 type lineKind int
@@ -542,9 +543,12 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveCursor(1)
 	case key.Matches(msg, k.Up):
 		m.moveCursor(-1)
+	case key.Matches(msg, k.Go):
+		m.mode = modeGo
+		m.ensureVisible()
+		return m, nil
 	case key.Matches(msg, k.Top):
-		m.cursor = -1
-		m.moveCursor(1)
+		m.goTop()
 	case key.Matches(msg, k.Bottom):
 		m.cursor = len(m.lines)
 		m.moveCursor(-1)
@@ -579,9 +583,9 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.load()
 	case key.Matches(msg, k.New) && len(m.sub) > 0:
-		return m, m.flash("A adds a subtask here; ← goes back to add a task", false)
+		return m, m.flash("a adds a subtask here; ← goes back to add a task", false)
 	case key.Matches(msg, k.AddSubtask) && len(m.sub) > 0:
-		// In the subtask view, A adds to the task shown.
+		// In the subtask view, a adds to the task shown.
 		p, ok := m.subParent()
 		if !ok {
 			return m, nil
@@ -693,6 +697,9 @@ func (m *Model) endInput() {
 }
 
 func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeGo {
+		return m.updateGo(msg)
+	}
 	if m.mode == modeConfirmDelete {
 		t := m.target
 		m.endInput()
@@ -848,6 +855,43 @@ func (m *Model) firstTask() int {
 	return 0
 }
 
+// goTop selects the first task.
+func (m *Model) goTop() {
+	m.cursor = -1
+	m.moveCursor(1)
+}
+
+// updateGo handles the key after g: a list to go to, or g again for the top.
+// Any other key does nothing, rather than what it does on its own: OpenTodo
+// has more places to go, and g c there must not complete a task here.
+func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.endInput()
+	switch k := m.keys; {
+	case msg.String() == "esc" || msg.String() == "ctrl+c":
+	case key.Matches(msg, k.Go):
+		m.goTop()
+	case key.Matches(msg, k.GoInbox):
+		m.goToView(viewInbox)
+	case key.Matches(msg, k.GoToday):
+		m.goToView(viewToday)
+	case key.Matches(msg, k.GoUpcoming):
+		m.goToView(viewUpcoming)
+	default:
+		return m, m.flash("g "+msg.String()+" goes nowhere here; try g i, g t, g u or g g", true)
+	}
+	return m, nil
+}
+
+// goToView leaves whatever is open and shows the list v.
+func (m *Model) goToView(v viewKind) {
+	m.sub = nil
+	if m.searchOn {
+		m.closeSearch(false)
+	}
+	m.closeView()
+	m.switchView(int(v) - int(m.view))
+}
+
 func (m *Model) switchView(delta int) {
 	m.view = (m.view + viewKind(delta) + numViews) % numViews
 	m.selID = ""
@@ -939,9 +983,9 @@ func (m *Model) rebuild() {
 		case g.Key == groupSubOpen:
 			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press A to add one"})
 		case g.Key == agenda.InboxKey:
-			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press n to add a task"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press q to add a task"})
 		case g.Key != agenda.SearchKey:
-			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press n to add a task"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press q to add a task"})
 		case strings.TrimSpace(m.query) == "":
 			m.lines = append(m.lines, line{kind: lineNote, text: "Type part of a task's name"})
 		default:

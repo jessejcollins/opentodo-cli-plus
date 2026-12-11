@@ -120,6 +120,12 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: tea.KeyRight})
 		case "left":
 			h.send(tea.KeyPressMsg{Code: tea.KeyLeft})
+		case "delete":
+			h.send(tea.KeyPressMsg{Code: tea.KeyDelete})
+		case "backspace":
+			h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		case "ctrl+k":
+			h.send(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 		default:
 			for _, r := range k {
 				h.send(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -250,7 +256,7 @@ func TestRapidCompleteMovesDown(t *testing.T) {
 func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	h := newHarness(t, true)
 	h.selectTask("Water the plants")
-	h.key("s")
+	h.key("K")
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
 		t.Fatalf("after skip, series due = %s", got)
 	}
@@ -280,7 +286,7 @@ func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	}
 
 	h.selectTask("Buy milk")
-	h.key("s")
+	h.key("K")
 	if !strings.Contains(h.screen(), "doesn't repeat") {
 		t.Errorf("skip on a plain task should explain:\n%s", h.screen())
 	}
@@ -318,7 +324,7 @@ func TestMoveToTomorrowAndToday(t *testing.T) {
 func TestQuickAdd(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		h := newHarness(t, encrypted)
-		h.key("n", "Call mom tomorrow 4pm p1 #Home")
+		h.key("q", "Call mom tomorrow 4pm p1 #Home")
 		if s := h.screen(); !strings.Contains(s, "→ Call mom") || !strings.Contains(s, "Home") {
 			t.Errorf("no preview:\n%s", s)
 		}
@@ -327,7 +333,7 @@ func TestQuickAdd(t *testing.T) {
 		if dueDate(task) != "2026-12-03" || task["priority"] != float64(1) {
 			t.Errorf("created %+v", task)
 		}
-		h.key("n", "Inbox thought", "enter")
+		h.key("q", "Inbox thought", "enter")
 		if dueDate(h.serverTask("Inbox thought")) != "2026-12-02" {
 			t.Error("a task added in Today without a date should be due today")
 		}
@@ -393,11 +399,11 @@ func TestEditPriorityDelete(t *testing.T) {
 		t.Fatal("priority not set")
 	}
 	h.selectTask("Buy oat milk")
-	h.key("D", "n")
+	h.key("delete", "n")
 	if h.serverTask("Buy oat milk")["deleted_at"] != nil {
 		t.Fatal("deleted without confirmation")
 	}
-	h.key("D", "y")
+	h.key("delete", "y")
 	if h.serverTask("Buy oat milk")["deleted_at"] == nil {
 		t.Fatal("not deleted")
 	}
@@ -410,7 +416,7 @@ func TestEditPriorityDelete(t *testing.T) {
 func TestMoveToProjectPicker(t *testing.T) {
 	h := newHarness(t, true)
 	h.selectTask("Buy milk")
-	h.key("p")
+	h.key("#")
 	if s := h.screen(); !strings.Contains(s, "#Home") || !strings.Contains(s, "#Work") || !strings.Contains(s, "Inbox") {
 		t.Fatalf("picker:\n%s", s)
 	}
@@ -433,13 +439,13 @@ func TestMoveToProjectPicker(t *testing.T) {
 
 	// Arrow keys choose; esc cancels without a change.
 	h.selectTask("Buy milk")
-	h.key("p")
+	h.key("#")
 	h.send(tea.KeyPressMsg{Code: tea.KeyDown})
 	h.key("esc")
 	if got := h.serverTask("Buy milk")["project_id"]; got != nil {
 		t.Fatalf("esc moved the task to %v", got)
 	}
-	h.key("p")
+	h.key("#")
 	h.send(tea.KeyPressMsg{Code: tea.KeyDown})
 	h.key("enter")
 	home := h.serverTask("Pay rent")["project_id"]
@@ -718,7 +724,7 @@ func TestAddSubtask(t *testing.T) {
 	h := newHarness(t, true)
 	h.key("tab")
 	h.selectTask("Plan the trip")
-	h.key("A")
+	h.key("a")
 	if s := h.screen(); !strings.Contains(s, "+ Subtask of “Plan the trip”") || !strings.Contains(s, "in #Home") {
 		t.Fatalf("no subtask prompt:\n%s", s)
 	}
@@ -741,7 +747,7 @@ func TestDeleteParentTakesSubtasks(t *testing.T) {
 	h := newHarness(t, false)
 	h.key("tab")
 	h.selectTask("Plan the trip")
-	h.key("D")
+	h.key("delete")
 	if s := h.screen(); !strings.Contains(s, "Delete “Plan the trip” and its 3 subtasks?") {
 		t.Fatalf("no warning:\n%s", s)
 	}
@@ -780,7 +786,7 @@ func TestSubtaskView(t *testing.T) {
 		t.Fatalf("done subtasks = %q", got)
 	}
 	s := h.screen()
-	for _, want := range []string{"Subtasks of “Plan the trip”", "› Plan the trip", "←  back", "A  add subtask"} {
+	for _, want := range []string{"Subtasks of “Plan the trip”", "› Plan the trip", "← h  back", "a  add subtask"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen lacks %q:\n%s", want, s)
 		}
@@ -807,14 +813,14 @@ func TestSubtaskView(t *testing.T) {
 		t.Fatal("rename failed")
 	}
 
-	// n and p belong to top-level tasks.
-	h.key("n")
+	// q and # belong to top-level tasks.
+	h.key("q")
 	if h.model().mode != modeNormal {
-		t.Errorf("n opened mode %v in the subtask view", h.model().mode)
+		t.Errorf("q opened mode %v in the subtask view", h.model().mode)
 	}
-	h.key("p")
+	h.key("#")
 	if h.model().mode != modeNormal {
-		t.Errorf("p opened mode %v in the subtask view", h.model().mode)
+		t.Errorf("# opened mode %v in the subtask view", h.model().mode)
 	}
 
 	// c completes a subtask into Done; on a done one it reopens; u undoes.
@@ -836,11 +842,11 @@ func TestSubtaskView(t *testing.T) {
 		t.Fatal("undo didn't complete it again")
 	}
 
-	// A adds to the task shown, whichever subtask is selected.
-	h.key("A", "Pack the bags", "enter")
+	// a adds to the task shown, whichever subtask is selected.
+	h.key("a", "Pack the bags", "enter")
 	trip, _ := h.srv.TaskByTitle("Plan the trip")
 	if h.serverTask("Pack the bags")["parent_id"] != trip || h.selectedTitle() != "Pack the bags" {
-		t.Fatalf("A added %+v, selected %q", h.serverTask("Pack the bags"), h.selectedTitle())
+		t.Fatalf("a added %+v, selected %q", h.serverTask("Pack the bags"), h.selectedTitle())
 	}
 
 	// ← goes back with the parent selected.
@@ -1144,7 +1150,7 @@ func TestLabelsAddRemoveAndCreate(t *testing.T) {
 		h := newHarness(t, encrypted)
 		// The picker lists every label, with the task's own first and ticked.
 		h.selectTask("Buy milk")
-		h.key("l")
+		h.key("L")
 		if s := h.screen(); !strings.Contains(s, "✓ @errands") || !strings.Contains(s, "  @waiting for") {
 			t.Fatalf("encrypted %v: picker:\n%s", encrypted, s)
 		}
@@ -1162,13 +1168,13 @@ func TestLabelsAddRemoveAndCreate(t *testing.T) {
 		}
 		// Typing filters; enter adds the label chosen.
 		h.selectTask("Buy milk")
-		h.key("l", "wait", "enter")
+		h.key("L", "wait", "enter")
 		if got := h.labelsOf("Buy milk"); got != "errands,waiting for" {
 			t.Fatalf("after adding: %q", got)
 		}
 		// A name no label has offers to create it, here on a task without labels.
 		h.selectTask("Read chapter 3")
-		h.key("l", "@Book Club")
+		h.key("L", "@Book Club")
 		if s := h.screen(); !strings.Contains(s, "+ create @Book Club") {
 			t.Fatalf("no create choice:\n%s", s)
 		}
@@ -1181,7 +1187,7 @@ func TestLabelsAddRemoveAndCreate(t *testing.T) {
 		}
 		// The same name in another case is the same label, not a new one.
 		h.selectTask("Buy milk")
-		h.key("l", "book-club")
+		h.key("L", "book-club")
 		if s := h.screen(); strings.Contains(s, "+ create") || !strings.Contains(s, "@Book Club") {
 			t.Errorf("offers to create a label that exists:\n%s", s)
 		}
@@ -1193,7 +1199,7 @@ func TestLabelsAddRemoveAndCreate(t *testing.T) {
 			t.Errorf("%d labels, want 3", n)
 		}
 		// esc changes nothing.
-		h.key("l", "esc")
+		h.key("L", "esc")
 		if got := h.labelsOf("Buy milk"); got != "errands,waiting for,Book Club" {
 			t.Fatalf("after esc: %q", got)
 		}
@@ -1226,13 +1232,13 @@ func TestSearchByLabel(t *testing.T) {
 		t.Fatalf("a label on no task kept the search open:\n%s", h.screen())
 	}
 	h.selectTask("Buy milk")
-	h.key("l", "wait", "enter")
+	h.key("L", "wait", "enter")
 	h.key("/", "@waiting-for", "enter")
 	if h.selectedTitle() != "Buy milk" {
 		t.Fatalf("selected %q:\n%s", h.selectedTitle(), h.screen())
 	}
 	// Taking the label off in the results takes the task out of them.
-	h.key("l", "wait", "enter")
+	h.key("L", "wait", "enter")
 	if h.listed("Buy milk") {
 		t.Errorf("still listed without its label:\n%s", h.screen())
 	}
@@ -1280,7 +1286,7 @@ func TestSearchByProject(t *testing.T) {
 	h.key("esc")
 	// Moving a result to another project takes it out of the results.
 	h.key("/", "#work review", "enter")
-	h.key("p", "home", "enter")
+	h.key("#", "home", "enter")
 	if h.listed("Weekly review") {
 		t.Errorf("still listed after leaving the project:\n%s", h.screen())
 	}
