@@ -690,6 +690,19 @@ func (m Model) renderFooter(w int) string {
 		}
 		top = sErr.Render("Delete " + what + "?")
 		bottom = keyHint("y", "delete") + "   " + keyHint("any other key", "cancel")
+	case modeGo:
+		k := m.keys
+		top = sPrompt.Render("g  ") + "Go to…"
+		bottom = ""
+		for _, b := range []struct{ k, desc string }{
+			{k.GoInbox.Keys()[0], k.GoInbox.Help().Desc},
+			{k.GoToday.Keys()[0], k.GoToday.Help().Desc},
+			{k.GoUpcoming.Keys()[0], k.GoUpcoming.Help().Desc},
+			{k.Go.Keys()[0], "top of the list"},
+			{"esc", "cancel"},
+		} {
+			bottom += keyHint(b.k, b.desc) + "   "
+		}
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")
@@ -714,22 +727,36 @@ func (m Model) renderFooter(w int) string {
 	return rule + "\n" + strings.Join(lines, "\n") + "\n\n" + bottom
 }
 
+// shortKeys shortens the keys of a binding's help, for the bar: ^K for ctrl+k.
+func shortKeys(keys string) string {
+	ks := strings.Fields(keys)
+	for i, k := range ks {
+		if c, ok := strings.CutPrefix(k, "ctrl+"); ok {
+			ks[i] = "^" + strings.ToUpper(c)
+		} else if k == "backspace" {
+			ks[i] = "bksp"
+		}
+	}
+	return strings.Join(ks, " ")
+}
+
 func keyHint(k, desc string) string {
 	return keycap(k) + " " + sKeyDesc.Render(desc)
 }
 
 // renderShortHelp is the bottom bar: the keys that apply to the selected
-// task, as many as fit, always ending with "? all keys" and "q quit".
+// task, as many as fit, always ending with "? all keys" and "^C quit". To
+// leave room for more keys, ctrl+c is written ^C.
 func (m Model) renderShortHelp(w int) string {
 	k := m.activeKeys()
 	const gap = "   "
-	last := keyHint("?", "all keys") + gap + keyHint("q", "quit")
+	last := keyHint("?", "all keys") + gap + keyHint(shortKeys(k.Quit.Help().Key), "quit")
 	out := ""
 	for _, b := range k.shortHelp() {
 		if !b.Enabled() {
 			continue
 		}
-		item := keyHint(b.Help().Key, b.Help().Desc)
+		item := keyHint(shortKeys(b.Help().Key), b.Help().Desc)
 		if lipgloss.Width(out+item+gap+last) > w {
 			break
 		}
@@ -739,35 +766,23 @@ func (m Model) renderShortHelp(w int) string {
 }
 
 // renderFullHelp lays the key sections out as columns, with otclip's version
-// under them.
+// under them. On a narrower screen it closes up the columns and shortens the
+// keys' names to keep them on one row, before it settles for two.
 func (m Model) renderFullHelp(w int) string {
-	k := m.activeKeys()
-	var cols []string
-	for _, sec := range k.fullHelp() {
-		keyW := 0
-		for _, b := range sec.bindings {
-			keyW = max(keyW, lipgloss.Width(keycap(b.Help().Key)))
+	sections := m.activeKeys().fullHelp()
+	full := func(keys string) string { return keys }
+	help := ""
+	for _, l := range []struct {
+		names func(string) string
+		gap   int
+	}{{full, 5}, {full, 3}, {shortKeys, 3}, {shortKeys, 2}} {
+		help = helpColumns(sections, l.names, l.gap)
+		if lipgloss.Width(help) <= w {
+			break
 		}
-		rows := []string{sHelpTitle.Render(sec.title)}
-		for _, b := range sec.bindings {
-			kc := keycap(b.Help().Key)
-			rows = append(rows, strings.Repeat(" ", keyW-lipgloss.Width(kc))+kc+" "+sKeyDesc.Render(b.Help().Desc))
-		}
-		cols = append(cols, lipgloss.JoinVertical(lipgloss.Left, rows...))
 	}
-	spaced := func(cs []string) string {
-		withGaps := make([]string, 0, 2*len(cs))
-		for i, c := range cs {
-			if i > 0 {
-				withGaps = append(withGaps, "     ")
-			}
-			withGaps = append(withGaps, c)
-		}
-		return lipgloss.JoinHorizontal(lipgloss.Top, withGaps...)
-	}
-	help := spaced(cols)
 	if lipgloss.Width(help) > w {
-		help = spaced(cols[:2]) + "\n\n" + spaced(cols[2:])
+		help = helpColumns(sections[:2], full, 5) + "\n\n" + helpColumns(sections[2:], full, 5)
 	}
 	if m.opt.Version != "" {
 		help += "\n\n" + sDim.Render("otclip "+m.opt.Version)
@@ -777,6 +792,28 @@ func (m Model) renderFullHelp(w int) string {
 		help += "\n" + sOK.Render("↑ ") + ansi.Truncate(notice, max(1, w-2), "…")
 	}
 	return help
+}
+
+// helpColumns sets sections side by side, gap columns apart, with each
+// binding's keys as names writes them.
+func helpColumns(sections []helpSection, names func(string) string, gap int) string {
+	var cols []string
+	for _, sec := range sections {
+		keyW := 0
+		for _, b := range sec.bindings {
+			keyW = max(keyW, lipgloss.Width(keycap(names(b.Help().Key))))
+		}
+		rows := []string{sHelpTitle.Render(sec.title)}
+		for _, b := range sec.bindings {
+			kc := keycap(names(b.Help().Key))
+			rows = append(rows, strings.Repeat(" ", keyW-lipgloss.Width(kc))+kc+" "+sKeyDesc.Render(b.Help().Desc))
+		}
+		if len(cols) > 0 {
+			cols = append(cols, strings.Repeat(" ", gap))
+		}
+		cols = append(cols, lipgloss.JoinVertical(lipgloss.Left, rows...))
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, cols...)
 }
 
 func padLines(s string, n int) string {

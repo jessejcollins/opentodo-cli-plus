@@ -70,7 +70,7 @@ func TestInboxAddAndSort(t *testing.T) {
 	count := func() int { return h.model().counts[viewInbox] }
 
 	// A task typed with no date and no project stays in the Inbox.
-	h.key("n")
+	h.key("q")
 	if s := h.screen(); !strings.Contains(s, "stays here unless you type a date or a #project") || strings.Contains(s, "no date → today") {
 		t.Errorf("the prompt doesn't say where the task goes:\n%s", s)
 	}
@@ -84,11 +84,11 @@ func TestInboxAddAndSort(t *testing.T) {
 		t.Fatalf("selected %q, %d in the Inbox:\n%s", h.selectedTitle(), count(), h.screen())
 	}
 	// One with a date or a project goes there, and the line says where.
-	h.key("n", "Book the dentist tomorrow", "enter")
+	h.key("q", "Book the dentist tomorrow", "enter")
 	if h.listed("Book the dentist") || count() != 2 || !strings.Contains(h.screen(), "Tomorrow") {
 		t.Errorf("a dated task is in the Inbox (%d):\n%s", count(), h.screen())
 	}
-	h.key("n", "File the receipts #Home", "enter")
+	h.key("q", "File the receipts #Home", "enter")
 	if h.listed("File the receipts") || count() != 2 || !strings.Contains(h.screen(), "#Home") {
 		t.Errorf("a task with a project is in the Inbox (%d):\n%s", count(), h.screen())
 	}
@@ -110,7 +110,7 @@ func TestInboxAddAndSort(t *testing.T) {
 	// Subtasks are listed under their parent and counted. One with a date
 	// of its own stays with its parent, and its row says the day.
 	h.selectTask("Someday idea")
-	h.key("A", "First step", "enter")
+	h.key("a", "First step", "enter")
 	if l := h.line("First step"); l.depth != 1 || !agenda.IsInboxGroup(l.group) || count() != 3 {
 		t.Fatalf("subtask at depth %d in %q, %d in the Inbox:\n%s", l.depth, l.group, count(), h.screen())
 	}
@@ -145,7 +145,7 @@ func TestInboxAddAndSort(t *testing.T) {
 func TestInboxSections(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		h := newHarness(t, encrypted)
-		h.key("shift+tab", "n", "Loose end", "enter")
+		h.key("shift+tab", "q", "Loose end", "enter")
 		// Another device makes two sections in the Inbox and files a task.
 		h.srv.AddSection("Empty", "")
 		work := h.srv.AddSection("Work", "")

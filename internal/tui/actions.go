@@ -311,7 +311,7 @@ type moveResolvedMsg struct {
 func (m *Model) skip(t api.Task) tea.Cmd {
 	seriesID, date, ok := t.OccurrenceKey()
 	if !ok {
-		return m.flash(quote(t)+" doesn't repeat; use t or m to move it instead", false)
+		return m.flash(quote(t)+" doesn't repeat; use t or s to move it instead", false)
 	}
 	m.advance()
 	st, now := m.st, m.today()

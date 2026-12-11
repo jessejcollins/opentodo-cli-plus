@@ -96,7 +96,7 @@ func TestEstimate(t *testing.T) {
 
 func TestEstimateFromQuickAdd(t *testing.T) {
 	h := newHarness(t, true) // encrypted: the line is read on this machine
-	h.key("n", "Draft the proposal +1h30")
+	h.key("q", "Draft the proposal +1h30")
 	if s := h.screen(); !strings.Contains(s, "+1h30") || !strings.Contains(s, "→ Draft the proposal") {
 		t.Fatalf("no preview of the estimate:\n%s", s)
 	}

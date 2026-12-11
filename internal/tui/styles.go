@@ -120,14 +120,14 @@ func applyTheme(t Theme) {
 		"c":     capGreen,
 		"t":     capOrange,
 		"T":     capYellow,
-		"s":     capPink,
+		"K":     capPink,
 		"f":     capYellow,
-		"m":     capCyan,
-		"p":     capCyan,
-		"n":     capPurple,
+		"s":     capCyan,
+		"#":     capCyan,
+		"q":     capPurple,
 		"e":     capCyan,
 		"1-4":   capOrange,
-		"D":     capRed,
+		"del":   capRed,
 		"enter": capGreen,
 		"y":     capRed,
 	}
@@ -168,11 +168,13 @@ func onColor(bg, fallback color.Color) color.Color {
 	return best
 }
 
+// keycap draws k, one key or several ("L @"), in the first one's colour.
 func keycap(k string) string {
-	if bg, ok := keycapColors[k]; ok {
+	first, _, _ := strings.Cut(k, " ")
+	if bg, ok := keycapColors[first]; ok {
 		return sKeycap.Foreground(onColor(bg, capText)).Background(bg).Render(k)
 	}
-	if k == "u" {
+	if first == "u" {
 		return sKeycap.Foreground(capUndoText).Background(capUndo).Render(k)
 	}
 	return sKeycap.Foreground(capMutedText).Background(capMuted).Render(k)

@@ -103,7 +103,7 @@ func TestDeadline(t *testing.T) {
 
 func TestDeadlineFromQuickAdd(t *testing.T) {
 	h := newHarness(t, true) // encrypted: the line is read on this machine
-	h.key("n", "Send the report tomorrow by fri")
+	h.key("q", "Send the report tomorrow by fri")
 	if s := h.screen(); !strings.Contains(s, "→ Send the report") || !strings.Contains(s, "by Fri Dec 4") {
 		t.Fatalf("no preview of the deadline:\n%s", s)
 	}
@@ -114,7 +114,7 @@ func TestDeadlineFromQuickAdd(t *testing.T) {
 	}
 
 	// With a deadline and no date, a task added in Today isn't given today.
-	h.key("n", "Renew the insurance by 12-31", "enter")
+	h.key("q", "Renew the insurance by 12-31", "enter")
 	task = h.serverTask("Renew the insurance")
 	if task["deadline"] != "2026-12-31" || task["due"] != nil {
 		t.Fatalf("on the server: deadline %v, due %v", task["deadline"], task["due"])
