@@ -77,8 +77,9 @@ the rest.
 2. Change `const version` in `cmd/otclip/version.go`. Nothing else goes in
    this pull request.
 3. Commit with the message `Release X.Y.Z.` (plus the co-author line), push,
-   and open a pull request titled `Release X.Y.Z`. Its body lists the merged
-   pull requests since the last release.
+   and open a pull request titled `Release X.Y.Z`. **Its body becomes the
+   release notes**, so write it for the people who use otclip, not for
+   reviewers (see "Release notes" below).
 4. When the user says to merge it, merge it as above. On `main`,
    `.github/workflows/release.yml`:
    - reads the version from `cmd/otclip/version.go`, and stops if the tag or
@@ -86,8 +87,10 @@ the rest.
    - runs the tests;
    - builds `otclip-{linux,darwin,windows}-{amd64,arm64}` (`.exe` on
      Windows) and `checksums.txt`;
-   - creates the tag `vX.Y.Z` and a GitHub release with notes generated from
-     the merged pull requests, with those files attached.
+   - creates the tag `vX.Y.Z` and a GitHub release with those files
+     attached. `scripts/release-notes.sh` writes its notes: the release pull
+     request's body, a download table, and GitHub's list of the pull
+     requests merged since the last release.
 5. Watch it finish, then confirm the release and its files:
 
    ```sh
@@ -99,6 +102,42 @@ the rest.
 The file names carry no version, so the README's
 `releases/latest/download/<name>` links always fetch the newest release.
 Don't rename them. `gh release list` shows the releases so far.
+
+### Release notes
+
+The release pull request's body is the top of the release notes. Write it
+from the feature pull requests merged since the last release (`gh pr list
+--state merged`), in plain words, for someone deciding whether to update:
+
+```markdown
+otclip X.Y.Z <one or two sentences: what this release is about>.
+
+## What's new
+
+### <A feature, named by what it does for you>
+
+<What it does and how to use it: the key, a short example, where it shows.>
+
+## Changes and fixes
+
+- <A key that moved, a change to existing behaviour, a fix.>
+
+## Upgrading
+
+<Only when something needs doing, such as a key that moved. Otherwise leave
+this section out.>
+```
+
+- Lead with what matters most; group small things under "Changes and
+  fixes".
+- Leave out what only developers see: tests, README edits, the fake server,
+  refactors.
+- No bare `@word`: GitHub turns it into a mention. Write `` `@label` ``.
+- End it with the attribution line as usual: the script leaves that line
+  out of the notes.
+- Preview the whole notes once the pull request is open, with the branch's
+  last commit:
+  `GH_REPO=jessejcollins/opentodo-cli-plus scripts/release-notes.sh vX.Y.Z "$(git rev-parse HEAD)"`
 
 ## The README picture
 

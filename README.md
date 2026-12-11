@@ -1163,8 +1163,10 @@ When it merges, the release workflow
 ([.github/workflows/release.yml](.github/workflows/release.yml)) runs the
 tests, builds the programs for Linux, macOS and Windows, tags `vX.Y.Z`, and
 publishes a GitHub release. The release carries the programs, `checksums.txt`,
-and notes listing the pull requests merged since the last release. A merge
-that doesn't change the version releases nothing.
+and notes written by `scripts/release-notes.sh`: the release pull request's
+description (a summary of what's new, written for users), a download table,
+and the pull requests merged since the last release. A merge that doesn't
+change the version releases nothing.
 
 Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea),
 [Bubbles](https://github.com/charmbracelet/bubbles) and
