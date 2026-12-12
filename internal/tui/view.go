@@ -261,7 +261,8 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	}
 
 	// When: on the title line, at the right; the repeat marker leads, with
-	// the rule after it ("↻ every day") while the title still fits.
+	// the rule after it ("↻ every day") while the title still fits. Then how
+	// long it takes, and the day and time.
 	var when []string
 	if pending {
 		when = append(when, m.effectLabel(pr))
@@ -273,6 +274,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sRecur.Render("↻"))
 	case t.IsOccurrenceRecord():
 		when = append(when, sRecur.Render("↻¹")) // one occurrence, on its own
+	}
+	if t.Estimate != nil && *t.Estimate > 0 {
+		when = append(when, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
 	}
 	switch {
 	case t.Due == nil:
@@ -309,7 +313,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sTime.Render(t.Due.Time))
 	}
 
-	// What: project, labels, deadline and estimate, under the title. In the
+	// What: project, labels, deadline and energy, under the title. In the
 	// Inbox, where no task has a project, how long it has waited.
 	var what []string
 	if agenda.IsInboxGroup(l.group) && t.CreatedAt > 0 {
@@ -335,9 +339,6 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 			st = sLate
 		}
 		what = append(what, st.Render("⚑ due "+shortDate(*t.Deadline, now)))
-	}
-	if t.Estimate != nil && *t.Estimate > 0 {
-		what = append(what, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
 	}
 	if e := energyOf(t); e != "" {
 		what = append(what, energyMark(e))
