@@ -389,7 +389,7 @@ func TestCompactToggle(t *testing.T) {
 	if !h.model().compact {
 		t.Fatal("v did not switch to the compact view")
 	}
-	if !strings.Contains(h.screen(), "Standup notes  ↻  09:30") {
+	if !strings.Contains(h.screen(), "Standup notes  ↻ every weekday  09:30") {
 		t.Errorf("compact row:\n%s", h.screen())
 	}
 }
@@ -1040,14 +1040,14 @@ func TestSingleOccurrenceIsMarked(t *testing.T) {
 	}
 	marker := func() string {
 		for _, l := range strings.Split(h.screen(), "\n") {
-			if strings.Contains(l, "Water the plants") {
-				return strings.Fields(l)[len(strings.Fields(l))-1]
+			if _, after, ok := strings.Cut(l, "Water the plants"); ok {
+				return strings.TrimSpace(after)
 			}
 		}
 		return ""
 	}
 	h.key("r")
-	if got := marker(); got != "↻" { // the series, due today
+	if got := marker(); got != "↻ every day" { // the series, due today
 		t.Errorf("the series is marked %q:\n%s", got, h.screen())
 	}
 	h.key("tab")
@@ -1468,5 +1468,38 @@ func TestFailedUndoCanBeTriedAgain(t *testing.T) {
 	h.key("ctrl+z")
 	if h.serverTask("Buy milk")["completed_at"] != nil {
 		t.Fatal("the second ctrl+z didn't reopen the task")
+	}
+}
+
+func TestRepeatRuleOnTheRow(t *testing.T) {
+	h := newHarness(t, true)
+	row := func(title string) string {
+		for _, l := range strings.Split(h.screen(), "\n") {
+			if strings.Contains(l, title) {
+				return strings.TrimSpace(l)
+			}
+		}
+		return ""
+	}
+	if got := row("Standup notes"); !strings.HasSuffix(got, "↻ every weekday  09:30") {
+		t.Errorf("row %q, want the rule between ↻ and the time", got)
+	}
+	// A long rule is shortened on the row.
+	id, _ := h.srv.TaskByTitle("Water the plants")
+	rule := "every 2 weeks on mon, wed, fri until 2027-06-30"
+	if _, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"recurrence": rule}); err != nil {
+		t.Fatal(err)
+	}
+	h.key("r")
+	if got := row("Water the plants"); !strings.HasSuffix(got, "↻ every 2 weeks on mon, w…") {
+		t.Errorf("row %q, want the rule cut to %d cells", got, maxRuleWidth)
+	}
+	// On a narrow screen the title comes first: only ↻ is left.
+	h.send(tea.WindowSizeMsg{Width: 44, Height: 40})
+	if got := row("Water the plants"); !strings.HasSuffix(got, "↻") {
+		t.Errorf("narrow row %q, want just ↻", got)
+	}
+	if got := row("Water the plants"); strings.Contains(got, "every") {
+		t.Errorf("narrow row %q still shows the rule", got)
 	}
 }

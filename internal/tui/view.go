@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -230,6 +231,10 @@ func (m Model) renderRow(i, w int) []string {
 	return out
 }
 
+// maxRuleWidth is the most of a repeat rule a row shows; the details show
+// it all.
+const maxRuleWidth = 24
+
 func (m Model) renderTask(l line, selected bool, w int) []string {
 	t := l.task
 	now := m.today()
@@ -255,13 +260,16 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		box = sOK.Render("✓")
 	}
 
-	// When: on the title line, at the right; the repeat marker leads.
+	// When: on the title line, at the right; the repeat marker leads, with
+	// the rule after it ("↻ every day") while the title still fits.
 	var when []string
 	if pending {
 		when = append(when, m.effectLabel(pr))
 	}
+	recur := -1 // where the repeat marker is in when
 	switch {
 	case t.IsSeries():
+		recur = len(when)
 		when = append(when, sRecur.Render("↻"))
 	case t.IsOccurrenceRecord():
 		when = append(when, sRecur.Render("↻¹")) // one occurrence, on its own
@@ -352,6 +360,17 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	}
 
 	prefix := bar + strings.Repeat("   ", min(l.depth, 4)) + box + "  "
+	if recur >= 0 {
+		withRule := slices.Clone(when)
+		withRule[recur] = sRecur.Render("↻ " + ansi.Truncate(strings.Join(strings.Fields(*t.Recurrence), " "), maxRuleWidth, "…"))
+		room := w - lipgloss.Width(prefix) - lipgloss.Width(strings.Join(withRule, "  ")) - 3
+		if m.compact {
+			room -= lipgloss.Width(strings.Join(what, " ")) + 2
+		}
+		if room >= min(lipgloss.Width(t.Title), 20) {
+			when = withRule
+		}
+	}
 	right := strings.Join(when, "  ")
 	style := func(title string) string {
 		switch {

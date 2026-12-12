@@ -362,9 +362,11 @@ server's name.
 
 **Each task** takes two lines:
 
-- The first line has the title. At the right are a repeat marker (`↻`, or
-  `↻¹` for [one occurrence on its own](#repeating-tasks)), how overdue it is
-  (`Dec 3`) and its time (`09:30`).
+- The first line has the title. At the right are a repeat marker with its
+  rule (`↻ every weekday`, or `↻¹` for
+  [one occurrence on its own](#repeating-tasks)), how overdue it is
+  (`Dec 3`) and its time (`09:30`). A long rule is shortened, and on a
+  narrow screen only `↻` is shown, so the title keeps its room.
 - The second line has the project (`#Work`, or `Inbox`) and labels
   (`@errands`), then whichever of these apply:
 
@@ -645,7 +647,8 @@ Buy milk tomorrow p1 @errands #Home
 
 ### Repeating tasks
 
-otclip follows OpenTodo's rules, so the app and otclip always agree.
+otclip follows OpenTodo's rules, so the app and otclip always agree. A
+repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
 
 - `c` completes **this occurrence**, and the series moves on to its next date.
 - `t`, `T` and `s` move **the whole series**, which then repeats from its new
