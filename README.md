@@ -113,6 +113,8 @@ down new tasks, all without reaching for the mouse.
   - [Estimates](#estimates)
   - [Energy](#energy)
   - [This Evening](#this-evening)
+  - [Someday](#someday)
+  - [Duplicating a task](#duplicating-a-task)
   - [Settings and themes](#settings-and-themes)
 - [Using otclip from the shell](#using-otclip-from-the-shell)
 - [Configuration](#configuration)
@@ -370,6 +372,7 @@ server's name.
   | `◷ 15m`       | the [estimate](#estimates)                                       |
   | `↯ deep`      | the [energy](#energy) it asks for                                |
   | `☾ evening`   | set for [This Evening](#this-evening), shown outside that group  |
+  | `◌ someday`   | parked in [Someday](#someday)                                    |
   | `◔ 1/3`       | how many of its [subtasks](#subtasks) are done                   |
   | `≡`           | it has [notes](#notes)                                           |
 
@@ -435,6 +438,7 @@ Press `?` in otclip for this list at any time.
 | `K`             | skip this occurrence (repeating tasks only)                                          |
 | `f`             | add to [today's focus](#todays-focus), or take it out                                |
 | `E`             | put in [This Evening](#this-evening), or take it out                                 |
+| `n`             | park in [Someday](#someday), or bring it back                                        |
 | `s`             | [schedule](#moving-to-a-date-and-time): a day, a time or both: `fri`, `tomorrow 12pm` |
 | `m` or `#`      | [move to another project](#moving-to-a-project), or the Inbox                        |
 | `delete`        | delete, with its subtasks (asks first; they go to the Trash); `backspace` works too  |
@@ -453,6 +457,7 @@ Press `?` in otclip for this list at any time.
 | `d`             | set the [deadline](#deadlines)                                 |
 | `e`             | set the [estimate](#estimates)                                 |
 | `Y` or `~`      | set the [energy](#energy) it asks for                          |
+| `D`             | [duplicate](#duplicating-a-task) it, with its open subtasks    |
 
 **Everything else**
 
@@ -944,6 +949,31 @@ again to take it out.
   (`Call Ana tonight at 8pm`), and with a date it's that day's evening
   (`Movie night fri this evening`). The same words work when
   [editing](#editing-a-task).
+
+### Someday
+
+**Someday** holds the ideas and maybes you don't want to see every day, as
+in OpenTodo. Press `n` to park a task there, and `n` again to bring it back.
+
+- Parking takes away the task's due date and This Evening, as OpenTodo
+  does, so it leaves Today, Upcoming and the Inbox. `ctrl+z` puts them back.
+- A parked task shows `◌ someday` under its title wherever it's still
+  listed, such as in a [search](#searching), and its details say so.
+- Bringing it back leaves it with no date: `t`, `T` or `s` gives it one.
+
+### Duplicating a task
+
+Press `D` to copy the selected task, as `Shift+D` does in OpenTodo. The copy
+goes right after it, in the same project, section and parent, and is
+selected.
+
+- It has the same title, notes, dates, priority, labels, estimate and
+  repeat.
+- Its open subtasks are copied with it, at every level. Completed subtasks,
+  comments, reminders and the assignee aren't.
+- On an **encrypted** account, the copy's title and notes are encrypted on
+  your computer, like any other.
+- `ctrl+z` moves the copies to the Trash.
 
 ### Settings and themes
 

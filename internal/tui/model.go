@@ -610,7 +610,7 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Complete) && t.CompletedAt != nil:
 		return m, m.reopen(t)
 	case t.CompletedAt != nil && (key.Matches(msg, k.Tomorrow) || key.Matches(msg, k.Today) ||
-		key.Matches(msg, k.MoveTo) || key.Matches(msg, k.Skip) || key.Matches(msg, k.Focus)):
+		key.Matches(msg, k.MoveTo) || key.Matches(msg, k.Skip) || key.Matches(msg, k.Focus) || key.Matches(msg, k.Someday)):
 		return m, m.flash(quote(t)+" is done; c reopens it", false)
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
 		return m, m.flash("Subtasks stay in their parent’s project; ← goes back to move it", false)
@@ -644,6 +644,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.toggleFocus(t)
 	case key.Matches(msg, k.Evening):
 		return m, m.toggleEvening(t)
+	case key.Matches(msg, k.Someday):
+		return m, m.toggleSomeday(t)
+	case key.Matches(msg, k.Duplicate):
+		return m, m.duplicate(t)
 	case key.Matches(msg, k.AddSubtask):
 		m.target = t
 		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")

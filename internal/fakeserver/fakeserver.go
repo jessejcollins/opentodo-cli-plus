@@ -197,6 +197,28 @@ func (s *Server) TaskByTitle(title string) (string, map[string]any) {
 	return "", nil
 }
 
+// TasksByTitle lists the ids of the live (not deleted) tasks with a
+// plaintext title, in the order they were made.
+func (s *Server) TasksByTitle(title string) []string {
+	s.mu.Lock()
+	ids := append([]string(nil), s.order...)
+	s.mu.Unlock()
+	var out []string
+	for _, id := range ids {
+		t := s.Task(id)
+		if t["deleted_at"] == nil && s.plain("task", id, "title", t["title"]) == title {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// Plain returns a stored task's content field (title, description) as
+// plaintext, decrypting when needed.
+func (s *Server) Plain(id, field string) string {
+	return s.plain("task", id, field, s.Task(id)[field])
+}
+
 func (s *Server) plain(entity, id, field string, v any) string {
 	str, _ := v.(string)
 	if s.key != nil && e2ee.IsCiphertext(str) {

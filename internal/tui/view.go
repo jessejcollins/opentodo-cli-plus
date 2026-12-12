@@ -335,6 +335,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if t.Evening && l.group != "evening" {
 		what = append(what, sDim.Render("☾ evening")) // This Evening names it
 	}
+	if isSomeday(t) {
+		what = append(what, sDim.Render("◌ someday"))
+	}
 	if pr, ok := m.progress[t.ID]; ok {
 		what = append(what, progressRing(pr))
 	}
@@ -479,6 +482,11 @@ func (m Model) renderDetails(t api.Task, w int) string {
 	}
 	if t.Deadline != nil {
 		add("Deadline", agenda.DayTitle(*t.Deadline, now))
+	}
+	if isSomeday(t) {
+		add("Start", "Someday: n brings it back")
+	} else if t.Start != nil && *t.Start != "" {
+		add("Start", agenda.DayTitle(*t.Start, now))
 	}
 	if t.IsSeries() {
 		add("Repeats", *t.Recurrence)

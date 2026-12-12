@@ -1,0 +1,78 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+)
+
+// isSomeday reports whether t is parked in Someday.
+func isSomeday(t api.Task) bool { return t.Start != nil && *t.Start == "someday" }
+
+// toggleSomeday parks t in Someday, or brings it back, as n does in OpenTodo.
+// Parking clears the due date and This Evening, as the app does; bringing it
+// back leaves it with no date.
+func (m *Model) toggleSomeday(t api.Task) tea.Cmd {
+	fields, old := map[string]any{}, map[string]any{}
+	var label, ok string
+	if isSomeday(t) {
+		fields["start"], old["start"] = nil, "someday"
+		label, ok = "out of Someday", "Brought "+quote(t)+" back from Someday"
+	} else {
+		fields["start"], old["start"] = "someday", ptrValue(t.Start)
+		if t.Due != nil {
+			fields["due"], old["due"] = nil, *t.Due
+		}
+		if t.Evening {
+			fields["evening"], old["evening"] = false, true
+		}
+		label, ok = "Someday", "Parked "+quote(t)+" in Someday"
+		// The task leaves the lists, but not the search, a saved view or
+		// the subtask view, which can list it there.
+		if !m.searchOn && !m.viewOn && len(m.sub) == 0 {
+			m.stepOff(map[string]bool{t.ID: true})
+		}
+	}
+	st := m.st
+	return m.run(t.ID, effMove, label, func(ctx context.Context) actionMsg {
+		if _, err := st.API.UpdateTask(ctx, t.ID, fields); err != nil {
+			return actionMsg{err: fmt.Errorf("someday %s: %w", quote(t), err)}
+		}
+		return actionMsg{ok: ok, undo: &undoEntry{desc: "someday " + quote(t), run: func(ctx context.Context) error {
+			_, err := st.API.UpdateTask(ctx, t.ID, old)
+			return err
+		}}}
+	})
+}
+
+// duplicate copies t and its open subtasks right after it, as Shift+D does in
+// OpenTodo, and selects the copy.
+func (m *Model) duplicate(t api.Task) tea.Cmd {
+	st, snap := m.st, m.snap
+	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
+		res, err := st.Duplicate(ctx, snap, t)
+		if err != nil && res == nil {
+			return actionMsg{err: fmt.Errorf("duplicate %s: %w", quote(t), err)}
+		}
+		undo := &undoEntry{desc: "duplicate " + quote(t), run: res.Undo}
+		if err != nil {
+			return actionMsg{err: fmt.Errorf("duplicate %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+		}
+		ok := "Duplicated " + quote(t)
+		if res.Subtasks > 0 {
+			ok += " with " + plural(res.Subtasks, "subtask")
+		}
+		return actionMsg{ok: ok, selectID: res.Copy.ID, undo: undo}
+	})
+}
+
+// ptrValue is p's string, or nil (which clears a field) when p is nil or empty.
+func ptrValue(p *string) any {
+	if p == nil || *p == "" {
+		return nil
+	}
+	return *p
+}

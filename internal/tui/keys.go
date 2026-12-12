@@ -17,6 +17,7 @@ type keyMap struct {
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
 	Project, Labels, Focus, Evening         key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
+	Duplicate, Someday                      key.Binding
 	Notes, Energy, Estimate, Deadline       key.Binding
 	// AddHere is a in the subtask view, where it adds to the task shown; it
 	// is only for the shortcut bar.
@@ -72,6 +73,9 @@ func newKeyMap() keyMap {
 		// Backspace too: it is the key a Mac labels "delete".
 		Delete: key.NewBinding(key.WithKeys("delete", "backspace"), key.WithHelp("del backspace", "delete")),
 		Undo:   key.NewBinding(key.WithKeys("ctrl+z"), key.WithHelp("ctrl+z", "undo")),
+		// Copies the task and its open subtasks, as Shift+D does in OpenTodo.
+		Duplicate: key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "duplicate")),
+		Someday:   key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "someday")),
 
 		// Space is kept free, for ticking tasks as OpenTodo does.
 		Details: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "details")),
@@ -95,7 +99,8 @@ func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
 	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Labels, &k.Focus, &k.Evening,
-		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.Delete, &k.Details} {
+		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.Delete, &k.Details,
+		&k.Duplicate, &k.Someday} {
 		b.SetEnabled(ok)
 	}
 	if ok {
@@ -114,6 +119,9 @@ func (m Model) activeKeys() keyMap {
 		if t.Evening {
 			k.Evening.SetHelp("E", "not evening")
 		}
+		if isSomeday(t) {
+			k.Someday.SetHelp("n", "not someday")
+		}
 	}
 	inSub := len(m.sub) > 0
 	k.Subtasks.SetEnabled(ok && m.progress[t.ID].Total > 0)
@@ -128,7 +136,7 @@ func (m Model) activeKeys() keyMap {
 	// A completed task, in the subtask view or a saved view that lists them.
 	if ok && t.CompletedAt != nil {
 		k.Complete.SetHelp("c", "reopen")
-		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Focus, &k.Evening} {
+		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
 			b.SetEnabled(false)
 		}
 	}
@@ -156,8 +164,8 @@ type helpSection struct {
 // fullHelp is the ? overlay.
 func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
-		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.Evening, k.MoveTo, k.Project, k.Labels}},
-		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Delete, k.Undo}},
+		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
+		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
 		{"View", []key.Binding{k.NextView, k.GoInbox, k.GoToday, k.GoUpcoming, k.GoViews, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
 	}

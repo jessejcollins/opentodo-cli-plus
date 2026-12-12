@@ -33,8 +33,6 @@ func TestOpenTodoKeys(t *testing.T) {
 		{"backspace", modeConfirmDelete},
 		// What these did before has moved to the keys above.
 		{"A", modeNormal},
-		{"D", modeNormal},
-		{"n", modeNormal},
 		{"p", modeNormal},
 		{"x", modeNormal},
 		{"u", modeNormal},
