@@ -583,8 +583,14 @@ func (m Model) renderFooter(w int) string {
 			hint += sDim.Render("  ·  parsed on this machine")
 		}
 		bottom = hint
+		if sugs := m.renderSuggestions(w); sugs != "" {
+			top += "\n" + sugs
+		}
 		if p := m.preview; p != nil {
 			top += "\n" + previewLine(*p, p.draft.Title)
+		}
+		if h, ok := m.suggestionHint(); ok {
+			bottom = h
 		}
 	case modeMove:
 		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
@@ -638,6 +644,9 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modeEdit:
 		top = sPrompt.Render("✎ Edit  ") + m.input.View()
+		if sugs := m.renderSuggestions(w); sugs != "" {
+			top += "\n" + sugs
+		}
 		// What the line changes, once it differs from the title. With no
 		// title left, the title stays.
 		if p := m.preview; p != nil && p.line != m.target.Title {
@@ -652,6 +661,9 @@ func (m Model) renderFooter(w int) string {
 			hint += "  ·  parsed on this machine"
 		}
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
+		if h, ok := m.suggestionHint(); ok {
+			bottom = h
+		}
 	case modeNotes:
 		top = sPrompt.Render("✎ Notes of "+quote(m.target)) + "\n" + m.notes.View()
 		// Offer a new-line key this terminal can send: shift+enter where it

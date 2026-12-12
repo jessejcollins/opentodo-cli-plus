@@ -280,9 +280,9 @@ func durationOf(w string) int {
 	return int(minutes)
 }
 
-// foldProject compares project names as OpenTodo does: case, spaces, - and
-// _ ignored, so #homegarden and #home-garden both name "Home Garden".
-func foldProject(s string) string {
+// FoldProject folds a project name as OpenTodo compares them: case, spaces,
+// - and _ ignored, so #homegarden and #home-garden both name "Home Garden".
+func FoldProject(s string) string {
 	return strings.Map(func(c rune) rune {
 		if unicode.IsSpace(c) || c == '-' || c == '_' {
 			return -1
@@ -302,13 +302,13 @@ func matchProject(token string, projects []Name) (Name, bool) {
 	if strings.Contains(token, "/") {
 		return matchProjectPath(strings.Split(token, "/"), projects, byID)
 	}
-	want := foldProject(token)
+	want := FoldProject(token)
 	if want == "" {
 		return Name{}, false
 	}
 	var exact, prefix []Name
 	for _, p := range projects {
-		f := foldProject(p.Name)
+		f := FoldProject(p.Name)
 		if f == want {
 			exact = append(exact, p)
 		}
@@ -336,7 +336,7 @@ func matchProject(token string, projects []Name) (Name, bool) {
 // each part before it is the parent of the next, all exact names.
 func matchProjectPath(parts []string, projects []Name, byID map[string]Name) (Name, bool) {
 	for i := range parts {
-		parts[i] = foldProject(parts[i])
+		parts[i] = FoldProject(parts[i])
 		if parts[i] == "" {
 			return Name{}, false
 		}
@@ -345,7 +345,7 @@ func matchProjectPath(parts []string, projects []Name, byID map[string]Name) (Na
 	for _, p := range projects {
 		cur, ok := p, true
 		for i := len(parts) - 1; i >= 0; i-- {
-			if !ok || foldProject(cur.Name) != parts[i] {
+			if !ok || FoldProject(cur.Name) != parts[i] {
 				ok = false
 				break
 			}

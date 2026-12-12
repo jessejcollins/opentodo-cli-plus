@@ -128,6 +128,12 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 		case "ctrl+z":
 			h.send(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+		case "ctrl+n":
+			h.send(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
+		case "up":
+			h.send(tea.KeyPressMsg{Code: tea.KeyUp})
+		case "down":
+			h.send(tea.KeyPressMsg{Code: tea.KeyDown})
 		case "space":
 			h.send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		default:
