@@ -1069,6 +1069,8 @@ had.
 | Solarized Dark, Solarized Light    | `solarized-dark`, `solarized-light`    | Ethan Schoonover   |
 | Tokyo Night, Tokyo Night Light     | `tokyo-night`, `tokyo-night-light`     | Enkia              |
 
+![Choosing a theme in otclip: the list of themes under the Today view, with One Light selected and the whole screen previewing it](docs/themes.png)
+
 - **Terminal** uses your terminal's own colors, so it follows your light or
   dark scheme. Its keycaps use [Dracula](https://draculatheme.com)'s colors.
 - **The other themes** are the fourteen editor palettes in OpenTodo's theme

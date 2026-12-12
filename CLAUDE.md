@@ -157,8 +157,9 @@ this section out.>
 
 ## The README pictures
 
-`docs/today.png` (the Today screen) and `docs/keys.png` (the `?` list) are
-screenshots the user takes of `otclip demo` in the Tokyo Night theme. When a
-change alters either screen, such as a new or moved key, ask them for a new one.
+`docs/today.png` (the Today screen), `docs/keys.png` (the `?` list) and
+`docs/themes.png` (the theme list, trying One Light) are screenshots the user
+takes of `otclip demo` in the Tokyo Night theme. When a change alters one of
+these screens, such as a new or moved key, ask them for a new one.
 Before adding it, trim the window's edges so nothing behind it shows, and
 check that it has no metadata.
