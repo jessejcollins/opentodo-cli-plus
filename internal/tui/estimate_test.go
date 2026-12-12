@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -107,4 +108,39 @@ func TestEstimateFromQuickAdd(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "◷ 1h30m") {
 		t.Errorf("the new task's row lacks its estimate:\n%s", s)
 	}
+}
+
+// The estimate is on the title's line, between the repeat rule and the day
+// and time.
+func TestEstimateOnTheRow(t *testing.T) {
+	h := newHarness(t, true)
+	set := func(title string, minutes int) {
+		t.Helper()
+		id, _ := h.srv.TaskByTitle(title)
+		if _, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"estimate_minutes": minutes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("Standup notes", 15)
+	set("Water the plants", 10)
+	set("Pay rent", 5)
+	h.key("r")
+	check := func(title, want string) {
+		t.Helper()
+		for _, l := range strings.Split(h.screen(), "\n") {
+			if strings.Contains(l, title) {
+				if got := strings.TrimSpace(l); !strings.HasSuffix(got, want) {
+					t.Errorf("row %q, want it to end in %q", got, want)
+				}
+				return
+			}
+		}
+		t.Errorf("no row for %q:\n%s", title, h.screen())
+	}
+	check("Standup notes", "↻ every weekday  ◷ 15m  09:30")
+	check("Water the plants", "↻ every day  ◷ 10m")
+	check("Pay rent", "◷ 5m  Nov 30")
+	check("Buy milk", "◷ 15m")
+	h.key("V") // compact: one line, in the same order
+	check("Standup notes", "↻ every weekday  ◷ 15m  09:30  #Work")
 }

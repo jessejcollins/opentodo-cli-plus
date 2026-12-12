@@ -371,16 +371,16 @@ server's name.
 
 - The first line has the title. At the right are a repeat marker with its
   rule (`↻ every weekday`, or `↻¹` for
-  [one occurrence on its own](#repeating-tasks)), how overdue it is
-  (`Dec 3`) and its time (`09:30`). A long rule is shortened, and on a
-  narrow screen only `↻` is shown, so the title keeps its room.
+  [one occurrence on its own](#repeating-tasks)), its
+  [estimate](#estimates) (`◷ 15m`), how overdue it is (`Dec 3`) and its time
+  (`09:30`). A long rule is shortened, and on a narrow screen only `↻` is
+  shown, so the title keeps its room.
 - The second line has the project (`#Work`, or `Inbox`) and labels
   (`@errands`), then whichever of these apply:
 
   | Mark          | Meaning                                                          |
   | ------------- | ---------------------------------------------------------------- |
   | `⚑ due today` | the [deadline](#deadlines), red once the day has come            |
-  | `◷ 15m`       | the [estimate](#estimates)                                       |
   | `↯ deep`      | the [energy](#energy) it asks for                                |
   | `☾ evening`   | set for [This Evening](#this-evening), shown outside that group  |
   | `◌ someday`   | parked in [Someday](#someday)                                    |
@@ -963,8 +963,8 @@ once the day has come. Press `d` to set or change it:
 
 ### Estimates
 
-A task with an estimate shows it under its title (`◷ 15m`). Press `e` to set
-or change it:
+A task with an estimate shows it at the right of its title (`◷ 15m`), before
+its day and time. Press `e` to set or change it:
 
 | You type                        | Estimate          |
 | ------------------------------- | ----------------- |
