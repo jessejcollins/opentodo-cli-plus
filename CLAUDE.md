@@ -12,7 +12,7 @@ work gets done: branches, pull requests and releases.
   (`internal/fakeserver`), whose token and passphrases are dummies.
 - Commit and push only when the user asks. Merge a pull request only when the
   user says to merge it.
-- Keep README.md up to date with every feature or behaviour change, in the
+- Keep README.md up to date with every feature or behavior change, in the
   same pull request.
 - Commits use the repository's git email, the GitHub no-reply address. It is
   set in the repo's own git config, because the global config holds a
@@ -67,10 +67,26 @@ To try a change by hand, run the fake server and drive otclip in tmux. See
    CI then runs on `main`. So does the release workflow, which publishes
    nothing unless the version changed.
 
+## OpenTodo's version
+
+The README ("What you need") names the OpenTodo version otclip is developed
+against. Check it before every release, and whenever the user mentions a newer
+one:
+
+1. Find the latest: `gh release view -R OpenTodoApp/OpenTodo --json tagName`.
+2. If it is newer, see what changed since the README's version, in OpenTodo's
+   repository: the release notes, `docs/openapi.json` for the calls in
+   `internal/api/client.go`, and `docs/sync.md`, `docs/filters.md`,
+   `docs/e2ee.md` and `docs/quick-add.md`.
+3. If nothing otclip uses broke, raise the README's version (major and minor
+   only, such as `v1.18`). If something did, tell the user and fix it first.
+
+This goes in a feature or docs pull request, not the release one.
+
 ## Releases
 
 A release is a pull request that only raises the version. The workflow does
-the rest.
+the rest. Check [OpenTodo's version](#opentodos-version) first.
 
 1. From an up-to-date `main`, create `release/X.Y.Z` (for example
    `release/0.0.2`).
@@ -120,7 +136,7 @@ otclip X.Y.Z <one or two sentences: what this release is about>.
 
 ## Changes and fixes
 
-- <A key that moved, a change to existing behaviour, a fix.>
+- <A key that moved, a change to existing behavior, a fix.>
 
 ## Upgrading
 
@@ -139,9 +155,11 @@ this section out.>
   last commit:
   `GH_REPO=jessejcollins/opentodo-cli-plus scripts/release-notes.sh vX.Y.Z "$(git rev-parse HEAD)"`
 
-## The README picture
+## The README pictures
 
-`docs/today.svg` is drawn by `scripts/screenshot.sh` from the fake server.
-Redraw it in the same pull request when a change alters the Today screen. It
-needs `freeze` (`go install github.com/charmbracelet/freeze@latest`) and the
-DejaVu Sans Mono font.
+`docs/today.png` (the Today screen), `docs/keys.png` (the `?` list) and
+`docs/themes.png` (the theme list, trying One Light) are screenshots the user
+takes of `otclip demo` in the Tokyo Night theme. When a change alters one of
+these screens, such as a new or moved key, ask them for a new one.
+Before adding it, trim the window's edges so nothing behind it shows, and
+check that it has no metadata.

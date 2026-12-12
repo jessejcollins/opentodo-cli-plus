@@ -11,7 +11,7 @@ import (
 // FocusMax is how many tasks today's focus holds, as in OpenTodo.
 const FocusMax = 3
 
-// ErrFocusChanged means the focus written was not the one stored afterwards:
+// ErrFocusChanged means the focus written was not the one stored afterward:
 // another device changed it at the same moment and its change won.
 var ErrFocusChanged = errors.New("today's focus was changed on another device at the same time; refresh and try again")
 

@@ -13,7 +13,7 @@ func TestEvening(t *testing.T) {
 		// E puts a task due today in This Evening, and ctrl+z takes it out again.
 		h.selectTask("Buy milk")
 		if got := h.model().activeKeys().Evening.Help().Desc; got != "evening" {
-			t.Errorf("encrypted=%v: E is labelled %q", encrypted, got)
+			t.Errorf("encrypted=%v: E is labeled %q", encrypted, got)
 		}
 		writes := len(h.srv.Writes)
 		h.key("E")
@@ -37,7 +37,7 @@ func TestEvening(t *testing.T) {
 		// On a task in This Evening, E takes it out.
 		h.selectTask("Read chapter 3")
 		if got := h.model().activeKeys().Evening.Help().Desc; got != "not evening" {
-			t.Errorf("encrypted=%v: E on an evening task is labelled %q", encrypted, got)
+			t.Errorf("encrypted=%v: E on an evening task is labeled %q", encrypted, got)
 		}
 		h.key("E")
 		if got := task("Read chapter 3")["evening"]; got != false {

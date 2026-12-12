@@ -26,7 +26,7 @@ func (m Model) View() tea.View {
 	v := tea.NewView(paint(sApp.Render(strings.Join(parts, "\n")), m.width))
 	v.AltScreen = true
 	if theme.painted() {
-		// The terminal's own background and text colour, for as long as
+		// The terminal's own background and text color, for as long as
 		// otclip runs, so the edges of the window match the theme.
 		v.BackgroundColor, v.ForegroundColor = theme.Bg, theme.Fg
 	}

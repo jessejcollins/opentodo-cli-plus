@@ -8,13 +8,13 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Theme is the colours of the whole interface.
+// Theme is the colors of the whole interface.
 //
 // The default, Terminal, leaves the terminal's own background and text
-// colour alone and draws with its sixteen ANSI colours, so it follows
+// color alone and draws with its sixteen ANSI colors, so it follows
 // whatever scheme the terminal has. Every other theme is a published editor
 // palette: it paints the background and text too, so it looks the same in
-// any terminal. They are the palettes OpenTodo ships in its own catalogue.
+// any terminal. They are the palettes OpenTodo ships in its own catalog.
 type Theme struct {
 	ID    string // as written in the config file, e.g. "tokyo-night"
 	Name  string
@@ -26,7 +26,7 @@ type Theme struct {
 	Bg, Fg color.Color
 	// Surface is a raised background: the selected row. Dim is quiet text.
 	Surface, Dim color.Color
-	// The hues. Accent is the brand colour: tabs, prompts, the selection bar.
+	// The hues. Accent is the brand color: tabs, prompts, the selection bar.
 	Red, Orange, Yellow, Green, Cyan, Blue, Purple, Pink, Accent color.Color
 }
 
@@ -123,21 +123,21 @@ func themeByID(id string) (Theme, bool) {
 	return themes[0], false
 }
 
-// painted reports whether the theme sets the screen's own colours.
+// painted reports whether the theme sets the screen's own colors.
 func (t Theme) painted() bool { return t.Bg != nil && t.Fg != nil }
 
 // kind is "dark" or "light", or for the Terminal theme what it follows.
 func (t Theme) kind() string {
 	switch {
 	case !t.painted():
-		return "your terminal's own colours"
+		return "your terminal's own colors"
 	case t.Light:
 		return "light"
 	}
 	return "dark"
 }
 
-// luminance is a colour's relative luminance, as WCAG defines it.
+// luminance is a color's relative luminance, as WCAG defines it.
 func luminance(c color.Color) float64 {
 	r, g, b, _ := c.RGBA()
 	lin := func(v uint32) float64 {
@@ -150,7 +150,7 @@ func luminance(c color.Color) float64 {
 	return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
 }
 
-// contrast is the WCAG contrast ratio of two colours, from 1 to 21.
+// contrast is the WCAG contrast ratio of two colors, from 1 to 21.
 func contrast(a, b color.Color) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {

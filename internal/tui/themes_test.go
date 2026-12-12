@@ -29,14 +29,14 @@ func TestThemesAreCompleteAndReadable(t *testing.T) {
 		}
 		if th.ID == DefaultTheme {
 			if th.painted() || th.By != "" {
-				t.Errorf("the Terminal theme sets colours of its own: %+v", th)
+				t.Errorf("the Terminal theme sets colors of its own: %+v", th)
 			}
 			continue
 		}
-		colours := map[string]color.Color{"Bg": th.Bg, "Fg": th.Fg, "Surface": th.Surface, "Dim": th.Dim, "Red": th.Red,
+		colors := map[string]color.Color{"Bg": th.Bg, "Fg": th.Fg, "Surface": th.Surface, "Dim": th.Dim, "Red": th.Red,
 			"Orange": th.Orange, "Yellow": th.Yellow, "Green": th.Green, "Cyan": th.Cyan, "Blue": th.Blue,
 			"Purple": th.Purple, "Pink": th.Pink, "Accent": th.Accent}
-		for name, c := range colours {
+		for name, c := range colors {
 			if c == nil {
 				t.Errorf("%s has no %s", th.Name, name)
 			}
@@ -64,9 +64,9 @@ func TestThemesAreCompleteAndReadable(t *testing.T) {
 			t.Errorf("%s: text on the selected row is %.1f:1", th.Name, c)
 		}
 		if th.Surface == th.Bg {
-			t.Errorf("%s: the selected row has the background's colour", th.Name)
+			t.Errorf("%s: the selected row has the background's color", th.Name)
 		}
-		// Every keycap's letter must be readable on its colour.
+		// Every keycap's letter must be readable on its color.
 		applyTheme(th)
 		for key, bg := range keycapColors {
 			if c := contrast(onColor(bg, capText), bg); c < 3 {
@@ -107,7 +107,7 @@ func TestSettingsChooseATheme(t *testing.T) {
 	// , opens the settings, with the theme in use.
 	h.key(",")
 	if s := h.screen(); h.model().mode != modeSettings || !strings.Contains(s, "Settings") || !strings.Contains(s, "Theme") ||
-		!strings.Contains(s, "Terminal  your terminal's own colours") {
+		!strings.Contains(s, "Terminal  your terminal's own colors") {
 		t.Fatalf("settings:\n%s", s)
 	}
 	// enter lists the themes, each with whose palette it is.
@@ -125,7 +125,7 @@ func TestSettingsChooseATheme(t *testing.T) {
 	}
 	v := h.m.View()
 	if v.BackgroundColor != theme.Bg || v.ForegroundColor != theme.Fg {
-		t.Errorf("the terminal's colours aren't the theme's: %v %v", v.BackgroundColor, v.ForegroundColor)
+		t.Errorf("the terminal's colors aren't the theme's: %v %v", v.BackgroundColor, v.ForegroundColor)
 	}
 	on := ansi.Style{}.ForegroundColor(theme.Fg).BackgroundColor(theme.Bg).String()
 	for i, line := range strings.Split(v.Content, "\n") {
