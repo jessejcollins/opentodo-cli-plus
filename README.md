@@ -1,10 +1,17 @@
-# otclip
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="otclip" width="271" height="80">
+  </picture>
+</h1>
 
-**OpenTodo, right in your terminal.**
+<p align="center"><strong>OpenTodo, right in your terminal.</strong></p>
 
-[![Latest release](https://img.shields.io/github/v/release/jessejcollins/opentodo-cli-plus?label=release)](https://github.com/jessejcollins/opentodo-cli-plus/releases/latest)
-[![CI](https://github.com/jessejcollins/opentodo-cli-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/jessejcollins/opentodo-cli-plus/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<p align="center">
+  <a href="https://github.com/jessejcollins/opentodo-cli-plus/releases/latest"><img src="https://img.shields.io/github/v/release/jessejcollins/opentodo-cli-plus?label=release" alt="Latest release"></a>
+  <a href="https://github.com/jessejcollins/opentodo-cli-plus/actions/workflows/ci.yml"><img src="https://github.com/jessejcollins/opentodo-cli-plus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
 
 otclip (*OpenTodo CLI Plus*) is a fast, keyboard-driven client for
 [OpenTodo](https://open-todo.app), the self-hosted task manager. It's made
