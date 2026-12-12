@@ -157,7 +157,7 @@ this section out.>
 
 ## The README picture
 
-`docs/today.svg` is drawn by `scripts/screenshot.sh` from the fake server.
-Redraw it in the same pull request when a change alters the Today screen. It
-needs `freeze` (`go install github.com/charmbracelet/freeze@latest`) and the
-DejaVu Sans Mono font.
+`docs/today.png` is a screenshot the user takes of `otclip demo` in the Tokyo
+Night theme. When a change alters the Today screen, ask them for a new one.
+Before adding it, trim the window's edges so nothing behind it shows, and
+check that it has no metadata.

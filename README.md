@@ -19,7 +19,7 @@ for the daily routine: work through **Today**, push what can wait to
 tomorrow, skip a repeat, pull something forward from **Upcoming**, and jot
 down new tasks, all without reaching for the mouse.
 
-![otclip's Today view: Overdue, today's tasks and This Evening, with the selected task highlighted and the shortcut bar at the bottom](docs/today.svg)
+![otclip's Today view in a terminal: Today's focus, Overdue and today's tasks, with the selected task highlighted and the shortcut bar at the bottom](docs/today.png)
 
 ## Highlights
 
@@ -166,7 +166,7 @@ comes with otclip ready to run. Pick the file for your system:
 
 #### Linux and macOS
 
-Set `FILE` to the file for your system, then paste the rest. It downloads
+Set `FILE` to the file for your system (e.g. `otclip-linux-amd64` or `otclip-darwin-arm64`), then paste the rest. It downloads
 otclip, checks it against the release's `checksums.txt`, and installs it as
 `otclip` in `~/.local/bin`:
 
@@ -1351,7 +1351,7 @@ go run ./cmd/otclip
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
 | `internal/update`     | asks GitHub whether a newer release is out                      |
-| `internal/fakeserver` | an in-memory OpenTodo for tests, the demo and the screenshot    |
+| `internal/fakeserver` | an in-memory OpenTodo for the tests and the demo                |
 
 ### Tests
 
@@ -1365,16 +1365,11 @@ the same change.
 
 ### Screenshots
 
-The picture at the top of this file is `docs/today.svg`. To redraw it after
-the interface changes, run `scripts/screenshot.sh`. It drives otclip against
-the fake server and renders the screen with
-[freeze](https://github.com/charmbracelet/freeze)
-(`go install github.com/charmbracelet/freeze@latest`), using the DejaVu Sans
-Mono font (`fonts-dejavu-core` on Debian and Ubuntu).
-
-For a picture of otclip in a real terminal, run
-[`otclip demo`](#try-the-demo) (or `go run ./cmd/otclip demo` from a clone)
-and use your system's screenshot tool. The demo's account is `seedDemo` in
+The picture at the top of this file, `docs/today.png`, is a screenshot of
+[`otclip demo`](#try-the-demo) in the Tokyo Night theme. To replace it after
+the interface changes, run `go run ./cmd/otclip demo --theme tokyo-night` from
+a clone in a window of about 120 by 35 characters, and use your system's
+screenshot tool. The demo's account is `seedDemo` in
 `internal/fakeserver/demo.go`: add to it when a new feature has nothing to
 show. The tests use the smaller account in `fakeserver.go`, whose counts they
 rely on.
