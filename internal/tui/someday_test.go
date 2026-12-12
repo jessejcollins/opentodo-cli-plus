@@ -101,7 +101,7 @@ func TestSomeday(t *testing.T) {
 		// Parking clears the date and This Evening, and the task leaves Today.
 		h.selectTask("Read chapter 3")
 		if got := h.model().activeKeys().Someday.Help().Desc; got != "someday" {
-			t.Errorf("encrypted=%v: n is labelled %q", encrypted, got)
+			t.Errorf("encrypted=%v: n is labeled %q", encrypted, got)
 		}
 		h.key("n")
 		if got := task(); got["start"] != "someday" || got["due"] != nil || got["evening"] != false {
@@ -132,7 +132,7 @@ func TestSomeday(t *testing.T) {
 			t.Errorf("encrypted=%v: the row doesn't say it's parked:\n%s", encrypted, row)
 		}
 		if got := h.model().activeKeys().Someday.Help().Desc; got != "not someday" {
-			t.Errorf("encrypted=%v: n on a parked task is labelled %q", encrypted, got)
+			t.Errorf("encrypted=%v: n on a parked task is labeled %q", encrypted, got)
 		}
 		h.key("n")
 		if got := task(); got["start"] != nil || got["due"] != nil {

@@ -167,7 +167,7 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 			return actionMsg{ok: "Nothing to change in " + quote(t)}
 		}
 
-		// Each step that is done adds its undo; one entry runs them backwards.
+		// Each step that is done adds its undo; one entry runs them backward.
 		var undos []func(context.Context) error
 		undo := &undoEntry{desc: "edit of " + quote(t), run: func(ctx context.Context) error {
 			var errs []error

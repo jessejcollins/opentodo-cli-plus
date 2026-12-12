@@ -10,7 +10,7 @@ import (
 
 const padX = 2 // horizontal margin of the whole screen
 
-// The colours and styles of the current theme. applyTheme sets them all, so
+// The colors and styles of the current theme. applyTheme sets them all, so
 // everything drawn after it follows the theme.
 var (
 	theme Theme
@@ -22,13 +22,13 @@ var (
 	sGone, sMoving                                                                    lipgloss.Style
 	sErr, sPrompt, sChip, sDetails, sKey, sEmpty                                      lipgloss.Style
 
-	// Shortcut bar: each key drawn as a small coloured keycap, then its action.
+	// Shortcut bar: each key drawn as a small colored keycap, then its action.
 	sKeycap, sKeyDesc, sHelpTitle lipgloss.Style
 
 	prioColor map[int]lipgloss.Style
 	chipColor map[string]lipgloss.Style
 
-	// keycapColors gives each action its own colour. The other keys (moving
+	// keycapColors gives each action its own color. The other keys (moving
 	// around, help) are muted, and undo is quieter still.
 	keycapColors                                          map[string]color.Color
 	capText, capMuted, capMutedText, capUndo, capUndoText color.Color
@@ -40,7 +40,7 @@ var (
 
 // The Dracula palette (https://draculatheme.com/contribute#color-palette).
 // The Terminal theme draws its keycaps and labels with it: keycaps put dark
-// text on these colours, so they read the same on light and dark terminals.
+// text on these colors, so they read the same on light and dark terminals.
 var (
 	draculaBackground  = lipgloss.Color("#282a36")
 	draculaCurrentLine = lipgloss.Color("#44475a")
@@ -69,12 +69,12 @@ func applyTheme(t Theme) {
 		cRed, cYellow, cBlue, cGreen, cMagenta, cCyan, cDim = t.Red, t.Yellow, t.Blue, t.Green, t.Accent, t.Cyan, t.Dim
 		label, helpTitle = t.Pink, t.Purple
 		capGreen, capOrange, capYellow, capPink, capCyan, capPurple, capRed = t.Green, t.Orange, t.Yellow, t.Pink, t.Cyan, t.Purple, t.Red
-		capText = t.Bg // keycap and chip pick per colour: see onColor
+		capText = t.Bg // keycap and chip pick per color: see onColor
 		capMuted, capMutedText = t.Dim, onColor(t.Dim, t.Bg)
 		capUndo, capUndoText = t.Surface, t.Fg
 		selection, selectionOnLight = t.Surface, t.Surface
 	} else {
-		// The 16 ANSI colours, so the list follows the terminal's own scheme
+		// The 16 ANSI colors, so the list follows the terminal's own scheme
 		// (light or dark) instead of fighting it.
 		cRed, cYellow, cBlue, cGreen, cMagenta, cCyan, cDim = lipgloss.Red, lipgloss.Yellow, lipgloss.Blue, lipgloss.Green, lipgloss.Magenta, lipgloss.Cyan, lipgloss.BrightBlack
 		capText = draculaBackground
@@ -153,10 +153,10 @@ func applyTheme(t Theme) {
 	}
 }
 
-// onColor is the text colour for a keycap or chip of colour bg. A painted
-// theme uses whichever of its background and text colours reads better on
+// onColor is the text color for a keycap or chip of color bg. A painted
+// theme uses whichever of its background and text colors reads better on
 // it: dark on a bright hue, light on a deep one. The Terminal theme can't
-// know the terminal's colours, so it keeps the fallback.
+// know the terminal's colors, so it keeps the fallback.
 func onColor(bg, fallback color.Color) color.Color {
 	if !theme.painted() {
 		return fallback
@@ -169,7 +169,7 @@ func onColor(bg, fallback color.Color) color.Color {
 	return best
 }
 
-// keycap draws k, one key or several ("L @"), in the first one's colour.
+// keycap draws k, one key or several ("L @"), in the first one's color.
 func keycap(k string) string {
 	first, _, _ := strings.Cut(k, " ")
 	if bg, ok := keycapColors[first]; ok {
@@ -182,9 +182,9 @@ func keycap(k string) string {
 }
 
 // paint gives every line of the screen the theme's background and text
-// colour across the full width. The lines are already styled, so both are
+// color across the full width. The lines are already styled, so both are
 // set again after every reset inside them. The Terminal theme paints
-// nothing: the terminal's own colours show through.
+// nothing: the terminal's own colors show through.
 func paint(screen string, w int) string {
 	if !theme.painted() {
 		return screen

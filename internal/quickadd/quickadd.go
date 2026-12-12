@@ -404,7 +404,7 @@ var quickWeekdays = map[string]bool{
 	"fri": true, "friday": true, "sat": true, "saturday": true, "sun": true, "sunday": true,
 }
 
-// parseTrailingDate recognises a date at the end of words and how many words it used.
+// parseTrailingDate recognizes a date at the end of words and how many words it used.
 func parseTrailingDate(words []string, now time.Time) (string, int, bool) {
 	n := len(words)
 	last := strings.ToLower(words[n-1])

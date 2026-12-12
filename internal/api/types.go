@@ -1,6 +1,6 @@
 // Package api is a small client for the OpenTodo REST API (/api/v1).
 //
-// Only the parts this tool needs are modelled. The server only adds fields
+// Only the parts this tool needs are modeled. The server only adds fields
 // within 1.x, so unknown response fields are ignored.
 package api
 

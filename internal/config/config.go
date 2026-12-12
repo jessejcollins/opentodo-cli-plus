@@ -49,7 +49,7 @@ type Config struct {
 	// UpdateCheck asks GitHub at startup whether a newer otclip is out
 	// (default true). The check sends nothing about you or your tasks.
 	UpdateCheck *bool `toml:"update_check,omitempty"`
-	// Theme is the colour theme, by id: "terminal" (the default), or a
+	// Theme is the color theme, by id: "terminal" (the default), or a
 	// palette such as "tokyo-night". The settings screen writes it.
 	Theme string `toml:"theme,omitempty"`
 }

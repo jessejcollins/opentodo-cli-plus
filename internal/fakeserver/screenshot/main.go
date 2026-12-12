@@ -1,7 +1,7 @@
 // Command screenshot renders the README's picture of otclip: the Today view of
 // the fake server's encrypted account, just after a task was completed. It
 // drives the real interface with key presses and writes the screen, with its
-// colours, as ANSI text, which freeze turns into an image:
+// colors, as ANSI text, which freeze turns into an image:
 //
 //	go run ./internal/fakeserver/screenshot > today.ansi
 //	freeze today.ansi -c docs/freeze.json -o docs/today.svg
@@ -32,7 +32,7 @@ import (
 func main() {
 	width := flag.Int("width", 94, "terminal columns")
 	height := flag.Int("height", 29, "terminal rows")
-	theme := flag.String("theme", "", "the theme to draw with (default: the terminal's colours, shown as Dracula)")
+	theme := flag.String("theme", "", "the theme to draw with (default: the terminal's colors, shown as Dracula)")
 	flag.Parse()
 
 	// A fixed day, so the picture only changes when the interface does.
@@ -73,7 +73,7 @@ func main() {
 	fmt.Print(dracula("\x1b[0m" + r.m.View().Content))
 }
 
-// palette is Dracula's terminal palette: the 16 basic colours, which otclip
+// palette is Dracula's terminal palette: the 16 basic colors, which otclip
 // uses for most text so that it follows the terminal's theme, then the
 // default foreground. The keycaps already use Dracula.
 var palette = [17]string{
@@ -85,7 +85,7 @@ var palette = [17]string{
 // sgr matches a Select Graphic Rendition escape sequence.
 var sgr = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
 
-// dracula rewrites the screen's colours for freeze. Basic colours become
+// dracula rewrites the screen's colors for freeze. Basic colors become
 // Dracula's, unstyled text gets its foreground, and every escape sequence
 // restates the whole style: a terminal keeps the background through a change
 // of foreground, but freeze drops it, which would cut the selected row's

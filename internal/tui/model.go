@@ -730,7 +730,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if s := msg.String(); s == "y" || s == "Y" {
 			return m, m.deleteTask(t)
 		}
-		return m, m.flash("Delete cancelled", false)
+		return m, m.flash("Delete canceled", false)
 	}
 	if m.mode == modePickProject {
 		if model, cmd, handled := m.updatePicker(msg); handled {

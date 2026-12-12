@@ -23,7 +23,7 @@ const (
 	// effDelete is a deletion: a red cross, and the title struck through in red.
 	effDelete
 	// effMove sends the task somewhere else (another day, project or group):
-	// the title dims and chevrons grow, one at a time, towards where it is
+	// the title dims and chevrons grow, one at a time, toward where it is
 	// going.
 	effMove
 )

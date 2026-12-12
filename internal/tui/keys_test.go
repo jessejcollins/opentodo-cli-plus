@@ -47,7 +47,7 @@ func TestOpenTodoKeys(t *testing.T) {
 		h.key("esc")
 	}
 	if h.serverTask("Buy milk")["deleted_at"] != nil {
-		t.Error("a delete that was cancelled went ahead")
+		t.Error("a delete that was canceled went ahead")
 	}
 	if h.serverTask("Buy milk")["completed_at"] != nil {
 		t.Error("x completed a task")

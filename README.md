@@ -42,7 +42,7 @@ down new tasks, all without reaching for the mouse.
   date, priority, project and labels in one line.
 - **Add from the shell** with `otclip add`, from a script or a launcher.
 
-**Stay organised**
+**Stay organized**
 
 - **Search** with `/` by name, `@label` or `#project`, even for tasks that
   aren't in any list.
@@ -61,7 +61,7 @@ down new tasks, all without reaching for the mouse.
 **Fits your setup**
 
 - **Themes**: Tokyo Night, Dracula, Catppuccin, Nord and the other palettes
-  OpenTodo ships, or your terminal's own colours.
+  OpenTodo ships, or your terminal's own colors.
 - **Prints lists** for scripts and status bars: `otclip today`, `inbox` and
   `upcoming`, as text or JSON.
 - **A demo** to try it all on a made-up account, with nothing to set up.
@@ -139,11 +139,11 @@ down new tasks, all without reaching for the mouse.
 ### What you need
 
 - **An OpenTodo server and an account on it.** otclip is developed against
-  OpenTodo v1.15.
+  OpenTodo v1.18.
 - **An API token** for that account. [Getting started](#connect-to-your-opentodo)
   shows you how to create one.
-- **A terminal with Unicode symbols and colour.** Nearly every modern
-  terminal qualifies. Colours look best with 24-bit "true colour" (Windows
+- **A terminal with Unicode symbols and color.** Nearly every modern
+  terminal qualifies. Colors look best with 24-bit "true color" (Windows
   Terminal, iTerm2, kitty, GNOME Terminal and most others) and are
   approximated elsewhere.
 
@@ -193,7 +193,7 @@ otclip version
 2. Put it in a folder on your `PATH`.
 3. Run it in Windows Terminal.
 
-Windows may warn about an unrecognised app the first time. Choose
+Windows may warn about an unrecognized app the first time. Choose
 **More info → Run anyway**.
 
 You can also **double-click** `otclip.exe` in Explorer, or start it from a
@@ -297,7 +297,7 @@ otclip demo --date 2026-12-06 --theme dracula
 In OpenTodo's web app, open **Settings → Integrations → API tokens → New
 token**.
 
-- Give it a name you'll recognise, such as `otclip on laptop`.
+- Give it a name you'll recognize, such as `otclip on laptop`.
 - Choose the access level **Full**. A **Read** token can look around, but
   every change will be refused.
 - Copy the token (it starts with `ot_`). OpenTodo shows it only once.
@@ -387,8 +387,8 @@ server's name.
   | `◔ 1/3`       | how many of its [subtasks](#subtasks) are done                   |
   | `≡`           | it has [notes](#notes)                                           |
 
-- The circle's colour is the **priority**: red for p1, yellow for p2, blue
-  for p3 and grey for p4.
+- The circle's color is the **priority**: red for p1, yellow for p2, blue
+  for p3 and gray for p4.
 - A **subtask** in the same group as its parent is indented under it.
   Anywhere else, it names its parent (`↳ Plan the trip`).
 - The **selected task** has a bar on its left and a slightly different
@@ -411,7 +411,7 @@ leaving lingers for a moment, so you can see where it went:
 - **Reopen** a completed subtask: an open circle again.
 
 **The bar at the bottom** shows the keys that apply to the selected task,
-as coloured keycaps: green to complete, orange for tomorrow, yellow for
+as colored keycaps: green to complete, orange for tomorrow, yellow for
 today and focus, pink to skip, cyan to move or edit, purple for a new task,
 and red to delete. It adapts as you go: `K` appears only for repeating
 tasks, `T` and `t` hide when the task is already due that day, `^Z` appears
@@ -664,7 +664,7 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
 - A series can't move onto a day whose occurrence is already done, skipped
   or on its own (see below). otclip says so and leaves the series where it
   is, as OpenTodo does.
-- `K` skips this occurrence. Skips don't count towards "for N times".
+- `K` skips this occurrence. Skips don't count toward "for N times".
 - `ctrl+z` after completing reopens the occurrence; after a skip, it moves the
   series back.
 
@@ -903,7 +903,7 @@ A task's labels show under its title (`@errands`). Press `L` (or `@`) to change 
 
 `L` changes one label at a time; press it again for another. You can also
 label a task while adding it (`Buy milk @errands`), and list a label's tasks
-with [`/` and `@label`](#searching). To rename, recolour or delete labels, use
+with [`/` and `@label`](#searching). To rename, recolor or delete labels, use
 OpenTodo's app.
 
 ### Notes
@@ -1067,12 +1067,12 @@ had.
 | Solarized Dark, Solarized Light    | `solarized-dark`, `solarized-light`    | Ethan Schoonover   |
 | Tokyo Night, Tokyo Night Light     | `tokyo-night`, `tokyo-night-light`     | Enkia              |
 
-- **Terminal** uses your terminal's own colours, so it follows your light or
-  dark scheme. Its keycaps use [Dracula](https://draculatheme.com)'s colours.
+- **Terminal** uses your terminal's own colors, so it follows your light or
+  dark scheme. Its keycaps use [Dracula](https://draculatheme.com)'s colors.
 - **The other themes** are the fourteen editor palettes in OpenTodo's theme
-  catalogue. They set the background and text colour too, so otclip looks the
-  same in any terminal, and give your terminal its own colours back when you
-  quit. They need 24-bit colour; with fewer colours, otclip uses the nearest
+  catalog. They set the background and text color too, so otclip looks the
+  same in any terminal, and give your terminal its own colors back when you
+  quit. They need 24-bit color; with fewer colors, otclip uses the nearest
   ones it has.
 - OpenTodo's own two themes, OpenTodo Light and OpenTodo Dark, aren't
   included.
@@ -1360,7 +1360,7 @@ the fake server, encrypted and not, and check that no plaintext reaches it.
 The encryption code is checked against the RFC 3394 key-wrap vector and
 OpenTodo's published interoperability vectors.
 
-When you change behaviour, keys, commands or options, update this README in
+When you change behavior, keys, commands or options, update this README in
 the same change.
 
 ### Screenshots
@@ -1401,7 +1401,7 @@ otclip is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea),
 [Lip Gloss](https://github.com/charmbracelet/lipgloss).
 
 The themes' palettes are the work of their authors, each published under the
-MIT licence: [Catppuccin](https://github.com/catppuccin/catppuccin),
+MIT license: [Catppuccin](https://github.com/catppuccin/catppuccin),
 [Dracula](https://github.com/dracula/dracula-theme),
 [Gruvbox](https://github.com/morhetz/gruvbox),
 [Nord](https://github.com/nordtheme/nord), Atom's

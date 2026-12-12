@@ -3,7 +3,7 @@
 //
 //   - The account key is 32 random bytes (AES-256-GCM), stored on the server
 //     only wrapped (AES-KW, RFC 3394) under a passphrase key (PBKDF2-HMAC-
-//     SHA-256 over the NFC-normalised passphrase) and under a recovery key
+//     SHA-256 over the NFC-normalized passphrase) and under a recovery key
 //     (HKDF-SHA-256 of 32 random bytes).
 //   - A content value is "enc:v1:" + base64url(nonce‖ciphertext‖tag) with
 //     additional data entity\0id\0field, or "enc:v2:" + base64url(stamp(8)‖
