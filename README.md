@@ -1365,18 +1365,6 @@ OpenTodo's published interoperability vectors.
 When you change behavior, keys, commands or options, update this README in
 the same change.
 
-### Screenshots
-
-The pictures in this file are screenshots of [`otclip demo`](#try-the-demo) in
-the Tokyo Night theme: `docs/today.png` at the top, and `docs/keys.png`, the
-`?` list, under [Keyboard shortcuts](#keyboard-shortcuts). To replace one after
-the interface changes, run `go run ./cmd/otclip demo --theme tokyo-night` from
-a clone in a window of about 120 by 35 characters, and use your system's
-screenshot tool. The demo's account is `seedDemo` in
-`internal/fakeserver/demo.go`: add to it when a new feature has nothing to
-show. The tests use the smaller account in `fakeserver.go`, whose counts they
-rely on.
-
 ### Releases
 
 To release, raise `version` in [cmd/otclip/version.go](cmd/otclip/version.go)
