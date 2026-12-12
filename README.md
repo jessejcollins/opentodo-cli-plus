@@ -423,6 +423,8 @@ for `ctrl`. Press `?` to see every key, with otclip's version.
 
 Press `?` in otclip for this list at any time.
 
+![otclip's list of keyboard shortcuts, opened with ?: columns for Task, Edit, Move around and View, then the places g goes](docs/keys.png)
+
 **Getting around**
 
 | Key                 | What it does                                                       |
@@ -1365,8 +1367,9 @@ the same change.
 
 ### Screenshots
 
-The picture at the top of this file, `docs/today.png`, is a screenshot of
-[`otclip demo`](#try-the-demo) in the Tokyo Night theme. To replace it after
+The pictures in this file are screenshots of [`otclip demo`](#try-the-demo) in
+the Tokyo Night theme: `docs/today.png` at the top, and `docs/keys.png`, the
+`?` list, under [Keyboard shortcuts](#keyboard-shortcuts). To replace one after
 the interface changes, run `go run ./cmd/otclip demo --theme tokyo-night` from
 a clone in a window of about 120 by 35 characters, and use your system's
 screenshot tool. The demo's account is `seedDemo` in
