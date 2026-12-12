@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,14 +38,19 @@ func energyOf(t api.Task) string {
 
 // energyMark is a task's energy as its row shows it, such as "↯ deep".
 func energyMark(level string) string {
-	c := cGreen
+	return lipgloss.NewStyle().Foreground(energyColor(level)).Render("↯ " + level)
+}
+
+// energyColor is the colour of a level: magenta for deep, yellow for
+// medium, green for low.
+func energyColor(level string) color.Color {
 	switch level {
 	case "deep":
-		c = cMagenta
+		return cMagenta
 	case "medium":
-		c = cYellow
+		return cYellow
 	}
-	return lipgloss.NewStyle().Foreground(c).Render("↯ " + level)
+	return cGreen
 }
 
 // openEnergy offers the levels for t, on the one it has.

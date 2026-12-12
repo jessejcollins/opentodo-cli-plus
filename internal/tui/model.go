@@ -194,6 +194,10 @@ type Model struct {
 	pickSel    int
 	preview    *previewState
 	previewSeq int
+	// The suggestions under the add or edit line (see suggest.go): the one
+	// chosen, and the word esc hid them for.
+	sugSel    int
+	sugHidden sugToken
 
 	// The settings screen: the row selected in it, the theme in use (as
 	// saved), and while themes are being tried the one to go back to.
@@ -698,6 +702,7 @@ func (m Model) parsing() bool { return m.adding() || m.mode == modeEdit }
 func (m *Model) startInput(md mode, value, placeholder string) tea.Cmd {
 	m.mode = md
 	m.preview = nil
+	m.sugSel, m.sugHidden = 0, sugToken{}
 	m.input.Reset()
 	m.input.Placeholder = placeholder
 	m.input.SetValue(value)
@@ -771,6 +776,11 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.parsing() {
+		if model, cmd, handled := m.updateSuggestions(msg); handled {
+			return model, cmd
+		}
+	}
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.endInput()
@@ -801,9 +811,12 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	before := m.input.Value()
+	before, at := m.input.Value(), m.input.Position()
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
+	if m.input.Value() != before || m.input.Position() != at {
+		m.sugSel = 0
+	}
 	if m.parsing() && m.input.Value() != before {
 		return m, tea.Batch(cmd, m.schedulePreview())
 	}

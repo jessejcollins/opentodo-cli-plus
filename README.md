@@ -29,7 +29,8 @@ down new tasks, all without reaching for the mouse.
 **Capture in seconds**
 
 - **Quick-add** speaks OpenTodo's language, with a live preview as you type:
-  `Call mom tomorrow 4pm p1 #Family`.
+  `Call mom tomorrow 4pm p1 #Family`. Type `#`, `@` or `~` to pick a
+  project, label or energy level from a list.
 - **Edit in the same language**: `F2` fixes a title and can also change the
   date, priority, project and labels in one line.
 - **Add from the shell** with `otclip add`, from a script or a launcher.
@@ -561,6 +562,27 @@ A preview under the input shows the title and everything otclip understood
 - A new task that lands in the list you're in is selected, ready for your
   next key.
 
+**Suggestions as you type.** Start a word with `@`, `#` or `~` and the
+labels, projects or energy levels it can stand for are listed under the
+line, narrowing with each letter:
+
+```text
++ New task  Call mom #fa
+ ┃ #Family
+```
+
+- `↑` `↓` choose one, and `tab` puts it in the line, followed by a space.
+  `enter` does too while the word is incomplete; once it already names
+  the project or label (`#family`), `enter` adds the task.
+- Names with spaces are written with dashes (`@waiting-for`). A
+  sub-project shows its parent (`#Docs  in Home`), and is written
+  `#Home/Docs` when another project has the same name.
+- For a label no one has yet, the last choice says *new label*: the label
+  is created when the task is added.
+- `esc` hides the list for that word; a second `esc` cancels.
+- A `#word` that names no project says so, as it stays in the title
+  (`Fix bug #123`).
+
 **Which parser reads your line?** By default (`quick_add = "auto"`), otclip
 uses your server's own parser, which knows OpenTodo's full grammar. On an
 **encrypted** account it uses a built-in parser instead, because sending the
@@ -614,6 +636,8 @@ Buy milk tomorrow p1 @errands #Home
 - **`#project`** moves the task and its subtasks, as the `m` key does.
 - **`@label`** *adds* a label and keeps the ones the task has. Use `L` to
   take one off.
+- **The same suggestions** as when adding appear under the line for `@`,
+  `#` and `~` words.
 - **Only changing the date or priority?** Clear the title and type just
   `fri`, `p2` or `#Work`: the title stays as it was.
 - Words that aren't quick-add stay in the title, as when adding: `Fix bug
