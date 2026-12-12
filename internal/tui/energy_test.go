@@ -41,8 +41,8 @@ func TestEnergy(t *testing.T) {
 		if got := h.serverTask("Buy milk")["energy"]; got != "medium" {
 			t.Fatalf("encrypted=%v: after ↓ enter: %v", encrypted, got)
 		}
-		// u puts the old level back.
-		h.key("u")
+		// ctrl+z puts the old level back.
+		h.key("ctrl+z")
 		if got := h.serverTask("Buy milk")["energy"]; got != "deep" {
 			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
 		}
@@ -86,7 +86,7 @@ func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 	// A saved view that filters by energy follows the change.
 	h.srv.AddView("Easy wins", "energy: low", nil)
 	h.selectTask("Buy milk")
-	h.key("Y", "l", "r", "V", "easy", "enter")
+	h.key("Y", "l", "r", "gv", "easy", "enter")
 	if !h.model().viewOn || !h.listed("Buy milk") || h.listed("Draft the proposal") {
 		t.Errorf("energy: low lists:\n%s", h.screen())
 	}

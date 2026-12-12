@@ -27,7 +27,7 @@ func TestSavedViewPickerAndList(t *testing.T) {
 		h.selectTask("Buy milk")
 
 		// V lists the saved lists with their counts: no dashboard, no deleted view.
-		h.key("V")
+		h.key("gv")
 		s := h.screen()
 		for _, want := range []string{"Open view", "This week  9  ★", "Errands  2", "Home, by priority  5", "Billable hours  can’t be shown here"} {
 			if !strings.Contains(s, want) {
@@ -46,7 +46,7 @@ func TestSavedViewPickerAndList(t *testing.T) {
 		}
 
 		// enter opens the one chosen: grouped by due date, as the view asks.
-		h.key("V", "enter")
+		h.key("gv", "enter")
 		m := h.model()
 		if !m.viewOn || m.viewCount != 9 || m.mode != modeNormal {
 			t.Fatalf("encrypted=%v: view %v, count %d:\n%s", encrypted, m.viewOn, m.viewCount, h.screen())
@@ -85,14 +85,14 @@ func TestSavedViewLayouts(t *testing.T) {
 	h := newHarness(t, true)
 
 	// No grouping, by title; typing in the picker filters it.
-	h.key("V", "err", "enter")
+	h.key("gv", "err", "enter")
 	if got := h.tasksIn(agenda.ViewKey + "all"); got != "Buy milk, Water the plants" {
 		t.Fatalf("Errands lists %q:\n%s", got, h.screen())
 	}
 
 	// By priority, 1 first, with completed tasks in their own group and
 	// subtasks under their parent.
-	h.key("V", "home", "enter")
+	h.key("gv", "home", "enter")
 	for group, want := range map[string]string{
 		agenda.ViewKey + "p1":   "Pay rent",
 		agenda.ViewKey + "p2":   "Renew passport",
@@ -135,12 +135,12 @@ func TestSavedViewLayouts(t *testing.T) {
 	if m := h.model(); m.viewOn || m.view != viewUpcoming {
 		t.Errorf("tab: view %v, list %v", m.viewOn, m.view)
 	}
-	h.key("V", "enter", "/")
+	h.key("gv", "enter", "/")
 	if m := h.model(); m.viewOn || !m.searchOn {
 		t.Errorf("/: view %v, search %v", m.viewOn, m.searchOn)
 	}
 	// And V from a search leaves the search for the view.
-	h.key("milk", "enter", "V", "enter")
+	h.key("milk", "enter", "gv", "enter")
 	if m := h.model(); !m.viewOn || m.searchOn || m.query != "" {
 		t.Errorf("V from a search: view %v, search %v", m.viewOn, m.searchOn)
 	}
@@ -151,7 +151,7 @@ func TestSavedViewActions(t *testing.T) {
 
 	// Moving a task takes it to another group of a view grouped by date;
 	// the selection stays where it was.
-	h.key("V", "enter")
+	h.key("gv", "enter")
 	h.selectTask("Buy milk")
 	h.key("t")
 	if got := h.groupOf("Buy milk"); got != agenda.ViewKey+"due:2026-12-03" {
@@ -165,7 +165,7 @@ func TestSavedViewActions(t *testing.T) {
 	}
 
 	// Completing a task takes it out of a view of open tasks.
-	h.key("V", "err", "enter")
+	h.key("gv", "err", "enter")
 	h.selectTask("Buy milk")
 	h.key("c")
 	if h.listed("Buy milk") || h.selectedTitle() != "Water the plants" || h.model().viewCount != 1 {
@@ -174,7 +174,7 @@ func TestSavedViewActions(t *testing.T) {
 
 	// In a view that shows completed tasks it goes to Completed, and the
 	// selection moves on to an open task; c there reopens it.
-	h.key("V", "home", "enter")
+	h.key("gv", "home", "enter")
 	h.selectTask("Pay rent")
 	h.key("c")
 	if got := h.groupOf("Pay rent"); got != agenda.ViewCompletedKey {
@@ -211,7 +211,7 @@ func TestSavedViewByLabelKeepsTheLineSelected(t *testing.T) {
 	h.srv.AddView("By label", `@errands | @"waiting for"`, map[string]any{"group_by": "label"})
 	h.selectTask("Buy milk")
 	h.key("L", "wait", "enter") // now it has both labels
-	h.key("V", "label", "enter")
+	h.key("gv", "label", "enter")
 
 	// It is listed under each label.
 	var at []int
@@ -239,7 +239,7 @@ func TestSavedViewByLabelKeepsTheLineSelected(t *testing.T) {
 func TestSavedViewProblems(t *testing.T) {
 	h := newHarness(t, true)
 	// A query that uses something otclip can't work out lists nothing.
-	h.key("V", "bill", "enter")
+	h.key("gv", "bill", "enter")
 	s := h.screen()
 	if !strings.Contains(s, "otclip can’t show this view: its query uses tracked time.") || !strings.Contains(s, "Its query is: tracked > 1h") {
 		t.Errorf("no explanation:\n%s", s)
@@ -250,7 +250,7 @@ func TestSavedViewProblems(t *testing.T) {
 
 	// So does one that names another member, whom otclip can't look up.
 	h.srv.AddView("Not Sam's", "!assigned: sam", nil)
-	h.key("r", "V", "sam", "enter")
+	h.key("r", "gv", "sam", "enter")
 	if s := h.screen(); !strings.Contains(s, "its query uses other members by name.") || h.listed("Pay rent") {
 		t.Errorf("a view naming another member:\n%s", s)
 	}
@@ -260,15 +260,15 @@ func TestSavedViewProblems(t *testing.T) {
 	// A name nothing has is a warning; the rest of the query still works.
 	h.srv.AddView("Calls", "@call | p1", nil)
 	gone := h.srv.AddView("Empty", "p1 & p2", nil)
-	h.key("r", "V", "newer", "enter")
+	h.key("r", "gv", "newer", "enter")
 	if s := h.screen(); !strings.Contains(s, `This view’s query can’t be read: Unknown term "urgent" at position 1`) {
 		t.Errorf("no parse error:\n%s", s)
 	}
-	h.key("V", "calls", "enter")
+	h.key("gv", "calls", "enter")
 	if s := h.screen(); !strings.Contains(s, `No label named "call"`) || !h.listed("Pay rent") || h.listed("Buy milk") {
 		t.Errorf("unknown label:\n%s", s)
 	}
-	h.key("V", "empty", "enter")
+	h.key("gv", "empty", "enter")
 	if s := h.screen(); !strings.Contains(s, "No task matches this view") {
 		t.Errorf("no empty message:\n%s", s)
 	}
@@ -286,7 +286,7 @@ func TestSavedViewsOnAnOlderServer(t *testing.T) {
 	if !h.listed("Pay rent") {
 		t.Fatalf("tasks didn't load:\n%s", h.screen())
 	}
-	h.key("V")
+	h.key("gv")
 	if m := h.model(); m.mode != modeNormal || !strings.Contains(h.screen(), "Couldn't load your saved views") {
 		t.Errorf("V without views: mode %v\n%s", m.mode, h.screen())
 	}
@@ -298,7 +298,7 @@ func TestSavedViewFollowsTheWeekStart(t *testing.T) {
 	for start, want := range map[time.Weekday]bool{time.Saturday: false, time.Monday: true} {
 		h := newHarnessWith(t, false, fakeserver.Options{}, Options{WeekStart: start})
 		h.srv.AddView("Week", "due = this week", nil)
-		h.key("r", "V", "week", "enter")
+		h.key("r", "gv", "week", "enter")
 		if !h.model().viewOn || !h.listed("Dentist appointment") {
 			t.Fatalf("week starting %v:\n%s", start, h.screen())
 		}

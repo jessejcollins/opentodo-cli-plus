@@ -124,6 +124,7 @@ func applyTheme(t Theme) {
 		"f":     capYellow,
 		"s":     capCyan,
 		"#":     capCyan,
+		"m":     capCyan,
 		"q":     capPurple,
 		"e":     capCyan,
 		"1-4":   capOrange,
@@ -174,7 +175,7 @@ func keycap(k string) string {
 	if bg, ok := keycapColors[first]; ok {
 		return sKeycap.Foreground(onColor(bg, capText)).Background(bg).Render(k)
 	}
-	if first == "u" {
+	if first == "ctrl+z" || first == "^Z" {
 		return sKeycap.Foreground(capUndoText).Background(capUndo).Render(k)
 	}
 	return sKeycap.Foreground(capMutedText).Background(capMuted).Render(k)

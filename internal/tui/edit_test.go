@@ -54,8 +54,8 @@ func TestEditReadsQuickAdd(t *testing.T) {
 			t.Errorf("encrypted=%v: confirmation:\n%s", encrypted, s)
 		}
 
-		// One u puts all of it back.
-		h.key("u")
+		// One ctrl+z puts all of it back.
+		h.key("ctrl+z")
 		got = task()
 		if got["due"].(map[string]any)["date"] != "2026-12-02" || got["priority"] == float64(1) || got["project_id"] != nil ||
 			got["energy"] != nil || got["estimate_minutes"] != float64(15) || got["deadline"] != nil {
@@ -109,7 +109,7 @@ func TestEditRenamesAndChangesTogether(t *testing.T) {
 	if s := h.srv.Task(raw["id"].(string))["title"]; s != "Pay the March rent" {
 		t.Errorf("title in a shared project is %q", s)
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	got := h.serverTask("Pay the rent")
 	if got["project_id"] != "p-0001" || h.srv.Task(got["id"].(string))["title"] == "Pay the rent" {
 		t.Errorf("after undo: %v, stored title %v", got, h.srv.Task(got["id"].(string))["title"])

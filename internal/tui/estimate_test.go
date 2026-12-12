@@ -39,8 +39,8 @@ func TestEstimate(t *testing.T) {
 		if got := estimate("Buy milk"); got != float64(45) {
 			t.Fatalf("encrypted=%v: after typing 45: %v", encrypted, got)
 		}
-		// u puts the old one back.
-		h.key("u")
+		// ctrl+z puts the old one back.
+		h.key("ctrl+z")
 		if got := estimate("Buy milk"); got != float64(15) {
 			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
 		}
