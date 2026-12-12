@@ -41,12 +41,12 @@ func energyMark(level string) string {
 	return lipgloss.NewStyle().Foreground(energyColor(level)).Render("↯ " + level)
 }
 
-// energyColor is the color of a level: magenta for deep, yellow for
+// energyColor is the color of a level: red for deep, as P1 has, yellow for
 // medium, green for low.
 func energyColor(level string) color.Color {
 	switch level {
 	case "deep":
-		return cMagenta
+		return cRed
 	case "medium":
 		return cYellow
 	}

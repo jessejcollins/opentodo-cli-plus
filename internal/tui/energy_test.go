@@ -91,3 +91,14 @@ func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 		t.Errorf("energy: low lists:\n%s", h.screen())
 	}
 }
+
+// Deep energy is the red of P1 in every theme.
+func TestDeepEnergyIsTheRedOfP1(t *testing.T) {
+	defer applyTheme(theme)
+	for _, th := range themes {
+		applyTheme(th)
+		if got, want := energyColor("deep"), prioColor[1].GetForeground(); got != want {
+			t.Errorf("%s: deep is %v, P1 is %v", th.Name, got, want)
+		}
+	}
+}
