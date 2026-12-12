@@ -72,6 +72,14 @@ type Snapshot struct {
 	ViewsErr error
 	// Sections is every section of the account's projects, by id.
 	Sections map[string]api.Section
+	// Trash is the deleted tasks, when the load asked for them (TrashLoaded).
+	Trash       []api.Task
+	TrashLoaded bool
+}
+
+// LoadOptions say what a load fetches beyond the usual.
+type LoadOptions struct {
+	Trash bool // the deleted tasks too, into Snapshot.Trash
 }
 
 // FocusIDs returns the focus for day: the stored ids of open, live tasks, in
@@ -97,6 +105,11 @@ func (s *Snapshot) FocusIDs(day string) []string {
 
 // Load fetches tasks, projects and labels concurrently.
 func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
+	return s.LoadWith(ctx, LoadOptions{})
+}
+
+// LoadWith is Load, with what opt asks for as well.
+func (s *Store) LoadWith(ctx context.Context, opt LoadOptions) (*Snapshot, error) {
 	var (
 		wg       sync.WaitGroup
 		tasks    []api.Task
@@ -114,7 +127,14 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 	go func() { defer wg.Done(); views, viewsErr = s.API.Views(ctx) }()
 	var sectionsErr error
 	go func() { defer wg.Done(); sections, sectionsErr = s.API.Sections(ctx) }()
-	go func() { defer wg.Done(); tasks, errs[0] = s.API.Tasks(ctx) }()
+	go func() {
+		defer wg.Done()
+		if opt.Trash {
+			tasks, errs[0] = s.API.TasksWithDeleted(ctx)
+		} else {
+			tasks, errs[0] = s.API.Tasks(ctx)
+		}
+	}()
 	go func() { defer wg.Done(); projects, errs[1] = s.API.Projects(ctx) }()
 	go func() { defer wg.Done(); labels, errs[2] = s.API.Labels(ctx) }()
 	go func() { defer wg.Done(); me, errs[3] = s.API.Me(ctx) }() // today's focus, subtask setting
@@ -187,6 +207,18 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 		if t.Title == "" && t.IsOccurrenceRecord() {
 			t.Title = titles[*t.SeriesID]
 		}
+	}
+	if opt.Trash {
+		snap.TrashLoaded = true
+		live := tasks[:0:0]
+		for _, t := range tasks {
+			if t.DeletedAt != nil {
+				snap.Trash = append(snap.Trash, t)
+			} else {
+				live = append(live, t)
+			}
+		}
+		tasks = live
 	}
 	snap.Tasks = tasks
 	return snap, nil

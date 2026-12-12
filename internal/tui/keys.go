@@ -12,7 +12,10 @@ type keyMap struct {
 	Subtasks, Back                          key.Binding
 	// Go is g, which waits for a second key (see updateGo). The others
 	// only label what can follow it.
-	Go, GoInbox, GoToday, GoUpcoming, GoViews, GoSettings key.Binding
+	Go, GoInbox, GoToday, GoUpcoming, GoViews, GoSettings            key.Binding
+	GoAnytime, GoSomeday, GoCompleted, GoLabels, GoProjects, GoTrash key.Binding
+	// Restore is r in the Trash.
+	Restore key.Binding
 
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
 	Project, Labels, Focus, Evening         key.Binding
@@ -44,12 +47,19 @@ func newKeyMap() keyMap {
 		Subtasks: key.NewBinding(key.WithKeys("right"), key.WithHelp("→", "subtasks")),
 		Back:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("← h", "back")),
 
-		Go:         key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "go to…")),
-		GoInbox:    key.NewBinding(key.WithKeys("i"), key.WithHelp("gi", "Inbox")),
-		GoToday:    key.NewBinding(key.WithKeys("t"), key.WithHelp("gt", "Today")),
-		GoUpcoming: key.NewBinding(key.WithKeys("u"), key.WithHelp("gu", "Upcoming")),
-		GoViews:    key.NewBinding(key.WithKeys("v"), key.WithHelp("gv", "saved views")),
-		GoSettings: key.NewBinding(key.WithKeys("s"), key.WithHelp("gs ,", "settings")),
+		Go:          key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "go to…")),
+		GoInbox:     key.NewBinding(key.WithKeys("i"), key.WithHelp("gi", "Inbox")),
+		GoToday:     key.NewBinding(key.WithKeys("t"), key.WithHelp("gt", "Today")),
+		GoUpcoming:  key.NewBinding(key.WithKeys("u"), key.WithHelp("gu", "Upcoming")),
+		GoAnytime:   key.NewBinding(key.WithKeys("n"), key.WithHelp("gn", "Anytime")),
+		GoSomeday:   key.NewBinding(key.WithKeys("o"), key.WithHelp("go", "Someday")),
+		GoCompleted: key.NewBinding(key.WithKeys("c"), key.WithHelp("gc", "Completed")),
+		GoLabels:    key.NewBinding(key.WithKeys("l"), key.WithHelp("gl", "a label…")),
+		GoProjects:  key.NewBinding(key.WithKeys("P"), key.WithHelp("gP", "a project…")),
+		GoTrash:     key.NewBinding(key.WithKeys("x"), key.WithHelp("gx", "Trash")),
+		GoViews:     key.NewBinding(key.WithKeys("v"), key.WithHelp("gv", "saved views")),
+		Restore:     key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "restore")),
+		GoSettings:  key.NewBinding(key.WithKeys("s"), key.WithHelp("gs ,", "settings")),
 
 		Complete: key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "complete")),
 		Tomorrow: key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tomorrow")),
@@ -140,6 +150,18 @@ func (m Model) activeKeys() keyMap {
 			b.SetEnabled(false)
 		}
 	}
+	k.Restore.SetEnabled(ok && m.inTrash())
+	if m.inTrash() {
+		k.Refresh.SetHelp("ctrl+r", "refresh") // r restores here
+	}
+	if ok && t.DeletedAt != nil {
+		// In the Trash, only restoring and the details apply.
+		for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
+			&k.Evening, &k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.Delete,
+			&k.Duplicate, &k.Someday, &k.Subtasks} {
+			b.SetEnabled(false)
+		}
+	}
 	k.Undo.SetEnabled(len(m.undo) > 0)
 	k.CloseSearch.SetEnabled(m.searchOn)
 	k.CloseView.SetEnabled(m.viewOn && !inSub)
@@ -153,7 +175,7 @@ func (m Model) activeKeys() keyMap {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.CloseSearch, k.CloseView, k.Back, k.Complete, k.AddHere, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.New, k.Undo, k.Focus, k.Evening, k.Search, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline}
+	return []key.Binding{k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.New, k.Undo, k.Focus, k.Evening, k.Search, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline}
 }
 
 type helpSection struct {
@@ -161,12 +183,19 @@ type helpSection struct {
 	bindings []key.Binding
 }
 
-// fullHelp is the ? overlay.
+// goPlaces is the lists g goes to, in the order the ? list and g's prompt
+// name them. (g s, for the settings, is in the ? list's View column.)
+func (k keyMap) goPlaces() []key.Binding {
+	return []key.Binding{k.GoInbox, k.GoToday, k.GoUpcoming, k.GoAnytime, k.GoSomeday, k.GoCompleted, k.GoTrash,
+		k.GoLabels, k.GoProjects, k.GoViews}
+}
+
+// fullHelp is the ? overlay; goPlaces follow it.
 func (k keyMap) fullHelp() []helpSection {
 	return []helpSection{
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo}},
 		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}},
-		{"View", []key.Binding{k.NextView, k.GoInbox, k.GoToday, k.GoUpcoming, k.GoViews, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
 	}
 }

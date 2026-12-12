@@ -98,6 +98,7 @@ down new tasks, all without reaching for the mouse.
   - [A tour of the screen](#a-tour-of-the-screen)
   - [Keyboard shortcuts](#keyboard-shortcuts)
   - [Today, Upcoming and the Inbox](#today-upcoming-and-the-inbox)
+  - [More lists](#more-lists)
   - [Adding tasks](#adding-tasks)
   - [Editing a task](#editing-a-task)
   - [Repeating tasks](#repeating-tasks)
@@ -418,6 +419,9 @@ Press `?` in otclip for this list at any time.
 | ------------------- | ------------------------------------------------------------------ |
 | `j` `k` or `↓` `↑`  | move down and up                                                   |
 | `g i` `g t` `g u`   | go to the Inbox, Today or Upcoming: press `g`, then the letter     |
+| `g n` `g o` `g c`   | go to [Anytime, Someday or Completed](#more-lists)                 |
+| `g x`               | go to the [Trash](#more-lists), where `r` restores a task          |
+| `g l` / `g P`       | pick a label or a project, and see [its open tasks](#more-lists)   |
 | `g v`               | open a [saved view](#saved-views)                                  |
 | `g g` / `G`         | first / last task (also `home` / `end`)                            |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                       |
@@ -507,8 +511,37 @@ manual order from OpenTodo, just like OpenTodo's own Inbox.
 
 Completed and deleted tasks don't appear in any of the three lists, and
 neither do [kept subtasks](#subtasks). An undated task in a project isn't in
-any of them either: find it with [search](#searching) or a
-[saved view](#saved-views).
+any of them either. [More lists](#more-lists) show all of these: Completed,
+the Trash, Anytime and each project.
+
+### More lists
+
+Press `g`, then a letter, for OpenTodo's other lists. Each opens in place of
+your list, with its name and count in the header, like a
+[saved view](#saved-views): `esc` goes back, `tab` goes on to the next
+list, and every task key works.
+
+| Keys  | List          | What it shows                                                      |
+| ----- | ------------- | ------------------------------------------------------------------ |
+| `g n` | **Anytime**   | open tasks with no due date, no deadline and no start, by project  |
+| `g o` | **Someday**   | the tasks you've [parked](#someday), by project                    |
+| `g c` | **Completed** | what you finished, newest first, by day; `c` reopens a task        |
+| `g x` | **Trash**     | deleted tasks, the most recently deleted first                     |
+| `g l` | a label       | pick a label, then see its open tasks, by project                  |
+| `g P` | a project     | pick a project, then see its open tasks by section, as in OpenTodo |
+
+- The label and project lists show how many open tasks each one has. Type
+  to narrow them, and press `enter` to open one.
+- A task you add with `q` in a project's or a label's list gets that project
+  or label, and one added in Someday is parked there.
+- Anytime and Someday leave out tasks assigned to someone else, as OpenTodo
+  does.
+- **In the Trash**, `r` restores the selected task, with the subtasks that
+  were deleted along with it, and `ctrl+z` puts them back in the Trash. Here
+  `ctrl+r` refreshes. Nothing else changes a deleted task, and otclip never
+  deletes anything for good: empty the Trash in OpenTodo.
+- The Trash is fetched when you open it, so it says "Loading the Trash…"
+  for a moment.
 
 ### Adding tasks
 
@@ -957,8 +990,9 @@ in OpenTodo. Press `n` to park a task there, and `n` again to bring it back.
 
 - Parking takes away the task's due date and This Evening, as OpenTodo
   does, so it leaves Today, Upcoming and the Inbox. `ctrl+z` puts them back.
-- A parked task shows `◌ someday` under its title wherever it's still
-  listed, such as in a [search](#searching), and its details say so.
+- `g o` lists your parked tasks. Elsewhere, a parked task shows `◌ someday`
+  under its title wherever it's still listed, such as in a
+  [search](#searching), and its details say so.
 - Bringing it back leaves it with no date: `t`, `T` or `s` gives it one.
 
 ### Duplicating a task

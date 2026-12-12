@@ -132,9 +132,9 @@ func TestGoKeys(t *testing.T) {
 
 	// A key that goes nowhere doesn't act on the task, and esc cancels.
 	writes := len(h.srv.Writes)
-	h.key("gc", "g", "esc")
-	if m := h.model(); m.mode != modeNormal || m.view != viewToday || len(h.srv.Writes) != writes {
-		t.Errorf("g c or g esc did something: mode %v, view %v, %d writes", m.mode, m.view, len(h.srv.Writes)-writes)
+	h.key("gz", "g", "esc")
+	if m := h.model(); m.mode != modeNormal || m.view != viewToday || m.viewOn || len(h.srv.Writes) != writes {
+		t.Errorf("g z or g esc did something: mode %v, view %v, %d writes", m.mode, m.view, len(h.srv.Writes)-writes)
 	}
 
 	// It leaves the search, a saved view and the subtask view.

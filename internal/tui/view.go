@@ -307,7 +307,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if agenda.IsInboxGroup(l.group) && t.CreatedAt > 0 {
 		what = append(what, sDim.Render(addedAgo(t.CreatedAt, now)))
 	}
-	if t.ProjectID != nil && m.snap != nil {
+	// A project's own list names the project in its header, not on each row.
+	inProject := strings.HasPrefix(l.group, agenda.ProjectKey)
+	if t.ProjectID != nil && m.snap != nil && !inProject {
 		if p, ok := m.snap.Projects[*t.ProjectID]; ok && p.Name != "" {
 			what = append(what, sProject.Render("#"+p.Name))
 		}
@@ -335,7 +337,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if t.Evening && l.group != "evening" {
 		what = append(what, sDim.Render("☾ evening")) // This Evening names it
 	}
-	if isSomeday(t) {
+	if isSomeday(t) && !strings.HasPrefix(l.group, agenda.SomedayKey) { // Someday names it
 		what = append(what, sDim.Render("◌ someday"))
 	}
 	if pr, ok := m.progress[t.ID]; ok {
@@ -384,7 +386,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if selected {
 		indent = sBar.Render("┃") + strings.Repeat(" ", lipgloss.Width(prefix)-1)
 	}
-	if len(what) == 0 {
+	if len(what) == 0 && !inProject {
 		what = []string{sDim.Render("Inbox")}
 	}
 	second := indent + ansi.Truncate(strings.Join(what, " "), max(1, w-lipgloss.Width(indent)), "…")
@@ -674,8 +676,11 @@ func (m Model) renderFooter(w int) string {
 			sDim.Render("    a name no label has creates one")
 	case modePickView:
 		top = m.renderViewPicker(w)
-		bottom = keyHint("enter", "open") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
-			sDim.Render("    type to filter · views are made in OpenTodo")
+		hint := "    type to filter · views are made in OpenTodo"
+		if m.pickKind != "" {
+			hint = "    type to filter"
+		}
+		bottom = keyHint("enter", "open") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modePickEnergy:
 		top = m.renderEnergyPicker(w)
 		bottom = keyHint("enter", "set") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
@@ -701,18 +706,12 @@ func (m Model) renderFooter(w int) string {
 	case modeGo:
 		k := m.keys
 		top = sPrompt.Render("g  ") + "Go to…"
-		bottom = ""
-		for _, b := range []struct{ k, desc string }{
-			{k.GoInbox.Keys()[0], k.GoInbox.Help().Desc},
-			{k.GoToday.Keys()[0], k.GoToday.Help().Desc},
-			{k.GoUpcoming.Keys()[0], k.GoUpcoming.Help().Desc},
-			{k.GoViews.Keys()[0], k.GoViews.Help().Desc},
-			{k.GoSettings.Keys()[0], k.GoSettings.Help().Desc},
-			{k.Go.Keys()[0], "top of the list"},
-			{"esc", "cancel"},
-		} {
-			bottom += keyHint(b.k, b.desc) + "   "
+		var hints []string
+		for _, b := range append(k.goPlaces(), k.GoSettings) {
+			hints = append(hints, keyHint(b.Keys()[0], b.Help().Desc))
 		}
+		hints = append(hints, keyHint(k.Go.Keys()[0], "top of the list"), keyHint("esc", "cancel"))
+		bottom = wrapHints(hints, w)
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")
@@ -748,6 +747,24 @@ func shortKeys(keys string) string {
 		}
 	}
 	return strings.Join(ks, " ")
+}
+
+// wrapHints sets hints in a row, three spaces apart, onto as many lines of
+// width w as they need.
+func wrapHints(hints []string, w int) string {
+	var lines []string
+	cur := ""
+	for _, h := range hints {
+		switch {
+		case cur == "":
+			cur = h
+		case lipgloss.Width(cur+"   "+h) > w:
+			lines, cur = append(lines, cur), h
+		default:
+			cur += "   " + h
+		}
+	}
+	return strings.Join(append(lines, cur), "\n")
 }
 
 func keyHint(k, desc string) string {
@@ -794,6 +811,12 @@ func (m Model) renderFullHelp(w int) string {
 	if lipgloss.Width(help) > w {
 		help = helpColumns(sections[:2], full, 5) + "\n\n" + helpColumns(sections[2:], full, 5)
 	}
+	// Where g goes, as keys: g i, g t…
+	var places []string
+	for _, b := range m.keys.goPlaces() {
+		places = append(places, keyHint(b.Help().Key, b.Help().Desc))
+	}
+	help += "\n\n" + wrapHints(places, w)
 	if m.opt.Version != "" {
 		help += "\n\n" + sDim.Render("otclip "+m.opt.Version)
 	}

@@ -23,6 +23,8 @@ type viewResult struct {
 	notes  []string
 	broken bool
 	open   int // the open tasks it matches: the view's count
+	// empty is what to say when it lists nothing; "" says no task matches.
+	empty string
 }
 
 // filterEnv is what a view's query is matched in.
@@ -40,6 +42,9 @@ func (m Model) filterEnv() *filter.Env {
 // that uses something otclip can't work out, lists nothing and says why: a
 // view never shows results that differ from OpenTodo's.
 func (m Model) evalView(v api.View, tasks []api.Task, env *filter.Env) viewResult {
+	if isPlace(v.ID) {
+		return m.evalPlace(v.ID, tasks)
+	}
 	q, err := filter.Parse(v.Query)
 	if err != nil {
 		return viewResult{broken: true, notes: []string{"This view’s query can’t be read: " + err.Error(), "Its query is: " + v.Query}}
@@ -78,6 +83,9 @@ func (m Model) currentView() (api.View, bool) {
 	if !m.viewOn || m.snap == nil {
 		return api.View{}, false
 	}
+	if isPlace(m.viewID) {
+		return m.placeView(m.viewID)
+	}
 	for _, v := range m.snap.Views {
 		if v.ID == m.viewID {
 			return v, true
@@ -112,7 +120,7 @@ func (m *Model) openViewPicker() tea.Cmd {
 		return m.flash("No saved views yet. Save one in OpenTodo and it shows up here.", false)
 	}
 	tasks, env := agenda.WithoutKept(m.snap.Tasks), m.filterEnv()
-	m.picks, m.pickSel = m.picks[:0], 0
+	m.picks, m.pickSel, m.pickKind = m.picks[:0], 0, ""
 	for i, v := range views {
 		res := m.evalView(v, tasks, env)
 		m.picks = append(m.picks, pick{id: v.ID, name: v.Name, on: v.Pinned, count: res.open, broken: res.broken})
@@ -140,9 +148,13 @@ func (m Model) updateViewPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) 
 	case "enter":
 		m.endInput()
 		if len(picks) == 0 {
-			return m, m.flash("No view matches", false), true
+			return m, m.flash("Nothing matches", false), true
 		}
-		m.openView(picks[min(m.pickSel, len(picks)-1)].id)
+		id := picks[min(m.pickSel, len(picks)-1)].id
+		if isPlace(id) {
+			return m, m.openPlace(id), true
+		}
+		m.openView(id)
 		return m, nil, true
 	}
 	return m, nil, false
@@ -194,9 +206,16 @@ func (m *Model) viewKeys(t api.Task) []string {
 // views, each with the number of open tasks it lists.
 func (m Model) renderViewPicker(w int) string {
 	picks := m.filteredPicks()
-	lines := []string{sPrompt.Render("▤ Open view  ") + m.input.View()}
+	title, none := "▤ Open view  ", "no view matches"
+	switch m.pickKind {
+	case pickLabels:
+		title, none = "@ Labels  ", "no label matches"
+	case pickProjects:
+		title, none = "# Projects  ", "no project matches"
+	}
+	lines := []string{sPrompt.Render(title) + m.input.View()}
 	if len(picks) == 0 {
-		return strings.Join(append(lines, sDim.Italic(true).Render("   no view matches")), "\n")
+		return strings.Join(append(lines, sDim.Italic(true).Render("   "+none)), "\n")
 	}
 	sel := min(m.pickSel, len(picks)-1)
 	start := max(0, min(sel-pickerRows/2, len(picks)-pickerRows))

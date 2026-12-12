@@ -47,7 +47,7 @@ func (m Model) projectPicks() []pick {
 // filteredPicks narrows the picker to the typed text: names that start with
 // it first, then names that contain it.
 func (m Model) filteredPicks() []pick {
-	q := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(m.input.Value(), "#")))
+	q := strings.ToLower(strings.TrimSpace(strings.TrimLeft(m.input.Value(), "#@")))
 	if q == "" {
 		return m.picks
 	}

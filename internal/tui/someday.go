@@ -6,11 +6,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
 // isSomeday reports whether t is parked in Someday.
-func isSomeday(t api.Task) bool { return t.Start != nil && *t.Start == "someday" }
+func isSomeday(t api.Task) bool { return agenda.IsSomeday(t) }
 
 // toggleSomeday parks t in Someday, or brings it back, as n does in OpenTodo.
 // Parking clears the due date and This Evening, as the app does; bringing it

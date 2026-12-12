@@ -444,6 +444,12 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 	// whichever list it was opened from.
 	forToday := m.view == viewToday && !m.viewOn
 	server := m.opt.ServerQuickAdd
+	// In a project, a label or Someday, a new task goes there.
+	inProject, withLabel, someday := m.placeDefaults()
+	labelName := ""
+	if withLabel != "" && snap != nil {
+		labelName = snap.Labels[withLabel].Name
+	}
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		var draft store.Draft
 		switch {
@@ -470,6 +476,17 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 			draft.ParentID = parent.ID
 		} else if forToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
 			f.Due = &api.Due{Date: now.Format(time.DateOnly)}
+		} else {
+			if inProject != "" && f.ProjectID == nil {
+				f.ProjectID = &inProject
+			}
+			if withLabel != "" && !slices.ContainsFunc(f.Labels, func(l api.QuickAddLabel) bool { return l.ID == withLabel }) {
+				f.Labels = append(f.Labels, api.QuickAddLabel{ID: withLabel, Name: labelName})
+			}
+			if someday && f.Due == nil && f.Start == nil {
+				start := "someday"
+				f.Start = &start
+			}
 		}
 		t, warnings, err := st.Create(ctx, snap, draft)
 		if err != nil {
@@ -481,6 +498,8 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 		warnings = append(notes, warnings...)
 		where := "the Inbox"
 		switch {
+		case f.Start != nil && *f.Start == "someday":
+			where = "Someday"
 		case f.Due != nil:
 			where = agenda.DayTitle(f.Due.Date, now)
 		case f.ProjectID != nil && snap != nil && snap.Projects[*f.ProjectID].Name != "":
