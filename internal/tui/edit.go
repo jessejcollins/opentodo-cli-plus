@@ -183,7 +183,7 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 			if len(undos) == 0 {
 				return actionMsg{err: err}
 			}
-			return actionMsg{err: fmt.Errorf("%w (u undoes the rest)", err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("%w (ctrl+z undoes the rest)", err), keepUndo: undo}
 		}
 
 		if len(plan.labels) > 0 {

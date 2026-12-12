@@ -698,6 +698,8 @@ func (m Model) renderFooter(w int) string {
 			{k.GoInbox.Keys()[0], k.GoInbox.Help().Desc},
 			{k.GoToday.Keys()[0], k.GoToday.Help().Desc},
 			{k.GoUpcoming.Keys()[0], k.GoUpcoming.Help().Desc},
+			{k.GoViews.Keys()[0], k.GoViews.Help().Desc},
+			{k.GoSettings.Keys()[0], k.GoSettings.Help().Desc},
 			{k.Go.Keys()[0], "top of the list"},
 			{"esc", "cancel"},
 		} {

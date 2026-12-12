@@ -102,7 +102,7 @@ func TestInboxAddAndSort(t *testing.T) {
 	if h.selectedTitle() != "Someday idea" {
 		t.Errorf("the selection went to %q", h.selectedTitle())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Call the bank")["due"] != nil || !h.listed("Call the bank") || count() != 2 {
 		t.Fatalf("after undo: %+v", h.serverTask("Call the bank"))
 	}

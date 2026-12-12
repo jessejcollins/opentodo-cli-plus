@@ -16,9 +16,13 @@ func TestOpenTodoKeys(t *testing.T) {
 	}{
 		{"q", modeAdd},
 		{"a", modeAddSubtask},
+		{"m", modePickProject},
 		{"#", modePickProject},
 		{"s", modeMove},
-		{"m", modeMove},
+		{"~", modePickEnergy},
+		{"Y", modePickEnergy},
+		{"gv", modePickView},
+		{"gs", modeSettings},
 		{"g", modeGo},
 		{"L", modePickLabel},
 		{"@", modePickLabel},
@@ -33,6 +37,9 @@ func TestOpenTodoKeys(t *testing.T) {
 		{"n", modeNormal},
 		{"p", modeNormal},
 		{"x", modeNormal},
+		{"u", modeNormal},
+		{"v", modeNormal},
+		{"space", modeNormal},
 	} {
 		h.selectTask("Buy milk")
 		h.key(c.key)
@@ -46,6 +53,32 @@ func TestOpenTodoKeys(t *testing.T) {
 	}
 	if h.serverTask("Buy milk")["completed_at"] != nil {
 		t.Error("x completed a task")
+	}
+}
+
+// Undo is ctrl+z alone, as in OpenTodo, and space and v do nothing: OpenTodo
+// gives them other jobs.
+func TestFreedKeys(t *testing.T) {
+	h := newHarness(t, false)
+	h.selectTask("Buy milk")
+	h.key("1")
+	if p := h.serverTask("Buy milk")["priority"]; p != float64(1) {
+		t.Fatalf("1 set priority %v", p)
+	}
+	h.key("u", "space", "v")
+	if p := h.serverTask("Buy milk")["priority"]; p != float64(1) {
+		t.Errorf("u undid the priority (%v)", p)
+	}
+	if m := h.model(); m.details || m.compact {
+		t.Errorf("space or v changed the view: details %v, compact %v", m.details, m.compact)
+	}
+	h.key("ctrl+z")
+	if p := h.serverTask("Buy milk")["priority"]; p == float64(1) {
+		t.Error("ctrl+z didn't undo the priority")
+	}
+	h.key("V")
+	if !h.model().compact {
+		t.Error("V didn't make the list compact")
 	}
 }
 
@@ -123,13 +156,14 @@ func TestGoKeys(t *testing.T) {
 func TestBothKeysAreShown(t *testing.T) {
 	h := newHarness(t, false)
 	h.send(tea.WindowSizeMsg{Width: 300, Height: 40})
-	for _, want := range []string{"L @  labels…", "s m  move to/on…", "/ ^K  search"} {
+	for _, want := range []string{"L @  labels…", "m #  project…", "/ ^K  search"} {
 		if s := h.screen(); !strings.Contains(s, want) {
 			t.Errorf("the bar lacks %q:\n%s", want, s)
 		}
 	}
 	h.key("?")
-	for _, want := range []string{"L @  labels…", "s m  move to/on…", "/ ctrl+k  search", "u ctrl+z  undo", "del backspace  delete", "gg home  top", "gi  Inbox"} {
+	for _, want := range []string{"L @  labels…", "m #  project…", "s  schedule…", "Y ~  energy…", "/ ctrl+k  search", "ctrl+z  undo",
+		"del backspace  delete", "gg home  top", "gi  Inbox", "gv  saved views", "gs ,  settings", "V  compact view", "enter  details"} {
 		if s := h.screen(); !strings.Contains(s, want) {
 			t.Errorf("? lacks %q:\n%s", want, s)
 		}

@@ -74,7 +74,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		undo := &undoEntry{desc: "complete " + quote(t), run: res.Undo}
 		if err != nil {
 			// Partly done: keep the undo for what was completed.
-			return actionMsg{err: fmt.Errorf("complete %s: %w (u undoes it)", quote(t), err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("complete %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
 		}
 		ok := "Completed " + quote(t)
 		if res.Subtasks > 0 {
@@ -409,7 +409,7 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 		}
 		undo := &undoEntry{desc: "delete " + quote(t), run: res.Undo}
 		if err != nil {
-			return actionMsg{err: fmt.Errorf("delete %s: %w (u undoes it)", quote(t), err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("delete %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
 		}
 		ok := "Moved " + quote(t) + " to the Trash"
 		if res.Subtasks > 0 {
@@ -428,7 +428,7 @@ func (m *Model) runUndo() tea.Cmd {
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		if err := u.run(ctx); err != nil {
 			// Keep it, so u can try again once the server answers.
-			return actionMsg{err: fmt.Errorf("undo %s: %w (u tries again)", u.desc, err), keepUndo: &u}
+			return actionMsg{err: fmt.Errorf("undo %s: %w (ctrl+z tries again)", u.desc, err), keepUndo: &u}
 		}
 		return actionMsg{ok: "Undid " + u.desc}
 	})

@@ -11,7 +11,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
-// Energy: Y sets how much energy a task asks for, as OpenTodo's Energy
+// Energy: Y (or ~) sets how much energy a task asks for, as OpenTodo's Energy
 // levels do: deep, medium, low or none.
 
 // energyLevels is the choices of the picker, in its order. key picks one
@@ -63,7 +63,7 @@ func (m *Model) openEnergy(t api.Task) tea.Cmd {
 // updateEnergy handles the picker's keys: ↑ ↓ and enter, or a level's letter.
 func (m Model) updateEnergy(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k := msg.String(); k {
-	case "esc", "ctrl+c", "q", "Y":
+	case "esc", "ctrl+c", "q", "Y", "~":
 		m.endInput()
 		return m, nil
 	case "up", "k", "ctrl+p", "shift+tab":

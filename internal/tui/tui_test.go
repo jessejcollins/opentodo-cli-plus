@@ -126,6 +126,10 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		case "ctrl+k":
 			h.send(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+		case "ctrl+z":
+			h.send(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+		case "space":
+			h.send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		default:
 			for _, r := range k {
 				h.send(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -229,7 +233,7 @@ func TestCompleteAndUndo(t *testing.T) {
 	if !strings.Contains(h.screen(), "Completed “Buy milk”") {
 		t.Errorf("no confirmation:\n%s", h.screen())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Buy milk")["completed_at"] != nil {
 		t.Fatal("undo did not reopen the task")
 	}
@@ -260,7 +264,7 @@ func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
 		t.Fatalf("after skip, series due = %s", got)
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-02" {
 		t.Fatalf("after undo, series due = %s", got)
 	}
@@ -270,7 +274,7 @@ func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
 		t.Fatalf("after K, series due = %s", got)
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	h.selectTask("Water the plants")
 	h.key("c")
 	if got := dueDate(h.serverTask("Water the plants")); got != "2026-12-03" {
@@ -279,7 +283,7 @@ func TestRecurringCompleteSkipAndUndo(t *testing.T) {
 	if !strings.Contains(h.screen(), "next Tomorrow") {
 		t.Errorf("no next-occurrence note:\n%s", h.screen())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	// The done record is reopened and shows up again today, titled like its series.
 	if !h.listed("Water the plants") {
 		t.Fatalf("reopened occurrence not listed:\n%s", h.screen())
@@ -315,7 +319,7 @@ func TestMoveToTomorrowAndToday(t *testing.T) {
 		t.Fatalf("due = %s", got)
 	}
 	h.selectTask("Plan the trip")
-	h.key("m", "fri", "enter")
+	h.key("s", "fri", "enter")
 	if got := dueDate(h.serverTask("Plan the trip")); got != "2026-12-04" {
 		t.Fatalf("m fri: due = %s", got)
 	}
@@ -375,7 +379,7 @@ func TestShortcutBarFollowsSelection(t *testing.T) {
 
 func TestCompactToggle(t *testing.T) {
 	h := newHarness(t, false)
-	h.key("v")
+	h.key("V")
 	if !h.model().compact {
 		t.Fatal("v did not switch to the compact view")
 	}
@@ -407,7 +411,7 @@ func TestEditPriorityDelete(t *testing.T) {
 	if h.serverTask("Buy oat milk")["deleted_at"] == nil {
 		t.Fatal("not deleted")
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Buy oat milk")["deleted_at"] != nil {
 		t.Fatal("undo did not restore")
 	}
@@ -432,7 +436,7 @@ func TestMoveToProjectPicker(t *testing.T) {
 	if !strings.Contains(h.screen(), "Moved “Buy milk” to #Work") {
 		t.Errorf("no confirmation:\n%s", h.screen())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if got := h.serverTask("Buy milk")["project_id"]; got != nil {
 		t.Fatalf("undo: project = %v", got)
 	}
@@ -502,7 +506,7 @@ func TestFocus(t *testing.T) {
 		t.Fatalf("focus = %q, want %q", got, want)
 	}
 
-	// f again takes one out; u puts it back.
+	// f again takes one out; ctrl+z puts it back.
 	h.selectTask("Buy milk")
 	h.key("f")
 	if got := focus(); got != id("Renew passport")+","+id("Pay rent") {
@@ -511,7 +515,7 @@ func TestFocus(t *testing.T) {
 	if g := h.groupOf("Buy milk"); g == agenda.FocusKey {
 		t.Fatal("Buy milk still listed in the focus")
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if got := focus(); got != want {
 		t.Fatalf("after undo: %q, want %q", got, want)
 	}
@@ -669,7 +673,7 @@ func TestCompleteParentTakesSubtasks(t *testing.T) {
 	if h.listed("Book a hotel") {
 		t.Error("completed subtask still listed")
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	for _, title := range []string{"Plan the trip", "Book a hotel", "Book flights"} {
 		if h.serverTask(title)["completed_at"] != nil {
 			t.Errorf("undo left %s completed", title)
@@ -757,7 +761,7 @@ func TestDeleteParentTakesSubtasks(t *testing.T) {
 			t.Errorf("%s not deleted", title)
 		}
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Book a hotel")["deleted_at"] != nil || !h.listed("Book a hotel") {
 		t.Error("undo did not restore the subtask")
 	}
@@ -823,7 +827,7 @@ func TestSubtaskView(t *testing.T) {
 		t.Errorf("# opened mode %v in the subtask view", h.model().mode)
 	}
 
-	// c completes a subtask into Done; on a done one it reopens; u undoes.
+	// c completes a subtask into Done; on a done one it reopens; ctrl+z undoes.
 	h.selectTask("Book flights now")
 	h.key("c")
 	if h.serverTask("Book flights now")["completed_at"] == nil || h.groupOf("Book flights now") != groupSubDone {
@@ -837,7 +841,7 @@ func TestSubtaskView(t *testing.T) {
 	if h.serverTask("Check passport dates")["completed_at"] != nil || h.groupOf("Check passport dates") != groupSubOpen {
 		t.Fatalf("not reopened:\n%s", h.screen())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Check passport dates")["completed_at"] == nil {
 		t.Fatal("undo didn't complete it again")
 	}
@@ -975,7 +979,7 @@ func TestMoveRepeatingTaskMovesTheSeries(t *testing.T) {
 	}
 	h.key("r", "tab")
 	h.selectTask("Weekly review")
-	h.key("m", "mon", "enter")
+	h.key("s", "mon", "enter")
 	series := h.serverTask("Weekly review")
 	if dueDate(series) != "2026-12-07" || series["deadline"] != "2026-12-08" {
 		t.Fatalf("series due %s, deadline %v; want Dec 7 and Dec 8", dueDate(series), series["deadline"])
@@ -993,7 +997,7 @@ func TestMoveRepeatingTaskMovesTheSeries(t *testing.T) {
 	if got := dueDate(h.serverTask("Weekly review")); got != "2026-12-14" {
 		t.Fatalf("after complete, series due = %s", got)
 	}
-	h.key("u", "u") // reopen, then undo the move
+	h.key("ctrl+z", "ctrl+z") // reopen, then undo the move
 	series = h.serverTask("Weekly review")
 	if dueDate(series) != "2026-12-05" || series["deadline"] != "2026-12-06" {
 		t.Fatalf("after undo, due %s, deadline %v", dueDate(series), series["deadline"])
@@ -1070,14 +1074,14 @@ func TestMoveToADayAndTime(t *testing.T) {
 	move := func(title, expr, date, clock string) {
 		t.Helper()
 		h.selectTask(title)
-		h.key("m", expr, "enter")
+		h.key("s", expr, "enter")
 		if task := h.serverTask(title); dueDate(task) != date || dueTime(task) != clock {
 			t.Errorf("m %s: %s is due %s %q, want %s %q\n%s", expr, title, dueDate(task), dueTime(task), date, clock, h.screen())
 		}
 	}
 	// The prompt shows how the text reads before enter.
 	h.selectTask("Buy milk")
-	h.key("m", "tomorrow noon")
+	h.key("s", "tomorrow noon")
 	if s := h.screen(); !strings.Contains(s, "→ Tomorrow · Thu Dec 3 at 12:00") {
 		t.Errorf("no preview:\n%s", s)
 	}
@@ -1088,7 +1092,7 @@ func TestMoveToADayAndTime(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "to Tomorrow at 12:00") {
 		t.Errorf("no confirmation:\n%s", s)
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if task := h.serverTask("Buy milk"); dueDate(task) != "2026-12-02" || dueTime(task) != "" {
 		t.Fatalf("after undo: due %s %q", dueDate(task), dueTime(task))
 	}
@@ -1162,7 +1166,7 @@ func TestLabelsAddRemoveAndCreate(t *testing.T) {
 		if s := h.screen(); !strings.Contains(s, "Removed @errands from “Buy milk”") {
 			t.Errorf("no confirmation:\n%s", s)
 		}
-		h.key("u")
+		h.key("ctrl+z")
 		if got := h.labelsOf("Buy milk"); got != "errands" {
 			t.Fatalf("after undo: %q", got)
 		}
@@ -1351,7 +1355,7 @@ func TestNotesAddEditAndRemove(t *testing.T) {
 		if s := h.screen(); !strings.Contains(s, "Saved the notes of") {
 			t.Errorf("no confirmation:\n%s", s)
 		}
-		h.key("u")
+		h.key("ctrl+z")
 		if got := h.notesOf("Email Sam about the offsite"); got != "Dates, budget and who is presenting." {
 			t.Fatalf("after undo: %q", got)
 		}
@@ -1442,21 +1446,21 @@ func TestNotesNewLineKeyFollowsTheTerminal(t *testing.T) {
 	}
 }
 
-// An undo the server refuses is kept, so u can try it again.
+// An undo the server refuses is kept, so ctrl+z can try it again.
 func TestFailedUndoCanBeTriedAgain(t *testing.T) {
 	h := newHarness(t, false)
 	h.selectTask("Buy milk")
 	h.key("c")
 	h.srv.FailWrites(1)
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Buy milk")["completed_at"] == nil {
 		t.Fatal("the failed undo reopened the task")
 	}
-	if !strings.Contains(h.screen(), "u tries again") {
+	if !strings.Contains(h.screen(), "ctrl+z tries again") {
 		t.Errorf("no error, or no hint to try again:\n%s", h.screen())
 	}
-	h.key("u")
+	h.key("ctrl+z")
 	if h.serverTask("Buy milk")["completed_at"] != nil {
-		t.Fatal("the second u didn't reopen the task")
+		t.Fatal("the second ctrl+z didn't reopen the task")
 	}
 }

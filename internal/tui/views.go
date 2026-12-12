@@ -11,7 +11,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/filter"
 )
 
-// Saved views: V lists the views made in OpenTodo, and enter shows one in
+// Saved views: g v lists the views made in OpenTodo, and enter shows one in
 // place of the list, grouped and ordered as the view asks. otclip only reads
 // views; it never creates or changes one.
 

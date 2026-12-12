@@ -189,7 +189,7 @@ type Model struct {
 
 	mode       mode
 	target     api.Task
-	picks      []pick // projects offered by p, or labels by l
+	picks      []pick // projects offered by m, or labels by L
 	pickSel    int
 	preview    *previewState
 	previewSeq int
@@ -532,8 +532,6 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeSubtasks(-1)
 		m.closeView()
 		return m, m.openSearch()
-	case key.Matches(msg, k.Views):
-		return m, m.openViewPicker()
 	case key.Matches(msg, k.Settings):
 		return m, m.openSettings()
 	case key.Matches(msg, k.Back):
@@ -876,8 +874,12 @@ func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.goToView(viewToday)
 	case key.Matches(msg, k.GoUpcoming):
 		m.goToView(viewUpcoming)
+	case key.Matches(msg, k.GoViews):
+		return m, m.openViewPicker()
+	case key.Matches(msg, k.GoSettings):
+		return m, m.openSettings()
 	default:
-		return m, m.flash("g "+msg.String()+" goes nowhere here; try g i, g t, g u or g g", true)
+		return m, m.flash("g "+msg.String()+" goes nowhere here; try g i, g t, g u, g v, g s or g g", true)
 	}
 	return m, nil
 }
@@ -981,7 +983,7 @@ func (m *Model) rebuild() {
 		switch {
 		case len(g.Tasks) > 0:
 		case g.Key == groupSubOpen:
-			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press A to add one"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press a to add one"})
 		case g.Key == agenda.InboxKey:
 			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press q to add a task"})
 		case g.Key != agenda.SearchKey:

@@ -10,7 +10,7 @@ func TestEvening(t *testing.T) {
 		h := newHarness(t, encrypted) // today is Wednesday, Dec 2
 		task := func(title string) map[string]any { return h.serverTask(title) }
 
-		// E puts a task due today in This Evening, and u takes it out again.
+		// E puts a task due today in This Evening, and ctrl+z takes it out again.
 		h.selectTask("Buy milk")
 		if got := h.model().activeKeys().Evening.Help().Desc; got != "evening" {
 			t.Errorf("encrypted=%v: E is labelled %q", encrypted, got)
@@ -29,7 +29,7 @@ func TestEvening(t *testing.T) {
 		if encrypted && strings.Contains(h.srv.Writes[writes], "Buy milk") {
 			t.Errorf("plaintext written: %s", h.srv.Writes[writes])
 		}
-		h.key("u")
+		h.key("ctrl+z")
 		if got := task("Buy milk")["evening"]; got != false {
 			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
 		}

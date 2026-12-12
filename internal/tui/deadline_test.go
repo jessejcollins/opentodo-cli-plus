@@ -41,8 +41,8 @@ func TestDeadline(t *testing.T) {
 		if got := deadline("Buy milk"); got != "2026-12-24" {
 			t.Fatalf("encrypted=%v: after 12-24: %v", encrypted, got)
 		}
-		// u puts the old one back.
-		h.key("u")
+		// ctrl+z puts the old one back.
+		h.key("ctrl+z")
 		if got := deadline("Buy milk"); got != "2026-12-04" {
 			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
 		}
@@ -65,7 +65,7 @@ func TestDeadline(t *testing.T) {
 		if s := h.screen(); strings.Contains(h.rowOf("Buy milk"), "⚑") || !strings.Contains(s, "No deadline for “Buy milk”") {
 			t.Errorf("encrypted=%v: after none:\n%s", encrypted, s)
 		}
-		h.key("u")
+		h.key("ctrl+z")
 		if got := deadline("Buy milk"); got != "2026-12-04" {
 			t.Fatalf("encrypted=%v: undo of none: %v", encrypted, got)
 		}
