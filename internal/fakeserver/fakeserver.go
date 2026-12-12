@@ -302,6 +302,8 @@ func (s *Server) seed(today time.Time) {
 	add("Book a hotel", map[string]any{"parent_id": trip, "project_id": home, "due": map[string]any{"date": d(10)}})
 	add("Check passport dates", map[string]any{"parent_id": trip, "project_id": home, "completed_at": today.UnixMilli()})
 	add("Someday idea", map[string]any{})
+	add("Learn the cello", map[string]any{"start": "someday"})
+	add("Old shopping list", map[string]any{"labels": []any{errands}, "deleted_at": today.AddDate(0, 0, -1).UnixMilli()})
 
 	view := s.addView
 	view("This week", "due <= 6 days", map[string]any{"group_by": "due", "pinned": true})
@@ -421,8 +423,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"title": line, "fields": fields, "chips": []any{}, "unmatched": []any{}})
 	case path == "/tasks" && r.Method == http.MethodGet:
 		out := []any{}
+		withDeleted := r.URL.Query().Get("include_deleted") == "true"
 		for _, id := range s.order {
-			if t := s.tasks[id]; t["deleted_at"] == nil {
+			if t := s.tasks[id]; t["deleted_at"] == nil || withDeleted {
 				out = append(out, t)
 			}
 		}

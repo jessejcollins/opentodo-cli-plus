@@ -199,6 +199,15 @@ func (c *Client) Tasks(ctx context.Context) ([]Task, error) {
 	return out.Tasks, c.do(ctx, http.MethodGet, "/tasks", nil, &out)
 }
 
+// TasksWithDeleted lists every task the account can see, the ones in the
+// Trash included.
+func (c *Client) TasksWithDeleted(ctx context.Context) ([]Task, error) {
+	var out struct {
+		Tasks []Task `json:"tasks"`
+	}
+	return out.Tasks, c.do(ctx, http.MethodGet, "/tasks?include_deleted=true", nil, &out)
+}
+
 // Projects lists the account's projects.
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	var out struct {

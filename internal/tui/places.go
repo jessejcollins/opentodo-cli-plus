@@ -1,0 +1,246 @@
+package tui
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+)
+
+// Places: g n, g o, g c, g x, g l and g P open OpenTodo's other built-in
+// lists (Anytime, Someday, Completed, the Trash, a label's tasks and a
+// project's tasks) in place of the list, the way a saved view opens: esc goes
+// back. Each is shown as a view whose id starts with placePrefix.
+const (
+	placePrefix    = "place:"
+	placeAnytime   = placePrefix + "anytime"
+	placeSomeday   = placePrefix + "someday"
+	placeCompleted = placePrefix + "completed"
+	placeTrash     = placePrefix + "trash"
+	placeLabel     = placePrefix + "label:"   // then the label's id
+	placeProject   = placePrefix + "project:" // then the project's id
+)
+
+// Kinds of the place pickers (pickKind); "" is the saved views'.
+const (
+	pickLabels   = "labels"
+	pickProjects = "projects"
+)
+
+func isPlace(id string) bool { return strings.HasPrefix(id, placePrefix) }
+
+// placeView is the place id as a view, or false when its label or project is
+// gone.
+func (m Model) placeView(id string) (api.View, bool) {
+	var name string
+	switch {
+	case id == placeAnytime:
+		name = "Anytime"
+	case id == placeSomeday:
+		name = "Someday"
+	case id == placeCompleted:
+		name = "Completed"
+	case id == placeTrash:
+		name = "Trash"
+	case strings.HasPrefix(id, placeLabel):
+		l, ok := m.snap.Labels[strings.TrimPrefix(id, placeLabel)]
+		if !ok {
+			return api.View{}, false
+		}
+		name = "@" + l.Name
+	case strings.HasPrefix(id, placeProject):
+		p, ok := m.snap.Projects[strings.TrimPrefix(id, placeProject)]
+		if !ok {
+			return api.View{}, false
+		}
+		name = "#" + p.Name
+	default:
+		return api.View{}, false
+	}
+	return api.View{ID: id, Name: name}, true
+}
+
+// evalPlace lists the place id from tasks.
+func (m Model) evalPlace(id string, tasks []api.Task) viewResult {
+	var res viewResult
+	projects := m.snap.Projects
+	switch {
+	case id == placeAnytime:
+		res.groups, res.empty = agenda.Anytime(tasks, projects, m.meID()), "Nothing in Anytime: every open task has a date"
+	case id == placeSomeday:
+		res.groups, res.empty = agenda.Someday(tasks, projects, m.meID()), "Nothing in Someday: n parks a task here"
+	case id == placeCompleted:
+		res.groups, res.empty = agenda.Completed(tasks, m.today()), "Nothing completed yet"
+	case id == placeTrash:
+		res.empty = "Loading the Trash…"
+		if m.snap.TrashLoaded {
+			res.groups, res.empty = agenda.Trash(m.snap.Trash), "The Trash is empty"
+		}
+	case strings.HasPrefix(id, placeLabel):
+		lid := strings.TrimPrefix(id, placeLabel)
+		res.groups, res.empty = agenda.LabelGroups(tasks, projects, lid), "No open task has @"+m.snap.Labels[lid].Name
+	case strings.HasPrefix(id, placeProject):
+		p := projects[strings.TrimPrefix(id, placeProject)]
+		res.groups = agenda.ProjectGroups(tasks, p.ID, p.Name, m.snap.Sections)
+		res.empty = "Nothing open in #" + p.Name + ": q adds a task here"
+	}
+	res.open = countTasks(res.groups)
+	return res
+}
+
+// meID is the account's own id, for telling tasks assigned to others.
+func (m Model) meID() string {
+	if m.st != nil && m.st.Me != nil {
+		return m.st.Me.User.ID
+	}
+	return ""
+}
+
+// inTrash reports whether the Trash is shown.
+func (m Model) inTrash() bool { return m.viewOn && m.viewID == placeTrash && len(m.sub) == 0 }
+
+// openPlace shows the place id; the Trash is loaded on the way in.
+func (m *Model) openPlace(id string) tea.Cmd {
+	m.openView(id)
+	if id == placeTrash {
+		if m.inflight > 0 {
+			m.reloadQueued = true
+			return nil
+		}
+		return m.load()
+	}
+	return nil
+}
+
+// openPlacePicker lists the labels or the open projects to choose from, each
+// with its number of open tasks.
+func (m *Model) openPlacePicker(kind string) tea.Cmd {
+	if m.snap == nil {
+		return nil
+	}
+	tasks := agenda.WithoutKept(m.snap.Tasks)
+	open := func(match func(t api.Task) bool) int {
+		n := 0
+		for _, t := range tasks {
+			if t.CompletedAt == nil && t.DeletedAt == nil && match(t) {
+				n++
+			}
+		}
+		return n
+	}
+	var picks []pick
+	switch kind {
+	case pickLabels:
+		for _, l := range m.snap.Labels {
+			picks = append(picks, pick{id: placeLabel + l.ID, name: l.Name, position: l.Position,
+				count: open(func(t api.Task) bool { return slices.Contains(t.Labels, l.ID) })})
+		}
+		if len(picks) == 0 {
+			return m.flash("No labels yet: @name in a new task makes one", false)
+		}
+		slices.SortStableFunc(picks, func(a, b pick) int {
+			return cmp.Or(cmp.Compare(a.position, b.position), cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)))
+		})
+	case pickProjects:
+		for _, p := range m.projectPicks()[1:] { // not the Inbox: g i goes there
+			pid := p.id
+			p.count = open(func(t api.Task) bool { return ptrString(t.ProjectID) == pid })
+			p.id = placeProject + pid
+			picks = append(picks, p)
+		}
+		if len(picks) == 0 {
+			return m.flash("No projects yet", false)
+		}
+	}
+	m.picks, m.pickSel, m.pickKind = picks, 0, kind
+	for i, p := range picks {
+		if m.viewOn && p.id == m.viewID {
+			m.pickSel = i
+		}
+	}
+	return m.startInput(modePickView, "", "type to filter")
+}
+
+// placeDefaults is what a task added in the place shown gets when the line
+// doesn't say otherwise: the project or label shown, or Someday.
+func (m Model) placeDefaults() (projectID, labelID string, someday bool) {
+	if !m.viewOn || len(m.sub) > 0 {
+		return "", "", false
+	}
+	switch {
+	case strings.HasPrefix(m.viewID, placeProject):
+		return strings.TrimPrefix(m.viewID, placeProject), "", false
+	case strings.HasPrefix(m.viewID, placeLabel):
+		return "", strings.TrimPrefix(m.viewID, placeLabel), false
+	}
+	return "", "", m.viewID == placeSomeday
+}
+
+// restore takes t out of the Trash, with the subtasks deleted along with it.
+func (m *Model) restore(t api.Task) tea.Cmd {
+	ids := []string{t.ID}
+	leaving := map[string]bool{t.ID: true}
+	for _, x := range trashedWith(m.snap.Trash, t) {
+		ids = append(ids, x.ID)
+		leaving[x.ID] = true
+	}
+	m.stepOff(leaving)
+	st := m.st
+	return m.run(t.ID, effMove, "restoring", func(ctx context.Context) actionMsg {
+		var done []string
+		undo := &undoEntry{desc: "restore " + quote(t), run: func(ctx context.Context) error {
+			var errs []error
+			for i := len(done) - 1; i >= 0; i-- {
+				errs = append(errs, st.API.DeleteTask(ctx, done[i]))
+			}
+			return errors.Join(errs...)
+		}}
+		for _, id := range ids {
+			if _, err := st.API.UpdateTask(ctx, id, map[string]any{"deleted_at": nil}); err != nil {
+				if len(done) == 0 {
+					return actionMsg{err: fmt.Errorf("restore %s: %w", quote(t), err)}
+				}
+				return actionMsg{err: fmt.Errorf("restore %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+			}
+			done = append(done, id)
+		}
+		ok := "Restored " + quote(t)
+		if n := len(ids) - 1; n > 0 {
+			ok += " and " + plural(n, "subtask")
+		}
+		return actionMsg{ok: ok, undo: undo}
+	})
+}
+
+// trashedWith is the subtasks of t, at every depth, that went to the Trash
+// with it: within a minute of it, as deleting a task with its subtasks does.
+func trashedWith(trash []api.Task, t api.Task) []api.Task {
+	if t.DeletedAt == nil {
+		return nil
+	}
+	children := map[string][]api.Task{}
+	for _, x := range trash {
+		if x.ParentID != nil && x.DeletedAt != nil {
+			children[*x.ParentID] = append(children[*x.ParentID], x)
+		}
+	}
+	var out []api.Task
+	var walk func(id string)
+	walk = func(id string) {
+		for _, c := range children[id] {
+			if d := *c.DeletedAt - *t.DeletedAt; d >= -60_000 && d <= 60_000 {
+				out = append(out, c)
+				walk(c.ID)
+			}
+		}
+	}
+	walk(t.ID)
+	return out
+}

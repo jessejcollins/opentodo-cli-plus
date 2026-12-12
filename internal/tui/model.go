@@ -190,6 +190,7 @@ type Model struct {
 	mode       mode
 	target     api.Task
 	picks      []pick // projects offered by m, or labels by L
+	pickKind   string // what the view picker offers: saved views (""), labels or projects
 	pickSel    int
 	preview    *previewState
 	previewSeq int
@@ -275,7 +276,7 @@ type (
 
 // Init starts the first load (New already counted it in loadGen).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadCmd(m.st, m.loadGen), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor, m.checkUpdate())
+	return tea.Batch(loadCmd(m.st, m.loadGen, false), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor, m.checkUpdate())
 }
 
 // checkUpdate asks, in the background, whether a newer otclip is out. A
@@ -315,14 +316,15 @@ func (m Model) updateNotice(withCurrent bool) string {
 func (m *Model) load() tea.Cmd {
 	m.loading = true
 	m.loadGen++
-	return loadCmd(m.st, m.loadGen)
+	return loadCmd(m.st, m.loadGen, m.viewOn && m.viewID == placeTrash)
 }
 
-func loadCmd(st *store.Store, gen int) tea.Cmd {
+// loadCmd loads a snapshot, with the Trash when trash is set.
+func loadCmd(st *store.Store, gen int, trash bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		snap, err := st.Load(ctx)
+		snap, err := st.LoadWith(ctx, store.LoadOptions{Trash: trash})
 		return loadedMsg{gen: gen, snap: snap, err: err}
 	}
 }
@@ -505,6 +507,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := m.keys
+	// In the Trash, r restores, as in OpenTodo; ctrl+r still refreshes.
+	if m.inTrash() && key.Matches(msg, k.Restore) {
+		t, ok := m.selected()
+		if !ok {
+			return m, nil
+		}
+		if _, busy := m.pending[t.ID]; busy {
+			return m, m.flash("Still saving “"+t.Title+"”…", false)
+		}
+		return m, m.restore(t)
+	}
 	switch {
 	case key.Matches(msg, k.Quit):
 		return m, tea.Quit
@@ -603,6 +616,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if _, busy := m.pending[t.ID]; busy && !key.Matches(msg, k.Details) {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
+	}
+	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.MoveTo, k.Edit, k.Notes,
+		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.Delete) {
+		return m, m.flash(quote(t)+" is in the Trash: r restores it", false)
 	}
 	switch {
 	case key.Matches(msg, k.Subtasks):
@@ -878,12 +895,24 @@ func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.goToView(viewToday)
 	case key.Matches(msg, k.GoUpcoming):
 		m.goToView(viewUpcoming)
+	case key.Matches(msg, k.GoAnytime):
+		return m, m.openPlace(placeAnytime)
+	case key.Matches(msg, k.GoSomeday):
+		return m, m.openPlace(placeSomeday)
+	case key.Matches(msg, k.GoCompleted):
+		return m, m.openPlace(placeCompleted)
+	case key.Matches(msg, k.GoTrash):
+		return m, m.openPlace(placeTrash)
+	case key.Matches(msg, k.GoLabels):
+		return m, m.openPlacePicker(pickLabels)
+	case key.Matches(msg, k.GoProjects):
+		return m, m.openPlacePicker(pickProjects)
 	case key.Matches(msg, k.GoViews):
 		return m, m.openViewPicker()
 	case key.Matches(msg, k.GoSettings):
 		return m, m.openSettings()
 	default:
-		return m, m.flash("g "+msg.String()+" goes nowhere here; try g i, g t, g u, g v, g s or g g", true)
+		return m, m.flash("g "+msg.String()+" goes nowhere here; ? lists where g goes", true)
 	}
 	return m, nil
 }
@@ -962,6 +991,8 @@ func (m *Model) rebuild() {
 		switch {
 		case res.broken:
 			m.viewCount = -1
+		case len(groups) == 0 && res.empty != "":
+			notes = append(notes, res.empty)
 		case len(groups) == 0:
 			notes = append(notes, "No task matches this view")
 		}
