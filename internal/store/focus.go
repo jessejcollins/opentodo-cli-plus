@@ -18,8 +18,26 @@ var ErrFocusChanged = errors.New("today's focus was changed on another device at
 // SetFocus replaces today's focus (day is YYYY-MM-DD) with ids, in order. The
 // focus lives on the personal review row, which has no REST route, so it is
 // written through sync, as the apps do, and then read back. Task ids are not
-// content, so they are never encrypted.
+// content, so they are never encrypted. The focus it replaces goes in ctx's
+// journal, when it has one.
 func (s *Store) SetFocus(ctx context.Context, day string, ids []string) error {
+	j := api.JournalOf(ctx)
+	if j == nil {
+		return s.setFocus(ctx, day, ids)
+	}
+	me, err := s.API.Me(ctx)
+	if err != nil {
+		return err
+	}
+	before := me.FocusIDs(day) // another day's focus is as good as none
+	if err := s.setFocus(ctx, day, ids); err != nil {
+		return err
+	}
+	j.Add(func(ctx context.Context) error { return s.SetFocus(ctx, day, before) })
+	return nil
+}
+
+func (s *Store) setFocus(ctx context.Context, day string, ids []string) error {
 	if s.Device == nil {
 		return errors.New("changing today's focus is not available")
 	}

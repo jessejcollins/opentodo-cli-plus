@@ -24,6 +24,10 @@ func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Co
 	if id != "" {
 		m.pending[id] = pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame}
 	}
+	if m.batch != nil { // forEach runs it, with the others
+		m.batch.steps = append(m.batch.steps, batchStep{id: id, run: fn})
+		return nil
+	}
 	m.inflight++
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
@@ -62,7 +66,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 			}
 		}
 	}
-	m.stepOff(leaving)
+	m.leave(leaving)
 	parent, askParent := m.lastSubtaskOf(t, skip)
 
 	st, snap, now := m.st, m.snap, m.today()
@@ -85,7 +89,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		}
 		return actionMsg{ok: ok, undo: undo}
 	})
-	if askParent {
+	if askParent && m.batch == nil {
 		m.target = parent
 		m.mode = modeConfirmParent
 		m.ensureVisible()
@@ -142,11 +146,9 @@ func (m *Model) moveTo(t api.Task, w agenda.When) tea.Cmd {
 			return m.flash(seriesDateRefusal(t, dayName, why), true)
 		}
 	}
-	// The selection stays in its section: when the task leaves it (overdue
-	// to today, or another day in Upcoming), select the next task in place.
-	if cur, ok := m.selected(); ok && cur.ID == t.ID && m.groupAfter(t, newDue) != m.lines[m.cursor].group {
-		m.advance()
-	}
+	after := t
+	after.Due = &newDue
+	m.stayPut(after, m.focus)
 	fields, old := map[string]any{"due": newDue}, map[string]any{"due": nil} // nil clears on undo
 	if t.Due != nil {
 		old["due"] = *t.Due
@@ -230,23 +232,43 @@ func dueFor(t api.Task, w agenda.When, today time.Time) api.Due {
 	return due
 }
 
-// groupAfter is the group of the current view t would be listed in once due
-// as due says, or "" when it would leave the view. A task's group depends
-// only on itself and today's focus, so it is worked out for t alone.
-func (m *Model) groupAfter(t api.Task, due api.Due) string {
+// stayPut keeps the selection in its section when a change takes the selected
+// task out of it (overdue to today, to This Evening, to another day in
+// Upcoming): the next task in place is selected. after is the task as the
+// change leaves it, and focus today's focus then.
+func (m *Model) stayPut(after api.Task, focus []string) {
+	cur, ok := m.selected()
+	if !ok || (cur.ID != after.ID && m.batch == nil) {
+		return
+	}
+	group := ""
+	if cur.ID == after.ID {
+		group = m.lines[m.cursor].group
+	} else if i := slices.IndexFunc(m.lines, func(l line) bool { return l.kind == lineTask && l.task.ID == after.ID }); i >= 0 {
+		group = m.lines[i].group
+	}
+	if m.groupAfter(after, focus, group) != group {
+		m.leave(map[string]bool{after.ID: true})
+	}
+}
+
+// groupAfter is the group of the current view that t, changed, would be
+// listed in with focus as today's focus, or "" when it would leave the view.
+// from is the group it is in. A task's group depends only on itself and
+// today's focus, so it is worked out for t alone.
+func (m *Model) groupAfter(t api.Task, focus []string, from string) string {
 	if len(m.sub) > 0 {
 		return groupSubOpen // still a subtask of the task shown
 	}
 	if m.searchOn {
-		return agenda.SearchKey // still a match: moving doesn't change the name
+		return agenda.SearchKey // still a match: its name is the same
 	}
-	t.Due = &due
 	if m.viewOn {
 		// A view can list a task in several groups: it stays where it is
 		// selected when that is one of them.
 		keys := m.viewKeys(t)
-		if m.cursor >= 0 && m.cursor < len(m.lines) && slices.Contains(keys, m.lines[m.cursor].group) {
-			return m.lines[m.cursor].group
+		if slices.Contains(keys, from) {
+			return from
 		}
 		if len(keys) > 0 {
 			return keys[0]
@@ -254,17 +276,17 @@ func (m *Model) groupAfter(t api.Task, due api.Due) string {
 		return ""
 	}
 	now := m.today()
-	groups := agenda.Today([]api.Task{t}, now, m.focus)
+	groups := agenda.Today([]api.Task{t}, now, focus)
 	switch m.view {
 	case viewInbox:
 		// A date is a plan: the task leaves the Inbox, unless it is the
 		// subtask of one that stays.
-		if _, sub := m.parentOf(t); sub && m.cursor >= 0 && m.cursor < len(m.lines) {
-			return m.lines[m.cursor].group
+		if _, sub := m.parentOf(t); sub || agenda.InInbox(t) {
+			return from
 		}
 		return ""
 	case viewUpcoming:
-		groups = agenda.Upcoming([]api.Task{t}, now, m.opt.UpcomingDays, m.focus)
+		groups = agenda.Upcoming([]api.Task{t}, now, m.opt.UpcomingDays, focus)
 	}
 	for _, g := range groups {
 		if len(g.Tasks) > 0 {
@@ -277,14 +299,14 @@ func (m *Model) groupAfter(t api.Task, due api.Due) string {
 // moveToExpr moves t to a typed day, time or both. What agenda.ParseWhen
 // can't read of the day goes to the server's date grammar: only those words
 // are sent, never the title.
-func (m *Model) moveToExpr(t api.Task, expr string) tea.Cmd {
+func (m *Model) moveToExpr(ts []api.Task, expr string) tea.Cmd {
 	now := m.today()
 	w, ok := agenda.ParseWhen(expr, now)
 	if !ok {
 		return m.flash(fmt.Sprintf("couldn't read %q as a date or time", expr), true)
 	}
 	if w.Rest == "" {
-		return m.moveTo(t, w)
+		return m.moveAll(ts, w)
 	}
 	c := m.st.API
 	return func() tea.Msg {
@@ -292,20 +314,42 @@ func (m *Model) moveToExpr(t api.Task, expr string) tea.Cmd {
 		defer cancel()
 		res, err := c.ParseQuickAdd(ctx, "x "+w.Rest, now)
 		if err != nil || res.Fields.Due == nil {
-			return moveResolvedMsg{task: t, err: fmt.Errorf("couldn't read %q as a date", w.Rest)}
+			return moveResolvedMsg{err: fmt.Errorf("couldn't read %q as a date", w.Rest)}
 		}
 		w.Date, w.Rest = res.Fields.Due.Date, ""
 		if w.Time == "" && !w.NoTime {
 			w.Time = res.Fields.Due.Time // "in 2 hours"
 		}
-		return moveResolvedMsg{task: t, when: w}
+		return moveResolvedMsg{tasks: ts, when: w}
 	}
 }
 
 type moveResolvedMsg struct {
-	task api.Task
-	when agenda.When
-	err  error
+	tasks []api.Task
+	when  agenda.When
+	err   error
+}
+
+// moveAll reschedules every task of ts as w asks.
+func (m *Model) moveAll(ts []api.Task, w agenda.When) tea.Cmd {
+	to := ""
+	if w.Date != "" {
+		to = agenda.DayTitle(w.Date, m.today())
+		if i := strings.Index(to, " · "); i > 0 {
+			to = to[:i]
+		}
+	}
+	switch {
+	case w.Time != "" && to != "":
+		to += " at " + w.Time
+	case w.Time != "":
+		to = w.Time
+	case w.NoTime && to != "":
+		to += ", with no time"
+	case w.NoTime:
+		to = "no time"
+	}
+	return m.forEach(ts, "Moved %s to "+to, "move", func(t api.Task) tea.Cmd { return m.moveTo(t, w) })
 }
 
 func (m *Model) skip(t api.Task) tea.Cmd {
@@ -313,7 +357,7 @@ func (m *Model) skip(t api.Task) tea.Cmd {
 	if !ok {
 		return m.flash(quote(t)+" doesn't repeat; use t or s to move it instead", false)
 	}
-	m.advance()
+	m.leave(map[string]bool{t.ID: true})
 	st, now := m.st, m.today()
 	var oldDue any
 	if t.Due != nil {
@@ -339,6 +383,28 @@ func (m *Model) skip(t api.Task) tea.Cmd {
 	})
 }
 
+// stopRepeat clears t's repeat rule, as OpenTodo does: the task stays on its
+// date, and what was done of the series stays done. Undo puts the rule back.
+func (m *Model) stopRepeat(t api.Task) tea.Cmd {
+	if !t.IsSeries() {
+		if t.IsOccurrenceRecord() {
+			return m.flash(quote(t)+" is one occurrence on its own: R works on the series", false)
+		}
+		return m.flash(quote(t)+" doesn't repeat", false)
+	}
+	st, rule := m.st, *t.Recurrence
+	return m.run(t.ID, effEdit, "↻ none", func(ctx context.Context) actionMsg {
+		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"recurrence": nil}); err != nil {
+			return actionMsg{err: fmt.Errorf("stop the repeat of %s: %w", quote(t), err)}
+		}
+		return actionMsg{ok: "Stopped the repeat of " + quote(t) + " · it was " + rule,
+			undo: &undoEntry{desc: "repeat of " + quote(t), run: func(ctx context.Context) error {
+				_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"recurrence": rule})
+				return err
+			}}}
+	})
+}
+
 func (m *Model) setPriority(t api.Task, p int) tea.Cmd {
 	if t.Priority == p {
 		return nil
@@ -361,24 +427,56 @@ func (m *Model) setPriority(t api.Task, p int) tea.Cmd {
 // toggleFocus puts t in today's focus, or takes it out when it is in, as f does
 // in OpenTodo: at most three tasks, kept in the order they were added. The
 // change shows at once; undo puts the previous focus back.
-func (m *Model) toggleFocus(t api.Task) tea.Cmd {
-	if t.CompletedAt != nil {
+//
+// With several tasks, it puts in the ones that aren't, or takes them all out
+// when they all are.
+func (m *Model) toggleFocus(ts []api.Task) tea.Cmd {
+	ts = slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return t.CompletedAt != nil })
+	if len(ts) == 0 {
 		return nil
+	}
+	what, is := quote(ts[0]), "is"
+	if len(ts) > 1 {
+		what, is = plural(len(ts), "task"), "are"
 	}
 	day := m.today().Format(time.DateOnly)
 	before := slices.Clone(m.focus)
-	var next []string
+	next := slices.Clone(before)
 	var ok string
-	if m.focusSet[t.ID] {
-		next = slices.DeleteFunc(slices.Clone(before), func(id string) bool { return id == t.ID })
-		ok = quote(t) + " left today’s focus"
+	if !slices.ContainsFunc(ts, func(t api.Task) bool { return !m.focusSet[t.ID] }) {
+		next = slices.DeleteFunc(next, func(id string) bool {
+			return slices.ContainsFunc(ts, func(t api.Task) bool { return t.ID == id })
+		})
+		ok = what + " left today’s focus"
 	} else {
-		if len(before) >= store.FocusMax {
-			return m.flash(fmt.Sprintf("Today’s focus holds %d tasks. Take one out first.", store.FocusMax), true)
+		for _, t := range ts {
+			if !m.focusSet[t.ID] {
+				next = append(next, t.ID)
+			}
 		}
-		next = append(slices.Clone(before), t.ID)
-		ok = quote(t) + " is in today’s focus"
+		if len(next) > store.FocusMax {
+			msg := fmt.Sprintf("Today’s focus holds %d tasks. Take one out first.", store.FocusMax)
+			if len(ts) > 1 {
+				msg = fmt.Sprintf("Today’s focus holds %d tasks, and that would make %d.", store.FocusMax, len(next))
+			}
+			return m.flash(msg, true)
+		}
+		ok = what + " " + is + " in today’s focus"
 	}
+	// The selection stays where it is, as when a task is moved to another
+	// day: it doesn't follow the task into the focus or out of it.
+	leaving := map[string]bool{}
+	for _, t := range ts {
+		group := ""
+		if i := slices.IndexFunc(m.lines, func(l line) bool { return l.kind == lineTask && l.task.ID == t.ID }); i >= 0 {
+			group = m.lines[i].group
+		}
+		if m.groupAfter(t, next, group) != group {
+			leaving[t.ID] = true
+		}
+	}
+	m.stepOff(leaving)
+	m.clearMarks()
 	m.focusOverride, m.hasOverride = next, true
 	m.rebuild()
 	st := m.st
@@ -400,7 +498,7 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 		leaving[sub.ID] = true
 		m.pending[sub.ID] = pendingRow{kind: effDelete, label: "✗ deleting", since: time.Now()}
 	}
-	m.stepOff(leaving)
+	m.leave(leaving)
 	st, snap := m.st, m.snap
 	return m.run(t.ID, effDelete, "✗ deleting", func(ctx context.Context) actionMsg {
 		res, err := st.Delete(ctx, snap, t)
@@ -419,6 +517,8 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 	})
 }
 
+// runUndo undoes the last change. What the undo itself changes is recorded,
+// so that redo can put it back.
 func (m *Model) runUndo() tea.Cmd {
 	if len(m.undo) == 0 {
 		return m.flash("Nothing to undo", false)
@@ -426,11 +526,39 @@ func (m *Model) runUndo() tea.Cmd {
 	u := m.undo[len(m.undo)-1]
 	m.undo = m.undo[:len(m.undo)-1]
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
+		ctx, journal := api.WithJournal(ctx)
 		if err := u.run(ctx); err != nil {
-			// Keep it, so u can try again once the server answers.
-			return actionMsg{err: fmt.Errorf("undo %s: %w (ctrl+z tries again)", u.desc, err), keepUndo: &u}
+			// Keep it, so ctrl+z can try again once the server answers.
+			return actionMsg{err: fmt.Errorf("undo %s: %w (ctrl+z tries again)", u.desc, err), keepUndo: &u, history: true}
 		}
-		return actionMsg{ok: "Undid " + u.desc}
+		msg := actionMsg{ok: "Undid " + u.desc, history: true}
+		if !journal.Empty() {
+			msg.redo = &redoEntry{undoEntry: undoEntry{desc: u.desc, run: journal.Reverse}, undo: u}
+		}
+		return msg
+	})
+}
+
+// redoEntry is an undone change: running it makes the change again, and undo
+// then undoes it.
+type redoEntry struct {
+	undoEntry
+	undo undoEntry
+}
+
+// runRedo makes the change undone last again. A new change leaves nothing to
+// redo.
+func (m *Model) runRedo() tea.Cmd {
+	if len(m.redo) == 0 {
+		return m.flash("Nothing to redo", false)
+	}
+	r := m.redo[len(m.redo)-1]
+	m.redo = m.redo[:len(m.redo)-1]
+	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
+		if err := r.run(ctx); err != nil {
+			return actionMsg{err: fmt.Errorf("redo %s: %w (ctrl+y tries again)", r.desc, err), redo: &r, history: true}
+		}
+		return actionMsg{ok: "Redid " + r.desc, undo: &r.undo, history: true}
 	})
 }
 

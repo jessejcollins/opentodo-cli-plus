@@ -16,13 +16,16 @@ import (
 // Inbox. In the label picker, on marks a label the task has and create the
 // choice that makes a new label of the typed name. In the view picker, on
 // marks a pinned view, count is the open tasks it lists and broken a view
-// whose query otclip can't show.
+// whose query otclip can't show. In the label picker count is how many of
+// the tasks have the label.
 type pick struct {
 	id, name   string
 	position   float64
 	on, create bool
 	count      int
 	broken     bool
+	// make creates the label of a create choice and returns its id.
+	make func(ctx context.Context) (string, error)
 }
 
 const pickerRows = 7
@@ -79,12 +82,13 @@ func (m Model) updatePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 		}
 		return m, nil, true
 	case "enter":
-		t := m.target
+		ts := m.targets
 		m.endInput()
 		if len(picks) == 0 {
 			return m, m.flash("No project matches", false), true
 		}
-		return m, m.moveProject(t, picks[min(m.pickSel, len(picks)-1)]), true
+		p := picks[min(m.pickSel, len(picks)-1)]
+		return m, m.forEach(ts, "Moved %s to "+p.projectLabel(), "move", func(t api.Task) tea.Cmd { return m.moveProject(t, p) }), true
 	}
 	return m, nil, false
 }
@@ -96,11 +100,16 @@ func currentProject(t api.Task) string {
 	return *t.ProjectID
 }
 
-func (m *Model) moveProject(t api.Task, p pick) tea.Cmd {
-	label := "#" + p.name
+// projectLabel is the name of a project picker's choice.
+func (p pick) projectLabel() string {
 	if p.id == "" {
-		label = "Inbox"
+		return "Inbox"
 	}
+	return "#" + p.name
+}
+
+func (m *Model) moveProject(t api.Task, p pick) tea.Cmd {
+	label := p.projectLabel()
 	if currentProject(t) == p.id {
 		return m.flash(quote(t)+" is already in "+label, false)
 	}
@@ -129,7 +138,7 @@ func (m *Model) moveProject(t api.Task, p pick) tea.Cmd {
 // renderPicker is the picker's part of the footer: the filter and the list.
 func (m Model) renderPicker(w int) string {
 	picks := m.filteredPicks()
-	lines := []string{sPrompt.Render("→ Move "+quote(m.target)+" to project  ") + m.input.View()}
+	lines := []string{sPrompt.Render("→ Move "+m.targetName()+" to project  ") + m.input.View()}
 	if len(picks) == 0 {
 		return strings.Join(append(lines, sDim.Italic(true).Render("   no project matches")), "\n")
 	}
@@ -137,6 +146,7 @@ func (m Model) renderPicker(w int) string {
 	start := max(0, min(sel-pickerRows/2, len(picks)-pickerRows))
 	end := min(len(picks), start+pickerRows)
 	current := currentProject(m.target)
+	same := !slices.ContainsFunc(m.targets, func(t api.Task) bool { return currentProject(t) != current })
 	for i := start; i < end; i++ {
 		p := picks[i]
 		name, st := "#"+p.name, sProject
@@ -148,7 +158,7 @@ func (m Model) renderPicker(w int) string {
 			marker, st = sBar.Render(" ┃ "), st.Bold(true)
 		}
 		row := marker + st.Render(name)
-		if p.id == current {
+		if same && p.id == current {
 			row += sDim.Render("  current")
 		}
 		if i == sel {

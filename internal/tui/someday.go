@@ -13,13 +13,16 @@ import (
 // isSomeday reports whether t is parked in Someday.
 func isSomeday(t api.Task) bool { return agenda.IsSomeday(t) }
 
-// toggleSomeday parks t in Someday, or brings it back, as n does in OpenTodo.
-// Parking clears the due date and This Evening, as the app does; bringing it
-// back leaves it with no date.
-func (m *Model) toggleSomeday(t api.Task) tea.Cmd {
+// setSomeday parks t in Someday, or brings it back, as n does in OpenTodo.
+// Parking clears the due date and This Evening, as the app does, and so ends a
+// repeat, which needs a date; bringing it back leaves it with no date.
+func (m *Model) setSomeday(t api.Task, park bool) tea.Cmd {
+	if isSomeday(t) == park {
+		return nil
+	}
 	fields, old := map[string]any{}, map[string]any{}
 	var label, ok string
-	if isSomeday(t) {
+	if !park {
 		fields["start"], old["start"] = nil, "someday"
 		label, ok = "out of Someday", "Brought "+quote(t)+" back from Someday"
 	} else {
@@ -31,10 +34,14 @@ func (m *Model) toggleSomeday(t api.Task) tea.Cmd {
 			fields["evening"], old["evening"] = false, true
 		}
 		label, ok = "Someday", "Parked "+quote(t)+" in Someday"
+		if t.IsSeries() {
+			fields["recurrence"], old["recurrence"] = nil, *t.Recurrence
+			ok += " · it no longer repeats " + *t.Recurrence
+		}
 		// The task leaves the lists, but not the search, a saved view or
 		// the subtask view, which can list it there.
 		if !m.searchOn && !m.viewOn && len(m.sub) == 0 {
-			m.stepOff(map[string]bool{t.ID: true})
+			m.leave(map[string]bool{t.ID: true})
 		}
 	}
 	st := m.st

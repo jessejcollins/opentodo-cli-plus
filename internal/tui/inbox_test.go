@@ -151,7 +151,7 @@ func TestInboxSections(t *testing.T) {
 		work := h.srv.AddSection("Work", "")
 		id, _ := h.srv.TaskByTitle("Someday idea")
 		h.srv.SetTaskField(id, "section_id", work)
-		h.key("r")
+		h.key("ctrl+r")
 
 		var titles []string
 		for _, l := range h.model().lines {

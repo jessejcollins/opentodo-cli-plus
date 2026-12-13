@@ -31,7 +31,9 @@ down new tasks, all without reaching for the mouse.
   here and on every other device, just like in OpenTodo.
 - **One key per action**: complete, move to tomorrow or today, skip a repeat,
   move to any day or project, set a priority or delete. Every change can be
-  **undone** with `ctrl+z`.
+  **undone** with `ctrl+z`, and redone with `ctrl+y`.
+- **Several tasks at once**: mark them with `x`, and the next key works on
+  them all.
 
 **Capture in seconds**
 
@@ -112,6 +114,7 @@ down new tasks, all without reaching for the mouse.
   - [Repeating tasks](#repeating-tasks)
   - [Today's focus](#todays-focus)
   - [Subtasks](#subtasks)
+  - [Several tasks at once](#several-tasks-at-once)
   - [Searching](#searching)
   - [Saved views](#saved-views)
   - [Moving to a date and time](#moving-to-a-date-and-time)
@@ -438,6 +441,7 @@ Press `?` in otclip for this list at any time.
 | `g g` / `G`         | first / last task (also `home` / `end`)                            |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                       |
 | `tab` / `shift+tab` | next / previous list: Inbox, Today, Upcoming                       |
+| `` ` `` (backtick)  | next list, like `tab`                                              |
 | `enter`             | show or hide the details: notes, project, labels, subtasks, repeat |
 | `→`                 | open the selected task's [subtasks](#subtasks)                     |
 | `←` or `h`          | go back from the subtasks                                          |
@@ -452,6 +456,7 @@ Press `?` in otclip for this list at any time.
 | `t`             | move to tomorrow                                                                     |
 | `T`             | move to today                                                                        |
 | `K`             | skip this occurrence (repeating tasks only)                                          |
+| `R`             | [stop repeating](#repeating-tasks): the task stays, on its date (repeating tasks only) |
 | `f`             | add to [today's focus](#todays-focus), or take it out                                |
 | `E`             | put in [This Evening](#this-evening), or take it out                                 |
 | `n`             | park in [Someday](#someday), or bring it back                                        |
@@ -459,6 +464,16 @@ Press `?` in otclip for this list at any time.
 | `m` or `#`      | [move to another project](#moving-to-a-project), or the Inbox                        |
 | `delete`        | delete, with its subtasks (asks first; they go to the Trash); `backspace` works too  |
 | `ctrl+z`        | undo the last change (press again to undo more)                                      |
+| `ctrl+y`        | redo what you undid (press again to redo more)                                       |
+
+**Marking [several tasks](#several-tasks-at-once)**
+
+| Key                   | What it does                                         |
+| --------------------- | ---------------------------------------------------- |
+| `x` or `space`        | mark the selected task, or take its mark off         |
+| `shift+↓` / `shift+↑` | mark a range of tasks                                |
+| `ctrl+a`              | mark every task in the list                          |
+| `esc`                 | take all the marks off                               |
 
 **Adding and changing**
 
@@ -479,18 +494,21 @@ Press `?` in otclip for this list at any time.
 
 | Key             | What it does                                        |
 | --------------- | --------------------------------------------------- |
-| `r` or `ctrl+r` | refresh now (otclip also refreshes every 2 minutes) |
+| `ctrl+r`        | refresh now (otclip also refreshes every 2 minutes) |
 | `g s` or `,`    | [settings](#settings-and-themes): choose a theme    |
 | `?`             | show every key, and otclip's version                |
 | `ctrl+c`        | quit                                                |
 
 **Changes feel instant.** The task is marked right away and the selection
 moves on to the next one, so `c c c` completes three tasks in a row. A task
-that moves out of its section (from Overdue to today, say) leaves the
-selection where it was, on the next task. Once the server confirms, the list
-refreshes. If something goes wrong, the error shows in red at the bottom and
+that moves out of its section (from Overdue to today, into today's focus or
+This Evening, or back out) leaves the selection where it was, on the next
+task. Once the server confirms, the list refreshes. If something goes wrong, the error shows in red at the bottom and
 the task is left as it was. An undo that fails stays on the list, so
 `ctrl+z` can try it again.
+
+**Redo** makes the change you just undid again, for every kind of change
+`ctrl+z` can undo. Making a new change leaves nothing to redo.
 
 ### Today, Upcoming and the Inbox
 
@@ -549,9 +567,9 @@ list, and every task key works.
 - Anytime and Someday leave out tasks assigned to someone else, as OpenTodo
   does.
 - **In the Trash**, `r` restores the selected task, with the subtasks that
-  were deleted along with it, and `ctrl+z` puts them back in the Trash. Here
-  `ctrl+r` refreshes. Nothing else changes a deleted task, and otclip never
-  deletes anything for good: empty the Trash in OpenTodo.
+  were deleted along with it, and `ctrl+z` puts them back in the Trash.
+  Nothing else changes a deleted task, and otclip never deletes anything for
+  good: empty the Trash in OpenTodo.
 - The Trash is fetched when you open it, so it says "Loading the Trash…"
   for a moment.
 
@@ -667,14 +685,19 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   or on its own (see below). otclip says so and leaves the series where it
   is, as OpenTodo does.
 - `K` skips this occurrence. Skips don't count toward "for N times".
+- `R` stops the repeat. The task stays, on the date and time it has now, and
+  becomes a one-time task. The occurrences you already completed stay in
+  Completed. To change the rule instead of removing it, press `F2` and type a
+  new one after the title, such as `every friday`.
 - `ctrl+z` after completing reopens the occurrence; after a skip, it moves the
-  series back.
+  series back; after `R`, it puts the rule back.
 
 **An occurrence on its own.** An occurrence can stand apart from its series:
 one moved by itself in OpenTodo's app, or a completed one you reopened with
 `ctrl+z`. It shows `↻¹` instead of `↻`, and its details explain
 (`this occurrence only, moved from Fri Dec 4 · the series repeats every
-day`). `c`, `t`, `T` and `s` act on that occurrence alone.
+day`). `c`, `t`, `T` and `s` act on that occurrence alone, and `R` works
+only on the series itself.
 
 ### Today's focus
 
@@ -752,6 +775,31 @@ otclip handles subtasks the way OpenTodo does.
   the question says how many. `ctrl+z` brings them all back.
 - **Moving** to another project takes the subtasks along. Moving to another
   date with `t`, `T` or `s` moves only the task.
+
+### Several tasks at once
+
+Press `x` (or `space`) on each task you want to change. A marked task shows
+`●`, and the bar at the bottom counts them. The next key then works on all
+of them instead of the selected task:
+
+- `c`, `t`, `T`, `K`, `R`, `f`, `E`, `n`, `1` to `4` and `delete` work right
+  away.
+- `s`, `m`, `L`, `d`, `e` and `Y` ask once, for all of them. A time on its
+  own (`s`, then `3pm`) leaves each task on its own day. In the labels, one
+  that only some of the tasks have is added to the others.
+- `f`, `E` and `n` put in the tasks that aren't there yet. When they all are,
+  they take them out. Today's focus still holds three at most.
+- A single `ctrl+z` undoes the whole change.
+
+`shift+↓` and `shift+↑` mark a range, `ctrl+a` marks the whole list, and
+`esc` takes the marks off. They also come off when you open another list, or
+once the tasks go somewhere (done, moved, deleted). After a change in place,
+such as a priority or a label, they stay for your next key.
+
+Editing (`F2`), notes (`N`), duplicating (`D`) and adding a subtask (`a`)
+work on one task at a time. In the [Trash](#more-lists), `r` restores every
+marked task. If some of the changes fail, otclip says how many and why, and
+`ctrl+z` undoes the others.
 
 ### Searching
 
@@ -1026,6 +1074,8 @@ in OpenTodo. Press `n` to park a task there, and `n` again to bring it back.
 
 - Parking takes away the task's due date and This Evening, as OpenTodo
   does, so it leaves Today, Upcoming and the Inbox. `ctrl+z` puts them back.
+- A [repeating task](#repeating-tasks) needs a date, so parking it also ends
+  its repeat, as in OpenTodo. `ctrl+z` brings that back too.
 - `g o` lists your parked tasks. Elsewhere, a parked task shows `◌ someday`
   under its title wherever it's still listed, such as in a
   [search](#searching), and its details say so.
@@ -1316,7 +1366,7 @@ unlocked or stale, and whether a newer otclip is out.
 | `token_command failed`                            | run the command yourself to see its error (is your password manager unlocked?) |
 | changes fail with `insufficient_scope`            | the token is read-only: create a **Full** token                                |
 | `changing today's focus needs … Full access`      | the token is read-only or limited: create a **Full** token for the account     |
-| `today's focus was changed on another device …`   | another device changed it at the same moment: press `r` and try again          |
+| `today's focus was changed on another device …`   | another device changed it at the same moment: press `ctrl+r` and try again     |
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `Couldn't load your saved views`                  | your server may be older than saved views; your tasks still load              |

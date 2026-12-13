@@ -40,7 +40,7 @@ func TestNewerVersionIsAnnounced(t *testing.T) {
 		t.Errorf("the help doesn't say so:\n%s", s)
 	}
 	// It is asked once, not at every refresh.
-	h.key("?", "r", "r")
+	h.key("?", "ctrl+r", "ctrl+r")
 	if asked != 1 {
 		t.Errorf("asked %d times", asked)
 	}

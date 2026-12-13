@@ -13,18 +13,25 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
-// labelPicks lists the account's labels for the label picker: the ones t has
-// first, then the others, each part by name.
-func (m Model) labelPicks(t api.Task) []pick {
+// labelPicks lists the account's labels for the label picker: the ones every
+// task of ts has first, then those some have, then the others, each part by
+// name.
+func (m Model) labelPicks(ts []api.Task) []pick {
 	if m.snap == nil {
 		return nil
 	}
 	out := make([]pick, 0, len(m.snap.Labels))
 	for _, l := range m.snap.Labels {
-		out = append(out, pick{id: l.ID, name: l.Name, on: slices.Contains(t.Labels, l.ID)})
+		n := 0
+		for _, t := range ts {
+			if slices.Contains(t.Labels, l.ID) {
+				n++
+			}
+		}
+		out = append(out, pick{id: l.ID, name: l.Name, on: n == len(ts), count: n})
 	}
 	slices.SortFunc(out, func(a, b pick) int {
-		return cmp.Or(cmp.Compare(boolRank(!a.on), boolRank(!b.on)),
+		return cmp.Or(cmp.Compare(boolRank(!a.on), boolRank(!b.on)), cmp.Compare(boolRank(a.count == 0), boolRank(b.count == 0)),
 			cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)), cmp.Compare(a.id, b.id))
 	})
 	return out
@@ -86,14 +93,41 @@ func (m Model) updateLabelPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd, bool)
 		}
 		return m, nil, true
 	case "enter":
-		t := m.target
+		ts := m.targets
 		m.endInput()
 		if len(picks) == 0 {
 			return m, m.flash("No labels yet: press l and type a name to create one", false), true
 		}
-		return m, m.toggleLabel(t, picks[min(m.pickSel, len(picks)-1)]), true
+		return m, m.toggleLabelAll(ts, picks[min(m.pickSel, len(picks)-1)]), true
 	}
 	return m, nil, false
+}
+
+// toggleLabelAll adds the picked label to the tasks of ts that lack it, or
+// takes it off them all when they all have it.
+func (m *Model) toggleLabelAll(ts []api.Task, p pick) tea.Cmd {
+	done := "Labels of %s: + @" + p.name
+	if p.on {
+		done = "Labels of %s: − @" + p.name
+	} else if p.id != "" {
+		ts = slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return slices.Contains(t.Labels, p.id) })
+	}
+	if p.create {
+		// One new label, whichever of the tasks gets it first.
+		st, id := m.st, ""
+		p.make = func(ctx context.Context) (string, error) {
+			if id != "" {
+				return id, nil
+			}
+			l, err := st.CreateLabel(ctx, p.name)
+			if err != nil {
+				return "", err
+			}
+			id = l.ID
+			return id, nil
+		}
+	}
+	return m.forEach(ts, done, "labels of", func(t api.Task) tea.Cmd { return m.toggleLabel(t, p) })
 }
 
 // toggleLabel adds the picked label to t, creating it first when it is new,
@@ -120,11 +154,11 @@ func (m *Model) toggleLabel(t api.Task, p pick) tea.Cmd {
 	return m.run(t.ID, effEdit, "+ "+name, func(ctx context.Context) actionMsg {
 		id, ok := p.id, "Added "+name+" to "+quote(t)
 		if p.create {
-			l, err := st.CreateLabel(ctx, p.name)
-			if err != nil {
+			var err error
+			if id, err = p.make(ctx); err != nil {
 				return actionMsg{err: fmt.Errorf("create label %s: %w", name, err)}
 			}
-			id, ok = l.ID, "Added the new label "+name+" to "+quote(t)
+			ok = "Added the new label " + name + " to " + quote(t)
 		}
 		if err := save(ctx, append(slices.Clone(old), id)); err != nil {
 			return actionMsg{err: fmt.Errorf("add %s to %s: %w", name, quote(t), err)}
@@ -137,7 +171,7 @@ func (m *Model) toggleLabel(t api.Task, p pick) tea.Cmd {
 // the labels, with a check mark on the ones the task has.
 func (m Model) renderLabelPicker(w int) string {
 	picks := m.filteredLabelPicks()
-	lines := []string{sPrompt.Render("@ Labels of "+quote(m.target)+"  ") + m.input.View()}
+	lines := []string{sPrompt.Render("@ Labels of "+m.targetName()+"  ") + m.input.View()}
 	if len(picks) == 0 {
 		return strings.Join(append(lines, sDim.Italic(true).Render("   no labels yet: type a name to create one")), "\n")
 	}
@@ -158,6 +192,9 @@ func (m Model) renderLabelPicker(w int) string {
 			marker, st = sBar.Render(" ┃ "), st.Bold(true)
 		}
 		row := marker + check + st.Render(name)
+		if p.count > 0 && !p.on {
+			row += sDim.Render(fmt.Sprintf("  on %d of %d", p.count, len(m.targets)))
+		}
 		if i == sel {
 			row = m.highlight([]string{row}, true, min(w, 40))[0]
 		}

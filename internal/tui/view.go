@@ -179,7 +179,7 @@ func (m Model) renderList(height int) string {
 	if m.snap == nil {
 		msg := "Loading tasks…"
 		if !m.loading && m.status != "" {
-			msg = "Couldn't load tasks. Press r to retry."
+			msg = "Couldn't load tasks. Press ctrl+r to retry."
 		}
 		return padLines(sEmpty.Render(m.spin.View()+" "+msg), height)
 	}
@@ -258,6 +258,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		box = prioColor[clampPrio(t.Priority)].Render("○")
 	case done, kind == effDone:
 		box = sOK.Render("✓")
+	}
+	if m.marks.on[t.ID] && !pending {
+		box = sBar.Render("●")
 	}
 
 	// When: on the title line, at the right; the repeat marker leads, with
@@ -613,13 +616,16 @@ func (m Model) renderFooter(w int) string {
 			bottom = h
 		}
 	case modeMove:
-		top = sPrompt.Render("→ Move "+quote(m.target)+" to  ") + m.input.View()
+		top = sPrompt.Render("→ Move "+m.targetName()+" to  ") + m.input.View()
 		// How the typed day and time read. A day left to the server's
-		// parser ("next week") has no preview.
-		if w, ok := agenda.ParseWhen(m.input.Value(), m.today()); ok && w.Rest == "" {
+		// parser ("next week") has no preview, and neither does a time for
+		// several tasks, which keep their own days.
+		if w, ok := agenda.ParseWhen(m.input.Value(), m.today()); ok && w.Rest == "" && (len(m.targets) == 1 || w.Date != "") {
 			due := m.dueAfter(m.target, w)
 			when := agenda.DayTitle(due.Date, m.today())
 			switch {
+			case len(m.targets) > 1 && w.Time == "" && !w.NoTime:
+				when += ", each at the time it has"
 			case due.Time != "":
 				when += " at " + due.Time
 			case w.NoTime:
@@ -630,7 +636,7 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "move") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    a repeating task moves as a whole, and repeats from there")
 	case modeEstimate:
-		top = sPrompt.Render("◷ Estimate of "+quote(m.target)+"  ") + m.input.View()
+		top = sPrompt.Render("◷ Estimate of "+m.targetName()+"  ") + m.input.View()
 		// How the typed length reads, or why it can't be saved.
 		if v := strings.TrimSpace(m.input.Value()); v != "" {
 			switch minutes, clear, err := parseEstimate(v); {
@@ -645,7 +651,11 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    minutes or hours: 45, 30m, 2h, 1h30, 1.5h · none removes it")
 	case modeDeadline:
-		top = sPrompt.Render("⚑ "+quote(m.target)+" is due by  ") + m.input.View()
+		is := " is due by  "
+		if len(m.targets) > 1 {
+			is = " are due by  "
+		}
+		top = sPrompt.Render("⚑ "+m.targetName()+is) + m.input.View()
 		// How the typed day reads, or why it can't be saved.
 		if v := strings.TrimSpace(m.input.Value()); v != "" {
 			switch date, clear, err := parseDeadline(v, m.today()); {
@@ -658,7 +668,7 @@ func (m Model) renderFooter(w int) string {
 			}
 		}
 		hint := "    the day it must be done by · its date stays as it is"
-		if d := deadlineOf(m.target); d != "" {
+		if d := deadlineOf(m.target); d != "" && len(m.targets) == 1 {
 			hint = "    now " + agenda.DayTitle(d, m.today()) + " · none removes it"
 		}
 		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
@@ -729,8 +739,14 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    type to filter")
 	case modeConfirmDelete:
-		what := quote(m.target)
-		if n := len(m.snap.Descendants(m.target.ID)); n > 0 {
+		what, n := m.targetName(), 0
+		for _, t := range m.targets {
+			n += len(m.snap.Descendants(t.ID))
+		}
+		switch {
+		case n > 0 && len(m.targets) > 1:
+			what += " and their " + plural(n, "subtask")
+		case n > 0:
 			what += " and its " + plural(n, "subtask")
 		}
 		top = sErr.Render("Delete " + what + "?")
@@ -811,6 +827,9 @@ func (m Model) renderShortHelp(w int) string {
 	const gap = "   "
 	last := keyHint("?", "all keys") + gap + keyHint(shortKeys(k.Quit.Help().Key), "quit")
 	out := ""
+	if n := len(m.marks.on); n > 0 {
+		out = sPrompt.Render(fmt.Sprintf("● %d marked", n)) + gap
+	}
 	for _, b := range k.shortHelp() {
 		if !b.Enabled() {
 			continue

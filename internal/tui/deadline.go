@@ -38,13 +38,17 @@ func parseDeadline(s string, today time.Time) (date string, clear bool, err erro
 	return date, false, nil
 }
 
-// setDeadlineExpr sets t's deadline to what was typed.
-func (m *Model) setDeadlineExpr(t api.Task, expr string) tea.Cmd {
+// setDeadlineExpr sets the deadline of every task of ts to what was typed.
+func (m *Model) setDeadlineExpr(ts []api.Task, expr string) tea.Cmd {
 	date, _, err := parseDeadline(expr, m.today())
 	if err != nil {
 		return m.flash("“"+expr+"” is "+err.Error(), true)
 	}
-	return m.setDeadline(t, date)
+	done := "Deadline for %s: " + agenda.DayTitle(date, m.today())
+	if date == "" {
+		done = "No deadline for %s"
+	}
+	return m.forEach(ts, done, "deadline of", func(t api.Task) tea.Cmd { return m.setDeadline(t, date) })
 }
 
 // setDeadline makes date ("" for none) t's deadline; undo puts the old one

@@ -250,7 +250,7 @@ func TestSavedViewProblems(t *testing.T) {
 
 	// So does one that names another member, whom otclip can't look up.
 	h.srv.AddView("Not Sam's", "!assigned: sam", nil)
-	h.key("r", "gv", "sam", "enter")
+	h.key("ctrl+r", "gv", "sam", "enter")
 	if s := h.screen(); !strings.Contains(s, "its query uses other members by name.") || h.listed("Pay rent") {
 		t.Errorf("a view naming another member:\n%s", s)
 	}
@@ -260,7 +260,7 @@ func TestSavedViewProblems(t *testing.T) {
 	// A name nothing has is a warning; the rest of the query still works.
 	h.srv.AddView("Calls", "@call | p1", nil)
 	gone := h.srv.AddView("Empty", "p1 & p2", nil)
-	h.key("r", "gv", "newer", "enter")
+	h.key("ctrl+r", "gv", "newer", "enter")
 	if s := h.screen(); !strings.Contains(s, `This view’s query can’t be read: Unknown term "urgent" at position 1`) {
 		t.Errorf("no parse error:\n%s", s)
 	}
@@ -275,7 +275,7 @@ func TestSavedViewProblems(t *testing.T) {
 
 	// A view deleted elsewhere while it is open: back to the list.
 	h.srv.DeleteView(gone)
-	h.key("r")
+	h.key("ctrl+r")
 	if m := h.model(); m.viewOn || !strings.Contains(h.screen(), "That view was deleted") || !h.listed("Pay rent") {
 		t.Errorf("after the view was deleted: view %v\n%s", m.viewOn, h.screen())
 	}
@@ -298,7 +298,7 @@ func TestSavedViewFollowsTheWeekStart(t *testing.T) {
 	for start, want := range map[time.Weekday]bool{time.Saturday: false, time.Monday: true} {
 		h := newHarnessWith(t, false, fakeserver.Options{}, Options{WeekStart: start})
 		h.srv.AddView("Week", "due = this week", nil)
-		h.key("r", "gv", "week", "enter")
+		h.key("ctrl+r", "gv", "week", "enter")
 		if !h.model().viewOn || !h.listed("Dentist appointment") {
 			t.Fatalf("week starting %v:\n%s", start, h.screen())
 		}

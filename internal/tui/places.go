@@ -191,7 +191,7 @@ func (m *Model) restore(t api.Task) tea.Cmd {
 		ids = append(ids, x.ID)
 		leaving[x.ID] = true
 	}
-	m.stepOff(leaving)
+	m.leave(leaving)
 	st := m.st
 	return m.run(t.ID, effMove, "restoring", func(ctx context.Context) actionMsg {
 		var done []string

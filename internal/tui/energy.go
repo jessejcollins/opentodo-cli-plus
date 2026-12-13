@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,11 +54,28 @@ func energyColor(level string) color.Color {
 	return cGreen
 }
 
-// openEnergy offers the levels for t, on the one it has.
-func (m *Model) openEnergy(t api.Task) tea.Cmd {
-	m.target, m.pickSel = t, len(energyLevels)-1
+// energyOfAll is the level every task of ts has, or false when they differ.
+func energyOfAll(ts []api.Task) (string, bool) {
+	level := energyOf(ts[0])
+	return level, !slices.ContainsFunc(ts, func(t api.Task) bool { return energyOf(t) != level })
+}
+
+// setEnergyAll gives every task of ts the energy level ("" for none).
+func (m *Model) setEnergyAll(ts []api.Task, level string) tea.Cmd {
+	done := "Energy of %s: " + level
+	if level == "" {
+		done = "No energy level for %s"
+	}
+	return m.forEach(ts, done, "energy of", func(t api.Task) tea.Cmd { return m.setEnergy(t, level) })
+}
+
+// openEnergy offers the levels for ts, on the one they have.
+func (m *Model) openEnergy(ts []api.Task) tea.Cmd {
+	m.setTargets(ts)
+	m.pickSel = len(energyLevels) - 1
+	current, same := energyOfAll(ts)
 	for i, l := range energyLevels {
-		if l.value == energyOf(t) {
+		if same && l.value == current {
 			m.pickSel = i
 		}
 	}
@@ -79,15 +97,15 @@ func (m Model) updateEnergy(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.pickSel = min(m.pickSel+1, len(energyLevels)-1)
 		return m, nil
 	case "enter", "space":
-		t, level := m.target, energyLevels[m.pickSel].value
+		ts, level := m.targets, energyLevels[m.pickSel].value
 		m.endInput()
-		return m, m.setEnergy(t, level)
+		return m, m.setEnergyAll(ts, level)
 	default:
 		for _, l := range energyLevels {
 			if k == l.key {
-				t := m.target
+				ts := m.targets
 				m.endInput()
-				return m, m.setEnergy(t, l.value)
+				return m, m.setEnergyAll(ts, l.value)
 			}
 		}
 	}
@@ -127,11 +145,11 @@ func (m *Model) setEnergy(t api.Task, level string) tea.Cmd {
 
 // renderEnergyPicker is the picker's part of the footer.
 func (m Model) renderEnergyPicker(w int) string {
-	lines := []string{sPrompt.Render("↯ Energy of " + quote(m.target))}
-	current := energyOf(m.target)
+	lines := []string{sPrompt.Render("↯ Energy of " + m.targetName())}
+	current, same := energyOfAll(m.targets)
 	for i, l := range energyLevels {
 		check := "  "
-		if l.value == current {
+		if same && l.value == current {
 			check = sOK.Render("✓ ")
 		}
 		name := l.name

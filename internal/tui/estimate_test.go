@@ -124,7 +124,7 @@ func TestEstimateOnTheRow(t *testing.T) {
 	set("Standup notes", 15)
 	set("Water the plants", 10)
 	set("Pay rent", 5)
-	h.key("r")
+	h.key("ctrl+r")
 	check := func(title, want string) {
 		t.Helper()
 		for _, l := range strings.Split(h.screen(), "\n") {

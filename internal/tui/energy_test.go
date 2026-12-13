@@ -86,7 +86,7 @@ func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 	// A saved view that filters by energy follows the change.
 	h.srv.AddView("Easy wins", "energy: low", nil)
 	h.selectTask("Buy milk")
-	h.key("Y", "l", "r", "gv", "easy", "enter")
+	h.key("Y", "l", "ctrl+r", "gv", "easy", "enter")
 	if !h.model().viewOn || !h.listed("Buy milk") || h.listed("Draft the proposal") {
 		t.Errorf("energy: low lists:\n%s", h.screen())
 	}

@@ -14,14 +14,22 @@ import (
 // OpenTodo. Its date and time stay: a task due today moves to the This
 // Evening group, one due another day goes there on that day.
 
-// toggleEvening puts t in This Evening, or takes it out when it is in.
-func (m *Model) toggleEvening(t api.Task) tea.Cmd {
-	on := !t.Evening
+// setEvening puts t in This Evening, or takes it out.
+func (m *Model) setEvening(t api.Task, on bool) tea.Cmd {
+	if t.Evening == on {
+		return nil
+	}
 	fields, old := map[string]any{"evening": on}, map[string]any{"evening": t.Evening}
 	if on {
 		// Evening is a part of the day of its own: no morning or afternoon.
 		fields["day_part"], old["day_part"] = nil, orNull(t.DayPart)
 	}
+	after := t
+	after.Evening = on
+	if on {
+		after.DayPart = nil
+	}
+	m.stayPut(after, m.focus)
 	pending, ok := "☾ evening", "Put "+quote(t)+" in This Evening"
 	// Due today, it changes group in Today: it moves.
 	kind := effEdit
