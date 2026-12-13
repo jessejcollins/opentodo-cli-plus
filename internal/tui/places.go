@@ -168,19 +168,61 @@ func (m *Model) openPlacePicker(kind string) tea.Cmd {
 	return m.startInput(modePickView, "", "type to filter")
 }
 
-// placeDefaults is what a task added in the place shown gets when the line
-// doesn't say otherwise: the project or label shown, or Someday.
-func (m Model) placeDefaults() (projectID, labelID string, someday bool) {
-	if !m.viewOn || len(m.sub) > 0 {
-		return "", "", false
+// placeDefaults is what a new task gets from the place it is added in, as in
+// OpenTodo: the project or label shown, or Someday.
+type placeDefaults struct {
+	project, projectName string
+	label, labelName     string
+	someday              bool
+}
+
+func (m Model) placeDefaults() placeDefaults {
+	var d placeDefaults
+	if !m.viewOn || len(m.sub) > 0 || m.snap == nil {
+		return d
 	}
+	if id, ok := strings.CutPrefix(m.viewID, placeProject); ok {
+		d.project, d.projectName = id, m.snap.Projects[id].Name
+	}
+	if id, ok := strings.CutPrefix(m.viewID, placeLabel); ok {
+		d.label, d.labelName = id, m.snap.Labels[id].Name
+	}
+	d.someday = m.viewID == placeSomeday
+	return d
+}
+
+// apply gives a new task's fields what the line doesn't set itself, and
+// returns a chip for each thing it added. A typed project or date wins;
+// labels add up.
+func (d placeDefaults) apply(f *api.QuickAddFields) []api.QuickAddChip {
+	var chips []api.QuickAddChip
+	if d.project != "" && f.ProjectID == nil {
+		f.ProjectID = &d.project
+		chips = append(chips, api.QuickAddChip{Kind: "project", Text: "#" + d.projectName})
+	}
+	if d.label != "" && !slices.ContainsFunc(f.Labels, func(l api.QuickAddLabel) bool { return l.ID == d.label }) {
+		f.Labels = append(slices.Clone(f.Labels), api.QuickAddLabel{ID: d.label, Name: d.labelName})
+		chips = append(chips, api.QuickAddChip{Kind: "label", Text: "@" + d.labelName})
+	}
+	if d.someday && f.Due == nil && f.Start == nil {
+		start := "someday"
+		f.Start = &start
+		chips = append(chips, api.QuickAddChip{Kind: "start", Text: "Someday"})
+	}
+	return chips
+}
+
+// hint says in words what apply does; "" when the place adds nothing.
+func (d placeDefaults) hint() string {
 	switch {
-	case strings.HasPrefix(m.viewID, placeProject):
-		return strings.TrimPrefix(m.viewID, placeProject), "", false
-	case strings.HasPrefix(m.viewID, placeLabel):
-		return "", strings.TrimPrefix(m.viewID, placeLabel), false
+	case d.project != "":
+		return "goes in #" + d.projectName + " unless you type another #project"
+	case d.label != "":
+		return "gets @" + d.labelName + ", and any other @label you type"
+	case d.someday:
+		return "is parked in Someday unless you type a date"
 	}
-	return "", "", m.viewID == placeSomeday
+	return ""
 }
 
 // restore takes t out of the Trash, with the subtasks deleted along with it.

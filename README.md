@@ -562,8 +562,11 @@ list, and every task key works.
 
 - The label and project lists show how many open tasks each one has. Type
   to narrow them, and press `enter` to open one.
-- A task you add with `q` in a project's or a label's list gets that project
-  or label, and one added in Someday is parked there.
+- **Adding a task there**: one you add with `q` in a project's or a label's
+  list gets that project or label, and one added in Someday is parked there,
+  as in OpenTodo. The line under the prompt shows what it gets (`→ #Home`)
+  before you type anything. Typing another `#project`, or a date in Someday,
+  wins; a typed `@label` is added to the list's own.
 - Anytime and Someday leave out tasks assigned to someone else, as OpenTodo
   does.
 - **In the Trash**, `r` restores the selected task, with the subtasks that
@@ -585,6 +588,8 @@ A preview under the input shows the title and everything otclip understood
 (date, priority, project, labels, repeat) before you press `enter`.
 
 - A task added in **Today** without a date is due today.
+- One added in a [project's or label's list](#more-lists) gets that project or
+  label.
 - One added in the **Inbox** or **Upcoming** gets only what you type. With no
   date and no project it goes to the Inbox, and the line at the bottom says
   where it went.

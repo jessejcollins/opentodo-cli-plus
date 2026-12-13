@@ -591,10 +591,16 @@ func (m Model) renderFooter(w int) string {
 	case modeAdd, modeAddSubtask:
 		top = sPrompt.Render("+ New task  ") + m.input.View()
 		hint := keyHint("enter", "add") + "   " + keyHint("esc", "cancel")
+		var place placeDefaults
+		if m.mode == modeAdd {
+			place = m.placeDefaults()
+		}
 		switch {
 		case m.mode == modeAddSubtask:
 			top = sPrompt.Render("+ Subtask of "+quote(m.target)+"  ") + m.input.View()
 			hint += sDim.Render("    in " + m.projectName(m.target.ProjectID) + ", no date unless you type one")
+		case place.hint() != "":
+			hint += sDim.Render("    " + place.hint())
 		case m.viewOn:
 			hint += sDim.Render("    it is listed here only if it matches the view")
 		case m.view == viewToday:
@@ -609,8 +615,15 @@ func (m Model) renderFooter(w int) string {
 		if sugs := m.renderSuggestions(w); sugs != "" {
 			top += "\n" + sugs
 		}
-		if p := m.preview; p != nil {
-			top += "\n" + previewLine(*p, p.draft.Title)
+		// What the task gets from the list it is added in shows from the
+		// start, next to what is typed.
+		var p previewState
+		if m.preview != nil {
+			p = *m.preview
+		}
+		p.chips = append(slices.Clone(p.chips), place.apply(&p.draft.Fields)...)
+		if m.preview != nil || len(p.chips) > 0 {
+			top += "\n" + previewLine(p, p.draft.Title)
 		}
 		if h, ok := m.suggestionHint(); ok {
 			bottom = h
@@ -980,7 +993,10 @@ func previewLine(p previewState, title string) string {
 	}
 	line := sDim.Render("→ ") + title
 	if len(chips) > 0 {
-		line += "   " + strings.Join(chips, " ")
+		if title != "" {
+			line += "   "
+		}
+		line += strings.Join(chips, " ")
 	}
 	return line
 }

@@ -176,6 +176,64 @@ func TestLabelAndProjectPlaces(t *testing.T) {
 	}
 }
 
+// Adding in a label's, a project's or the Someday list says what the new task
+// gets from it, before anything is typed and as long as it applies.
+func TestAddingSaysWhatTheListGives(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		check := func(when string, has bool, what string) {
+			t.Helper()
+			preview := ""
+			for _, l := range strings.Split(h.screen(), "\n") {
+				if l = strings.TrimSpace(l); strings.HasPrefix(l, "→") {
+					preview = l
+				}
+			}
+			if strings.Contains(preview, what) != has {
+				t.Errorf("encrypted=%v: %s: the preview is %q, %s in it: want %v\n%s", encrypted, when, preview, what, has, h.screen())
+			}
+		}
+		h.key("gP", "home", "enter", "q")
+		check("in #Home", true, "#Home")
+		if s := h.screen(); !strings.Contains(s, "goes in #Home unless you type another #project") || strings.Contains(s, "#Family") {
+			t.Errorf("encrypted=%v: in #Home:\n%s", encrypted, s)
+		}
+		h.key("Fix the gate tomorrow")
+		check("with a date", true, "#Home")
+		h.key(" #work ")
+		check("with another project", false, "#Home")
+		check("with another project", true, "#Work")
+		h.key("esc", "q", "Fix the gate tomorrow", "enter")
+		if s := h.screen(); !strings.Contains(s, "Added “Fix the gate” · Tomorrow · Thu Dec 3 · #Home") {
+			t.Errorf("encrypted=%v: the message doesn't name the project:\n%s", encrypted, s)
+		}
+
+		h.key("gl", "err", "enter", "q")
+		check("in @errands", true, "@errands")
+		h.key("Post it")
+		check("typed in @errands", true, "@errands")
+		h.key("enter")
+		if s := h.screen(); !strings.Contains(s, "Added “Post it” · the Inbox · @errands") {
+			t.Errorf("encrypted=%v: the message doesn't name the label:\n%s", encrypted, s)
+		}
+
+		h.key("go", "q")
+		check("in Someday", true, "Someday")
+		h.key("Learn piano fri")
+		check("in Someday with a date", false, "Someday")
+
+		// A subtask goes with its parent, whatever the list.
+		h.key("esc", "gl", "err", "enter")
+		h.selectTask("Buy milk")
+		h.key("a", "Oat milk")
+		check("a subtask", false, "@errands")
+		h.key("enter")
+		if labels := h.labelsOf("Oat milk"); labels != "" {
+			t.Errorf("encrypted=%v: the subtask got %q", encrypted, labels)
+		}
+	}
+}
+
 // The ? list says where g goes, and so does g's own prompt.
 func TestGoPlacesAreListed(t *testing.T) {
 	h := newHarness(t, false)
