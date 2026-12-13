@@ -573,11 +573,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 	forToday := m.view == viewToday && !m.viewOn
 	server := m.opt.ServerQuickAdd
 	// In a project, a label or Someday, a new task goes there.
-	inProject, withLabel, someday := m.placeDefaults()
-	labelName := ""
-	if withLabel != "" && snap != nil {
-		labelName = snap.Labels[withLabel].Name
-	}
+	place := m.placeDefaults()
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		var draft store.Draft
 		switch {
@@ -594,6 +590,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 		}
 		f := &draft.Fields
 		var notes []string
+		var fromPlace []api.QuickAddChip
 		if parent != nil {
 			// A subtask lives in its parent's project, and has no date
 			// unless one is typed.
@@ -605,16 +602,7 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 		} else if forToday && f.Due == nil && f.Start == nil && f.Sector == nil && f.Deadline == nil {
 			f.Due = &api.Due{Date: now.Format(time.DateOnly)}
 		} else {
-			if inProject != "" && f.ProjectID == nil {
-				f.ProjectID = &inProject
-			}
-			if withLabel != "" && !slices.ContainsFunc(f.Labels, func(l api.QuickAddLabel) bool { return l.ID == withLabel }) {
-				f.Labels = append(f.Labels, api.QuickAddLabel{ID: withLabel, Name: labelName})
-			}
-			if someday && f.Due == nil && f.Start == nil {
-				start := "someday"
-				f.Start = &start
-			}
+			fromPlace = place.apply(f)
 		}
 		t, warnings, err := st.Create(ctx, snap, draft)
 		if err != nil {
@@ -634,6 +622,11 @@ func (m *Model) create(line string, pv *previewState, parent *api.Task) tea.Cmd 
 			where = "#" + snap.Projects[*f.ProjectID].Name
 		}
 		ok := "Added “" + draft.Title + "” · " + where
+		for _, c := range fromPlace { // what wasn't typed, unless where says it
+			if c.Text != where {
+				ok += " · " + c.Text
+			}
+		}
 		if parent != nil {
 			ok = "Added subtask “" + draft.Title + "” to " + quote(*parent)
 			if f.Due != nil {

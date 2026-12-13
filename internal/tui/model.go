@@ -639,7 +639,11 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.target = p
 		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")
 	case key.Matches(msg, k.New):
-		return m, m.startInput(modeAdd, "", "Call mom tomorrow 4pm p1 #Family every week")
+		example := "Call mom tomorrow 4pm p1 #Family every week"
+		if m.placeDefaults().project != "" { // the task has a project already
+			example = "Call mom tomorrow 4pm p1 every week"
+		}
+		return m, m.startInput(modeAdd, "", example)
 	case key.Matches(msg, k.Undo):
 		return m, m.runUndo()
 	case key.Matches(msg, k.Redo):
