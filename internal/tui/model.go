@@ -3,6 +3,8 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,10 +189,14 @@ type Model struct {
 	pending      map[string]pendingRow
 	frame        int // advances with the spinner: row effects move with it
 
+	marks marks
+	batch *batch // while forEach collects the changes to several tasks
+
 	mode       mode
 	target     api.Task
-	picks      []pick // projects offered by m, or labels by L
-	pickKind   string // what the view picker offers: saved views (""), labels or projects
+	targets    []api.Task // every task a prompt is about, target first
+	picks      []pick     // projects offered by m, or labels by L
+	pickKind   string     // what the view picker offers: saved views (""), labels or projects
 	pickSel    int
 	preview    *previewState
 	previewSeq int
@@ -210,6 +216,7 @@ type Model struct {
 	lightBg   bool // the terminal reported a light background
 	showHelp  bool
 	undo      []undoEntry
+	redo      []redoEntry // what was undone, until the next change
 	status    string
 	statusErr bool
 	statusSeq int
@@ -267,6 +274,12 @@ type (
 		// keepUndo is an undo kept even though err is set: the action was
 		// partly done.
 		keepUndo *undoEntry
+		// failed is the tasks of a batch that weren't changed.
+		failed []string
+		// redo redoes what this undid. history marks an undo or a redo:
+		// anything else is a new change, which leaves nothing to redo.
+		redo    *redoEntry
+		history bool
 	}
 	previewMsg struct {
 		seq int
@@ -341,6 +354,10 @@ func (m Model) refreshTick() tea.Cmd {
 }
 
 func (m *Model) flash(msg string, isErr bool) tea.Cmd {
+	if m.batch != nil { // forEach says it, with the rest
+		m.batch.notes = append(m.batch.notes, batchNote{msg, isErr})
+		return nil
+	}
 	m.status, m.statusErr = msg, isErr
 	m.statusSeq++
 	seq := m.statusSeq
@@ -419,8 +436,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		m.inflight--
 		var cmds []tea.Cmd
+		if !msg.history && (msg.undo != nil || msg.keepUndo != nil) {
+			m.redo = nil
+		}
+		if msg.redo != nil {
+			m.redo = append(m.redo, *msg.redo)
+		}
 		if msg.err != nil {
 			delete(m.pending, msg.id)
+			for _, id := range msg.failed {
+				delete(m.pending, id)
+			}
 			cmds = append(cmds, m.flash(msg.err.Error(), true))
 			if msg.keepUndo != nil {
 				m.undo = append(m.undo, *msg.keepUndo)
@@ -464,7 +490,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.flash(msg.err.Error(), true)
 		}
-		return m, m.moveTo(msg.task, msg.when)
+		return m, m.moveAll(msg.tasks, msg.when)
 
 	case updateMsg:
 		m.newVersion = msg.version
@@ -513,14 +539,14 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := m.keys
 	// In the Trash, r restores, as in OpenTodo; ctrl+r still refreshes.
 	if m.inTrash() && key.Matches(msg, k.Restore) {
-		t, ok := m.selected()
-		if !ok {
-			return m, nil
+		ts := m.acting()
+		if len(ts) == 1 {
+			if _, busy := m.pending[ts[0].ID]; busy {
+				return m, m.flash("Still saving “"+ts[0].Title+"”…", false)
+			}
 		}
-		if _, busy := m.pending[t.ID]; busy {
-			return m, m.flash("Still saving “"+t.Title+"”…", false)
-		}
-		return m, m.restore(t)
+		ts = topmost(ts, func(t api.Task) []api.Task { return trashedWith(m.snap.Trash, t) })
+		return m, m.forEach(ts, "Restored %s", "restore", m.restore)
 	}
 	switch {
 	case key.Matches(msg, k.Quit):
@@ -530,6 +556,11 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.ensureVisible()
 		return m, nil
 	case msg.String() == "esc":
+		if len(m.marks.on) > 0 && !m.details && !m.showHelp {
+			m.clearMarks()
+			m.ensureVisible()
+			return m, nil
+		}
 		if len(m.sub) > 0 && !m.details && !m.showHelp {
 			m.closeSubtasks(-1)
 			return m, nil
@@ -611,81 +642,139 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startInput(modeAdd, "", "Call mom tomorrow 4pm p1 #Family every week")
 	case key.Matches(msg, k.Undo):
 		return m, m.runUndo()
-	}
-
-	// Everything below acts on the selected task.
-	t, ok := m.selected()
-	if !ok {
+	case key.Matches(msg, k.Redo):
+		return m, m.runRedo()
+	case key.Matches(msg, k.Mark):
+		m.toggleMark()
+		m.ensureVisible() // the bar can grow
+		return m, nil
+	case key.Matches(msg, k.MarkDown):
+		m.extendMarks(1)
+		m.ensureVisible()
+		return m, nil
+	case key.Matches(msg, k.MarkUp):
+		m.extendMarks(-1)
+		m.ensureVisible()
+		return m, nil
+	case key.Matches(msg, k.MarkAll):
+		m.markAll()
+		m.ensureVisible()
 		return m, nil
 	}
-	if _, busy := m.pending[t.ID]; busy && !key.Matches(msg, k.Details) {
+
+	// → opens the selected task, marked or not.
+	if t, ok := m.selected(); ok && key.Matches(msg, k.Subtasks) && t.DeletedAt == nil {
+		if _, busy := m.pending[t.ID]; !busy {
+			return m, m.openSubtasks(t)
+		}
+	}
+	return m.updateTasks(msg)
+}
+
+// updateTasks handles the keys that act on the marked tasks, or on the
+// selected one when none is marked.
+func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := m.keys
+	ts := m.acting()
+	if len(ts) == 0 {
+		return m, nil
+	}
+	t, several := ts[0], len(ts) > 1
+	if _, busy := m.pending[t.ID]; busy && !several {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
 	}
-	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.MoveTo, k.Edit, k.Notes,
+	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.MoveTo, k.Edit, k.Notes,
 		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.Delete) {
+		if several {
+			return m, m.flash("These are in the Trash: r restores them", false)
+		}
 		return m, m.flash(quote(t)+" is in the Trash: r restores it", false)
 	}
+	if several && key.Matches(msg, k.Edit, k.Notes, k.AddSubtask, k.Duplicate) {
+		return m, m.flash("That key works on one task at a time: esc takes the marks off", false)
+	}
+	// What is done can be reopened, but not planned.
+	open := slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return t.CompletedAt != nil })
+	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.Focus, k.Someday) {
+		if len(open) == 0 {
+			if several {
+				return m, m.flash("These are done; c reopens them", false)
+			}
+			return m, m.flash(quote(t)+" is done; c reopens it", false)
+		}
+		ts = open
+	}
+	all := func(is func(t api.Task) bool) bool {
+		return !slices.ContainsFunc(ts, func(t api.Task) bool { return !is(t) })
+	}
 	switch {
-	case key.Matches(msg, k.Subtasks):
-		return m, m.openSubtasks(t)
-	case key.Matches(msg, k.Complete) && t.CompletedAt != nil:
-		return m, m.reopen(t)
-	case t.CompletedAt != nil && (key.Matches(msg, k.Tomorrow) || key.Matches(msg, k.Today) ||
-		key.Matches(msg, k.MoveTo) || key.Matches(msg, k.Skip) || key.Matches(msg, k.Focus) || key.Matches(msg, k.Someday)):
-		return m, m.flash(quote(t)+" is done; c reopens it", false)
+	case key.Matches(msg, k.Complete) && len(open) == 0:
+		return m, m.forEach(ts, "Reopened %s", "reopen", m.reopen)
+	case key.Matches(msg, k.Complete):
+		return m, m.forEach(open, "Completed %s", "complete", m.complete)
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
 		return m, m.flash("Subtasks stay in their parent’s project; ← goes back to move it", false)
-	case key.Matches(msg, k.Complete):
-		return m, m.complete(t)
 	case key.Matches(msg, k.Tomorrow):
-		return m, m.moveTo(t, agenda.When{Date: m.today().AddDate(0, 0, 1).Format(time.DateOnly)})
+		return m, m.moveAll(ts, agenda.When{Date: m.today().AddDate(0, 0, 1).Format(time.DateOnly)})
 	case key.Matches(msg, k.Today):
-		return m, m.moveTo(t, agenda.When{Date: m.today().Format(time.DateOnly)})
+		return m, m.moveAll(ts, agenda.When{Date: m.today().Format(time.DateOnly)})
 	case key.Matches(msg, k.Skip):
-		return m, m.skip(t)
+		return m, m.forEach(ts, "Skipped %s", "skip", m.skip)
+	case key.Matches(msg, k.StopRepeat):
+		return m, m.forEach(ts, "Stopped the repeat of %s", "repeat of", m.stopRepeat)
 	case key.Matches(msg, k.MoveTo):
-		m.target = t
+		m.setTargets(ts)
 		return m, m.startInput(modeMove, "", "tomorrow, fri 3pm, +3, 12-24 noon, next week…")
 	case key.Matches(msg, k.Edit):
-		m.target = t
+		m.setTargets(ts)
 		return m, m.startInput(modeEdit, t.Title, "")
 	case key.Matches(msg, k.Notes):
 		return m, m.openNotes(t)
 	case key.Matches(msg, k.Estimate):
-		m.target = t
+		m.setTargets(ts)
 		current := ""
-		if t.Estimate != nil && *t.Estimate > 0 {
+		if !several && t.Estimate != nil && *t.Estimate > 0 {
 			current = formatMinutes(*t.Estimate)
 		}
 		return m, m.startInput(modeEstimate, current, "30m, 1h30, 2h, 1.5h… or none")
 	case key.Matches(msg, k.Deadline):
-		m.target = t
+		m.setTargets(ts)
 		return m, m.startInput(modeDeadline, "", "fri, tomorrow, +3, 12-24, 2026-12-24… or none")
 	case key.Matches(msg, k.Focus):
-		return m, m.toggleFocus(t)
+		return m, m.toggleFocus(ts)
 	case key.Matches(msg, k.Evening):
-		return m, m.toggleEvening(t)
+		// Several go in, unless they are all in it already.
+		on, done := true, "Put %s in This Evening"
+		if all(func(t api.Task) bool { return t.Evening }) {
+			on, done = false, "Took %s out of This Evening"
+		}
+		return m, m.forEach(ts, done, "This Evening for", func(t api.Task) tea.Cmd { return m.setEvening(t, on) })
 	case key.Matches(msg, k.Someday):
-		return m, m.toggleSomeday(t)
+		park, done := true, "Parked %s in Someday"
+		if all(isSomeday) {
+			park, done = false, "Brought %s back from Someday"
+		}
+		return m, m.forEach(ts, done, "someday", func(t api.Task) tea.Cmd { return m.setSomeday(t, park) })
 	case key.Matches(msg, k.Duplicate):
 		return m, m.duplicate(t)
 	case key.Matches(msg, k.AddSubtask):
-		m.target = t
+		m.setTargets(ts)
 		return m, m.startInput(modeAddSubtask, "", "Book a hotel fri p2")
 	case key.Matches(msg, k.Project):
-		m.target = t
+		m.setTargets(topmost(ts, func(t api.Task) []api.Task { return m.snap.Descendants(t.ID) }))
 		m.picks, m.pickSel = m.projectPicks(), 0
 		return m, m.startInput(modePickProject, "", "type to filter")
 	case key.Matches(msg, k.Labels):
-		m.target = t
-		m.picks, m.pickSel = m.labelPicks(t), 0
+		m.setTargets(ts)
+		m.picks, m.pickSel = m.labelPicks(ts), 0
 		return m, m.startInput(modePickLabel, "", "type to filter")
 	case key.Matches(msg, k.Energy):
-		return m, m.openEnergy(t)
+		return m, m.openEnergy(ts)
 	case key.Matches(msg, k.Priority):
-		return m, m.setPriority(t, int(msg.String()[0]-'0'))
+		p := int(msg.String()[0] - '0')
+		return m, m.forEach(ts, fmt.Sprintf("Priority %d for %%s", p), "priority of", func(t api.Task) tea.Cmd { return m.setPriority(t, p) })
 	case key.Matches(msg, k.Delete):
-		m.target = t
+		m.setTargets(topmost(ts, func(t api.Task) []api.Task { return m.snap.Descendants(t.ID) }))
 		m.mode = modeConfirmDelete
 		return m, nil
 	}
@@ -725,10 +814,10 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.updateGo(msg)
 	}
 	if m.mode == modeConfirmDelete {
-		t := m.target
+		ts := m.targets
 		m.endInput()
 		if s := msg.String(); s == "y" || s == "Y" {
-			return m, m.deleteTask(t)
+			return m, m.forEach(ts, "Moved %s to the Trash", "delete", m.deleteTask)
 		}
 		return m, m.flash("Delete canceled", false)
 	}
@@ -787,7 +876,7 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		value := strings.TrimSpace(m.input.Value())
-		md, t, pv := m.mode, m.target, m.preview
+		md, t, ts, pv := m.mode, m.target, m.targets, m.preview
 		m.endInput()
 		if value == "" {
 			return m, nil
@@ -798,16 +887,16 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case modeAddSubtask:
 			return m, m.create(value, pv, &t)
 		case modeMove:
-			return m, m.moveToExpr(t, value)
+			return m, m.moveToExpr(ts, value)
 		case modeEdit:
 			if value == t.Title {
 				return m, nil
 			}
 			return m, m.editTask(t, value, pv)
 		case modeEstimate:
-			return m, m.setEstimateExpr(t, value)
+			return m, m.setEstimateExpr(ts, value)
 		case modeDeadline:
-			return m, m.setDeadlineExpr(t, value)
+			return m, m.setDeadlineExpr(ts, value)
 		}
 		return m, nil
 	}
@@ -1055,6 +1144,7 @@ func (m *Model) rebuild() {
 		m.lines = append(m.lines, line{kind: lineNote, text: "Nothing in the next " + plural(m.opt.UpcomingDays, "day") + "."})
 	}
 
+	m.keepMarks()
 	m.cursor = -1
 	for i, l := range m.lines {
 		if m.wantSel != "" && l.kind == lineTask && l.task.ID == m.wantSel {
@@ -1092,16 +1182,6 @@ func (m *Model) rebuild() {
 		}
 	}
 	m.ensureVisible()
-}
-
-// advance moves the selection past t before an action that will take t out
-// of the view, so repeated keys act on the following tasks.
-func (m *Model) advance() {
-	before := m.cursor
-	m.moveCursor(1)
-	if m.cursor == before {
-		m.moveCursor(-1)
-	}
 }
 
 // stepOff moves the selection off the tasks in leaving, which are about to

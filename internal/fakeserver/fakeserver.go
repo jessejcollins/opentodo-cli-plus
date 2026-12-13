@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -179,6 +180,21 @@ func (s *Server) Task(id string) map[string]any {
 	out := map[string]any{}
 	for k, v := range s.tasks[id] {
 		out[k] = v
+	}
+	return out
+}
+
+// Tasks returns a copy of every task, deleted ones too, with its title and
+// notes in plaintext.
+func (s *Server) Tasks() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]map[string]any, 0, len(s.order))
+	for _, id := range s.order {
+		row := maps.Clone(s.tasks[id])
+		row["title"] = s.plain("task", id, "title", row["title"])
+		row["description"] = s.plain("task", id, "description", row["description"])
+		out = append(out, row)
 	}
 	return out
 }

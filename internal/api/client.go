@@ -259,14 +259,34 @@ func (c *Client) CreateTask(ctx context.Context, body map[string]any) (*Task, er
 }
 
 // UpdateTask applies a partial update. A nil value in fields clears that field.
+// What puts the old values back goes in ctx's journal, when it has one.
 func (c *Client) UpdateTask(ctx context.Context, id string, fields map[string]any) (*Task, error) {
 	var t Task
-	return &t, c.do(ctx, http.MethodPatch, "/tasks/"+url.PathEscape(id), fields, &t)
+	j := JournalOf(ctx)
+	if j == nil {
+		return &t, c.do(ctx, http.MethodPatch, "/tasks/"+url.PathEscape(id), fields, &t)
+	}
+	reverse, err := c.reverseOf(ctx, id, fields)
+	if err != nil {
+		return &t, err
+	}
+	if err := c.do(ctx, http.MethodPatch, "/tasks/"+url.PathEscape(id), fields, &t); err != nil {
+		return &t, err
+	}
+	j.Add(reverse)
+	return &t, nil
 }
 
 // DeleteTask moves a task to the Trash.
 func (c *Client) DeleteTask(ctx context.Context, id string) error {
-	return c.do(ctx, http.MethodDelete, "/tasks/"+url.PathEscape(id), nil, nil)
+	if err := c.do(ctx, http.MethodDelete, "/tasks/"+url.PathEscape(id), nil, nil); err != nil {
+		return err
+	}
+	JournalOf(ctx).Add(func(ctx context.Context) error {
+		_, err := c.UpdateTask(ctx, id, map[string]any{"deleted_at": nil})
+		return err
+	})
+	return nil
 }
 
 // CompleteTask completes a task. On a recurring series this records the

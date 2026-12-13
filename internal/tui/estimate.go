@@ -31,13 +31,17 @@ func parseEstimate(s string) (minutes int, clear bool, err error) {
 	return n, false, nil
 }
 
-// setEstimateExpr sets t's estimate to what was typed.
-func (m *Model) setEstimateExpr(t api.Task, expr string) tea.Cmd {
+// setEstimateExpr sets the estimate of every task of ts to what was typed.
+func (m *Model) setEstimateExpr(ts []api.Task, expr string) tea.Cmd {
 	minutes, _, err := parseEstimate(expr)
 	if err != nil {
 		return m.flash("“"+expr+"” is "+err.Error(), true)
 	}
-	return m.setEstimate(t, minutes)
+	done := "Estimate of %s: " + formatMinutes(minutes) + " each"
+	if minutes == 0 {
+		done = "No estimate for %s"
+	}
+	return m.forEach(ts, done, "estimate of", func(t api.Task) tea.Cmd { return m.setEstimate(t, minutes) })
 }
 
 // setEstimate gives t an estimate of minutes (0 for none); undo puts the

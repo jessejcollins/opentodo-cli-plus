@@ -128,6 +128,16 @@ func (h *harness) key(keys ...string) {
 			h.send(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 		case "ctrl+z":
 			h.send(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+		case "ctrl+y":
+			h.send(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
+		case "ctrl+r":
+			h.send(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+		case "ctrl+a":
+			h.send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+		case "shift+up":
+			h.send(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift})
+		case "shift+down":
+			h.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
 		case "ctrl+n":
 			h.send(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
 		case "up":
@@ -480,6 +490,11 @@ func TestFocus(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "Today’s focus") || !strings.Contains(s, "“Buy milk” is in today’s focus") {
 		t.Errorf("screen:\n%s", s)
 	}
+	// The selection stays in the day's tasks instead of following it.
+	if got := h.selectedTitle(); got == "Buy milk" {
+		t.Errorf("the selection followed the task into the focus:\n%s", h.screen())
+	}
+	h.selectTask("Buy milk")
 	if s := h.screen(); !strings.Contains(s, "unfocus") {
 		t.Errorf("the bar doesn't offer to take it out:\n%s", s)
 	}
@@ -697,7 +712,7 @@ func TestLastSubtaskOffersToCompleteParent(t *testing.T) {
 		if _, err := h.model().st.API.CompleteTask(context.Background(), id); err != nil {
 			t.Fatal(err)
 		}
-		h.key("r", "tab")
+		h.key("ctrl+r", "tab")
 		h.selectTask("Book a hotel")
 		h.key("c")
 		if s := h.screen(); !strings.Contains(s, "All subtasks done. Complete “Plan the trip” too?") {
@@ -721,7 +736,7 @@ func TestKeptSubtasksAreNotListed(t *testing.T) {
 	if _, err := h.model().st.API.CompleteTask(context.Background(), id); err != nil {
 		t.Fatal(err)
 	}
-	h.key("r", "tab")
+	h.key("ctrl+r", "tab")
 	if h.listed("Book a hotel") {
 		t.Error("a kept subtask is listed")
 	}
@@ -983,7 +998,7 @@ func TestMoveRepeatingTaskMovesTheSeries(t *testing.T) {
 	if _, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"deadline": "2026-12-06"}); err != nil {
 		t.Fatal(err)
 	}
-	h.key("r", "tab")
+	h.key("ctrl+r", "tab")
 	h.selectTask("Weekly review")
 	h.key("s", "mon", "enter")
 	series := h.serverTask("Weekly review")
@@ -993,7 +1008,7 @@ func TestMoveRepeatingTaskMovesTheSeries(t *testing.T) {
 	if s := h.screen(); !strings.Contains(s, "repeats from there") {
 		t.Errorf("no note that the series moved:\n%s", s)
 	}
-	h.key("r")
+	h.key("ctrl+r")
 	if recs := h.records("Weekly review"); len(recs) != 0 {
 		t.Fatalf("a move wrote occurrence records: %+v", recs)
 	}
@@ -1031,6 +1046,93 @@ func TestRepeatingTaskCannotMoveOntoATakenDay(t *testing.T) {
 	}
 }
 
+func TestStopRepeating(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		h.selectTask("Standup notes") // every weekday at 09:30, due today
+		h.key("?")
+		if s := h.screen(); !strings.Contains(s, "stop repeating") {
+			t.Errorf("encrypted=%v: not in the list of keys:\n%s", encrypted, s)
+		}
+		h.key("?")
+		h.key("R")
+		task := h.serverTask("Standup notes")
+		if task["recurrence"] != nil || dueDate(task) != "2026-12-02" || dueTime(task) != "09:30" {
+			t.Fatalf("encrypted=%v: after R: %v", encrypted, task)
+		}
+		if s := h.screen(); !strings.Contains(s, "Stopped the repeat of “Standup notes” · it was every weekday") ||
+			strings.Contains(h.rowOf("Standup notes"), "↻") || h.selectedTitle() != "Standup notes" {
+			t.Errorf("encrypted=%v: after R:\n%s", encrypted, s)
+		}
+		h.key("R")
+		if s := h.screen(); !strings.Contains(s, "doesn't repeat") {
+			t.Errorf("encrypted=%v: R again:\n%s", encrypted, s)
+		}
+		h.key("ctrl+z")
+		if got := h.serverTask("Standup notes")["recurrence"]; got != "every weekday" {
+			t.Errorf("encrypted=%v: undo left the rule %v", encrypted, got)
+		}
+
+		// Without the rule, completing it finishes it for good.
+		h.key("R", "c")
+		if task := h.serverTask("Standup notes"); task["completed_at"] == nil || len(h.records("Standup notes")) != 0 {
+			t.Errorf("encrypted=%v: completed as a series: %v", encrypted, task)
+		}
+	}
+}
+
+// A series needs a date, so parking it ends the repeat, as OpenTodo does.
+func TestParkingEndsTheRepeat(t *testing.T) {
+	h := newHarness(t, true)
+	h.selectTask("Standup notes")
+	h.key("n")
+	task := h.serverTask("Standup notes")
+	if task["recurrence"] != nil || task["due"] != nil || task["start"] != "someday" {
+		t.Errorf("parked: %v", task)
+	}
+	if s := h.screen(); !strings.Contains(s, "it no longer repeats every weekday") {
+		t.Errorf("not said:\n%s", s)
+	}
+	h.key("ctrl+z")
+	task = h.serverTask("Standup notes")
+	if task["recurrence"] != "every weekday" || dueDate(task) != "2026-12-02" || dueTime(task) != "09:30" || task["start"] != nil {
+		t.Errorf("after undo: %v", task)
+	}
+}
+
+func TestStopRepeatingOfSeveral(t *testing.T) {
+	h := newHarness(t, false)
+	h.mark("Standup notes", "Water the plants", "Buy milk")
+	h.key("R")
+	for _, title := range []string{"Standup notes", "Water the plants"} {
+		if got := h.serverTask(title)["recurrence"]; got != nil {
+			t.Errorf("%s still repeats %v", title, got)
+		}
+	}
+	if s := h.screen(); !strings.Contains(s, "Stopped the repeat of 2 tasks") {
+		t.Errorf("confirmation:\n%s", s)
+	}
+	h.key("ctrl+z")
+	if a, b := h.serverTask("Standup notes")["recurrence"], h.serverTask("Water the plants")["recurrence"]; a != "every weekday" || b != "every day" {
+		t.Errorf("undo left %v and %v", a, b)
+	}
+}
+
+// An occurrence on its own has no rule to remove, and its series is left alone.
+func TestStopRepeatingNeedsTheSeries(t *testing.T) {
+	h := newHarness(t, false)
+	id, _ := h.srv.TaskByTitle("Water the plants")
+	if _, err := h.model().st.API.UpdateOccurrence(context.Background(), id, "2026-12-02", map[string]any{"due": map[string]any{"date": "2026-12-02", "time": "18:00"}}); err != nil {
+		t.Fatal(err)
+	}
+	h.key("ctrl+r")
+	h.selectTask("Water the plants") // today's, on its own: the series is due tomorrow
+	h.key("R")
+	if s := h.screen(); !strings.Contains(s, "one occurrence on its own") || h.srv.Task(id)["recurrence"] != "every day" {
+		t.Errorf("after R: %v\n%s", h.srv.Task(id)["recurrence"], s)
+	}
+}
+
 func TestSingleOccurrenceIsMarked(t *testing.T) {
 	h := newHarness(t, true)
 	// Another app moved Friday's occurrence of a daily series to Saturday.
@@ -1046,7 +1148,7 @@ func TestSingleOccurrenceIsMarked(t *testing.T) {
 		}
 		return ""
 	}
-	h.key("r")
+	h.key("ctrl+r")
 	if got := marker(); got != "↻ every day" { // the series, due today
 		t.Errorf("the series is marked %q:\n%s", got, h.screen())
 	}
@@ -1109,7 +1211,7 @@ func TestMoveToADayAndTime(t *testing.T) {
 	// A repeating task takes the time as a series, and can lose it.
 	move("Standup notes", "10am", "2026-12-02", "10:00")
 	move("Standup notes", "no time", "2026-12-02", "")
-	h.key("r")
+	h.key("ctrl+r")
 	if recs := h.records("Standup notes"); len(recs) != 0 {
 		t.Errorf("moving a series' time wrote records: %+v", recs)
 	}
@@ -1490,7 +1592,7 @@ func TestRepeatRuleOnTheRow(t *testing.T) {
 	if _, err := h.model().st.API.UpdateTask(context.Background(), id, map[string]any{"recurrence": rule}); err != nil {
 		t.Fatal(err)
 	}
-	h.key("r")
+	h.key("ctrl+r")
 	if got := row("Water the plants"); !strings.HasSuffix(got, "↻ every 2 weeks on mon, w…") {
 		t.Errorf("row %q, want the rule cut to %d cells", got, maxRuleWidth)
 	}
