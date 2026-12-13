@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,33 +68,52 @@ func newHarnessWith(t *testing.T, encrypted bool, opt fakeserver.Options, ui Opt
 
 // drain runs commands and feeds their messages back, the way the Bubble Tea
 // runtime would. Timers (status, refresh, debounce) and spinner frames are
-// dropped so the test does not wait on them.
+// dropped so the test does not wait on them. A load or a change is waited
+// for, however slow the computer is.
 func (h *harness) drain(cmd tea.Cmd) {
 	queue := []tea.Cmd{cmd}
-	for len(queue) > 0 {
-		c := queue[0]
-		queue = queue[1:]
-		if c == nil {
-			continue
-		}
-		ch := make(chan tea.Msg, 1)
-		go func() { ch <- c() }()
-		var msg tea.Msg
-		select {
-		case msg = <-ch:
-		case <-time.After(120 * time.Millisecond):
-			continue
-		}
+	var late []chan tea.Msg // not back yet: timers, and what is slow
+	handle := func(msg tea.Msg) {
 		switch msg := msg.(type) {
 		case nil, spinner.TickMsg:
-			continue
 		case tea.BatchMsg:
 			queue = append(queue, msg...)
-			continue
+		default:
+			var next tea.Cmd
+			h.m, next = h.m.Update(msg)
+			queue = append(queue, next)
 		}
-		var next tea.Cmd
-		h.m, next = h.m.Update(msg)
-		queue = append(queue, next)
+	}
+	giveUp := time.Now().Add(10 * time.Second)
+	for {
+		for len(queue) > 0 {
+			c := queue[0]
+			queue = queue[1:]
+			if c == nil {
+				continue
+			}
+			ch := make(chan tea.Msg, 1)
+			go func() { ch <- c() }()
+			select {
+			case msg := <-ch:
+				handle(msg)
+			case <-time.After(120 * time.Millisecond):
+				late = append(late, ch)
+			}
+		}
+		if m := h.model(); len(late) == 0 || (!m.loading && m.inflight == 0) || time.Now().After(giveUp) {
+			return
+		}
+		late = slices.DeleteFunc(late, func(ch chan tea.Msg) bool {
+			select {
+			case msg := <-ch:
+				handle(msg)
+				return true
+			default:
+				return false
+			}
+		})
+		time.Sleep(2 * time.Millisecond)
 	}
 }
 
