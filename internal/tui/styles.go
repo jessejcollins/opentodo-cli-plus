@@ -175,7 +175,8 @@ func keycap(k string) string {
 	if bg, ok := keycapColors[first]; ok {
 		return sKeycap.Foreground(onColor(bg, capText)).Background(bg).Render(k)
 	}
-	if first == "ctrl+z" || first == "^Z" {
+	switch first {
+	case "ctrl+z", "^Z", "ctrl+y", "^Y": // undo and redo go together
 		return sKeycap.Foreground(capUndoText).Background(capUndo).Render(k)
 	}
 	return sKeycap.Foreground(capMutedText).Background(capMuted).Render(k)

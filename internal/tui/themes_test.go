@@ -192,3 +192,16 @@ func TestThemeFromTheConfig(t *testing.T) {
 		t.Errorf("unknown theme: %q\n%s", theme.ID, s)
 	}
 }
+
+func TestUndoAndRedoShareAKeycap(t *testing.T) {
+	defer applyTheme(theme)
+	for _, th := range themes {
+		applyTheme(th)
+		for undo, redo := range map[string]string{"ctrl+z": "ctrl+y", "^Z": "^Y"} {
+			want := strings.Replace(keycap(undo), undo, redo, 1)
+			if got := keycap(redo); got != want || got == strings.Replace(keycap("?"), "?", redo, 1) {
+				t.Errorf("%s: %s is %q, want %q", th.ID, redo, got, want)
+			}
+		}
+	}
+}

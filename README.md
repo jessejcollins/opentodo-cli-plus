@@ -417,9 +417,9 @@ leaving lingers for a moment, so you can see where it went:
 as colored keycaps: green to complete, orange for tomorrow, yellow for
 today and focus, pink to skip, cyan to move or edit, purple for a new task,
 and red to delete. It adapts as you go: `K` appears only for repeating
-tasks, `T` and `t` hide when the task is already due that day, `^Z` appears
-once there's something to undo, and `f` reads `unfocus` for a task in
-today's focus. A shortcut with two keys shows both (`L @`), and `^` stands
+tasks, `T` and `t` hide when the task is already due that day, `^Z` and `^Y`
+appear once there's something to undo or redo, and `f` reads `unfocus` for a
+task in today's focus. A shortcut with two keys shows both (`L @`), and `^` stands
 for `ctrl`. Press `?` to see every key, with otclip's version.
 
 ### Keyboard shortcuts
