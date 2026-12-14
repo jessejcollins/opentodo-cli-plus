@@ -210,7 +210,7 @@ func (m Model) renderRow(i, w int) []string {
 	case lineBlank:
 		out = []string{""}
 	case lineNote:
-		out = []string{sDim.Italic(true).Render(ansi.Truncate("     "+l.text, w, "…"))}
+		out = []string{sDim.Italic(true).Render(ansi.Truncate(strings.Repeat(" ", 4+m.markWidth())+l.text, w, "…"))}
 	case lineHeader:
 		st := sGroup
 		switch l.group {
@@ -235,6 +235,31 @@ func (m Model) renderRow(i, w int) []string {
 // it all.
 const maxRuleWidth = 24
 
+// prioMark is what stands before an open task's title: a circle in its
+// priority's color, or p1 to p4 with the accessibility setting on, for who
+// can't tell the colors apart.
+func (m Model) prioMark(t api.Task) string {
+	p := clampPrio(t.Priority)
+	if m.accessible {
+		return prioColor[p].Render(fmt.Sprintf("p%d", p))
+	}
+	return prioColor[p].Render("○")
+}
+
+// markWidth is how wide the marks before the titles are.
+func (m Model) markWidth() int {
+	if m.accessible {
+		return len("p1")
+	}
+	return 1
+}
+
+// padMark makes a mark (✓, ●, ✗, or prioMark's) as wide as the others, so
+// that the titles line up.
+func (m Model) padMark(mark string) string {
+	return mark + strings.Repeat(" ", max(0, m.markWidth()-lipgloss.Width(mark)))
+}
+
 func (m Model) renderTask(l line, selected bool, w int) []string {
 	t := l.task
 	now := m.today()
@@ -249,19 +274,19 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if selected {
 		bar = sBar.Render("┃") + " "
 	}
-	box := prioColor[clampPrio(t.Priority)].Render("○")
+	box := m.prioMark(t)
 	done := t.CompletedAt != nil
 	switch {
 	case kind == effDelete:
 		box = sGone.UnsetStrikethrough().Render("✗")
-	case kind == effReopen:
-		box = prioColor[clampPrio(t.Priority)].Render("○")
+	case kind == effReopen: // open again, whatever it still says
 	case done, kind == effDone:
 		box = sOK.Render("✓")
 	}
 	if m.marks.on[t.ID] && !pending {
 		box = sBar.Render("●")
 	}
+	box = m.padMark(box)
 
 	// When: on the title line, at the right; the repeat marker leads, with
 	// the rule after it ("↻ every day") while the title still fits. Then how
@@ -553,14 +578,14 @@ func (m Model) renderDetails(t api.Task, w int) string {
 				rows = append(rows, strings.Repeat(" ", 10)+sDim.Render(fmt.Sprintf("… and %d more", len(subs)-shown)))
 				break
 			}
-			mark, title := prioColor[clampPrio(c.Priority)].Render("○"), c.Title
+			mark, title := m.prioMark(c), c.Title
 			if c.CompletedAt != nil {
 				mark, title = sOK.Render("✓"), sDim.Render(c.Title)
 			}
 			if _, ok := m.progress[c.ID]; ok {
 				title += "  " + progressRing(m.progress[c.ID])
 			}
-			rows = append(rows, strings.Repeat(" ", 10)+mark+" "+ansi.Truncate(title, max(1, inner-12), "…"))
+			rows = append(rows, strings.Repeat(" ", 10)+m.padMark(mark)+" "+ansi.Truncate(title, max(1, inner-11-m.markWidth()), "…"))
 		}
 	}
 	if d := strings.TrimSpace(t.Description); d != "" {

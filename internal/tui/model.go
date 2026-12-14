@@ -41,9 +41,13 @@ type Options struct {
 	UpdateURL   string
 	// Theme is the id of the theme to start with; empty is the default.
 	Theme string
+	// Accessibility starts with the accessibility setting on: what color
+	// alone shows is written out too.
+	Accessibility bool
 	// SaveSetting keeps a setting changed in the settings screen (its key
-	// and value as the config file has them). nil keeps it for this run only.
-	SaveSetting func(key, value string) error
+	// and value, a string or a bool, as the config file has them). nil keeps
+	// it for this run only.
+	SaveSetting func(key string, value any) error
 	// EffectTime is how long a changed task's row shows the change at least
 	// (a completion, a deletion) before the list is drawn again; a move shows
 	// it for 5/3 as long. Zero redraws as soon as the server has answered.
@@ -210,6 +214,9 @@ type Model struct {
 	settingSel  int
 	themeID     string
 	themeBefore string
+	// accessible writes out what color alone shows: a task's priority is
+	// p1 to p4 instead of a circle.
+	accessible bool
 
 	details   bool
 	compact   bool
@@ -246,6 +253,8 @@ func New(opt Options) Model {
 		height:  24,
 		loading: true,
 		loadGen: 1, // Init's load
+
+		accessible: opt.Accessibility,
 	}
 	th, known := themeByID(opt.Theme)
 	if !known {

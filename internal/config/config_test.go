@@ -219,6 +219,28 @@ func TestSetCreatesTheFileAndRefusesBadNames(t *testing.T) {
 	}
 }
 
+func TestSetOnAndOff(t *testing.T) {
+	p := write(t, "server = \"https://todo.example.com\"\ntoken = \"ot_x\"\n", 0o600)
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "")
+	for _, on := range []bool{true, false, true} {
+		if err := Set(p, "accessibility", on); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Load(p)
+		if err != nil || r.Accessibility != on {
+			t.Fatalf("set to %v, loaded %+v, %v", on, r, err)
+		}
+	}
+	data, _ := os.ReadFile(p)
+	if n := strings.Count(string(data), "accessibility = true\n"); n != 1 {
+		t.Errorf("the file:\n%s", data)
+	}
+	if err := Set(p, "accessibility", 3); err == nil {
+		t.Error("a number was accepted")
+	}
+}
+
 func TestNothingToConnectWithIsASetupError(t *testing.T) {
 	t.Setenv(EnvServer, "")
 	t.Setenv(EnvToken, "")

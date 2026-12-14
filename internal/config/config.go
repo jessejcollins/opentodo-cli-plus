@@ -52,6 +52,9 @@ type Config struct {
 	// Theme is the color theme, by id: "terminal" (the default), or a
 	// palette such as "tokyo-night". The settings screen writes it.
 	Theme string `toml:"theme,omitempty"`
+	// Accessibility shows in words what otclip shows by color alone: a
+	// task's priority, as p1 to p4. The settings screen writes it.
+	Accessibility bool `toml:"accessibility,omitempty"`
 }
 
 // Resolved is a loaded, validated configuration ready to use.
@@ -65,6 +68,7 @@ type Resolved struct {
 	WeekStart       time.Weekday
 	UpdateCheck     bool
 	Theme           string // as written; the interface knows the themes
+	Accessibility   bool
 	Warnings        []string
 }
 
@@ -120,14 +124,23 @@ func Write(path string, c Config) error {
 // settingLine matches a top-level line that sets a key, capturing the key.
 var settingLine = regexp.MustCompile(`^\s*([A-Za-z0-9_-]+)\s*=`)
 
-// Set writes one string setting to the config file at path and leaves the
-// rest of the file as it is: the other settings, their order and the
+// Set writes one setting, a string or a bool, to the config file at path and
+// leaves the rest of the file as it is: the other settings, their order and the
 // comments. The key's line is replaced where it stands, or added at the end
 // (before the first table, if the file has one). A missing file is created,
 // readable only by the user.
-func Set(path, key, value string) error {
+func Set(path, key string, value any) error {
 	if !settingLine.MatchString(key + "=") {
 		return fmt.Errorf("%q is not a setting's name", key)
+	}
+	var line string
+	switch v := value.(type) {
+	case string:
+		line = key + " = " + strconv.Quote(v)
+	case bool:
+		line = key + " = " + strconv.FormatBool(v)
+	default:
+		return fmt.Errorf("%s can't be set to %v", key, value)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -137,7 +150,6 @@ func Set(path, key, value string) error {
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	line := key + " = " + strconv.Quote(value)
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	if len(data) == 0 {
 		lines = nil
@@ -188,7 +200,7 @@ func Load(path string) (*Resolved, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd, Theme: c.Theme}
+	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd, Theme: c.Theme, Accessibility: c.Accessibility}
 	switch r.QuickAdd {
 	case "":
 		r.QuickAdd = "auto"

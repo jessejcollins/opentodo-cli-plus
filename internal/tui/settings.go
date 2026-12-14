@@ -32,6 +32,17 @@ func settingRows() []setting {
 			},
 			open: func(m *Model) tea.Cmd { return m.openThemePicker() },
 		},
+		{
+			name: "Accessibility",
+			value: func(m Model) string {
+				on := "off"
+				if m.accessible {
+					on = "on"
+				}
+				return on + sDim.Render("  priorities as p1 to p4, not only by color")
+			},
+			open: func(m *Model) tea.Cmd { return m.toggleAccessible() },
+		},
 	}
 }
 
@@ -94,6 +105,21 @@ func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, settingRows()[m.settingSel].open(&m)
 	}
 	return m, nil
+}
+
+// toggleAccessible turns the accessibility setting on or off and keeps it in
+// the config file. The settings stay open over the list, which shows it.
+func (m *Model) toggleAccessible() tea.Cmd {
+	m.accessible = !m.accessible
+	m.ensureVisible()
+	if m.opt.SaveSetting == nil {
+		return nil // the demo: until otclip quits
+	}
+	if err := m.opt.SaveSetting("accessibility", m.accessible); err != nil {
+		m.endInput() // to say so
+		return m.flash("Accessibility is changed, but it couldn't be saved: "+err.Error(), true)
+	}
+	return nil
 }
 
 // renderSettings is the settings screen's part of the footer.
