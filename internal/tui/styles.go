@@ -176,17 +176,15 @@ func keycap(k string) string { return capStyle(k).Render(k) }
 // keycaps draws the keys of a shortcut, named in keys with a space between,
 // each on its own keycap: "L @" is L or @. Side by side on one keycap, they
 // read as keys to press together, or one after the other.
-func keycaps(keys string) string { return keycapsWith(keys, sKeyDesc.Render(" or ")) }
+func keycaps(keys string) string { return keycapsIn(capStyle(firstKey(keys)), keys, capOr()) }
 
-// keycapsWith is keycaps with between between the keycaps.
-func keycapsWith(keys, between string) string {
-	names := strings.Fields(keys)
-	if len(names) == 0 {
-		return ""
-	}
-	st := capStyle(names[0]) // all in the first one's color
-	caps := make([]string, len(names))
-	for i, k := range names {
+// capOr is what stands between two keycaps when there is room.
+func capOr() string { return sKeyDesc.Render(" or ") }
+
+// keycapsIn draws keys as st, with between between them.
+func keycapsIn(st lipgloss.Style, keys, between string) string {
+	caps := strings.Fields(keys)
+	for i, k := range caps {
 		caps[i] = st.Render(k)
 	}
 	return strings.Join(caps, between)

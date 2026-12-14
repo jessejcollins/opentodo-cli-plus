@@ -62,7 +62,7 @@ func TestAccessibilityWritesPrioritiesOut(t *testing.T) {
 		t.Errorf("a compact row:\n%s", s)
 	}
 
-	h.key(",", "down", "space")
+	h.key(",", "space") // still selected
 	if s := h.screen(); !strings.Contains(s, "Accessibility   off") || !strings.Contains(s, "○  Plan the trip") {
 		t.Errorf("turned off:\n%s", s)
 	}

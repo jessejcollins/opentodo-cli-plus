@@ -254,12 +254,13 @@ func (m *Model) forEach(ts []api.Task, done, verb string, do func(t api.Task) te
 		ok += " · " + refused
 	}
 	m.inflight++
-	return func() tea.Msg { return runBatch(b.steps, ok, verb+" "+what) }
+	undoKey := keyName(m.keys.Undo)
+	return func() tea.Msg { return runBatch(b.steps, ok, verb+" "+what, undoKey) }
 }
 
 // runBatch runs steps one after another: a parent goes before its subtasks.
-// Those that fail are named, and one undo reverses the others.
-func runBatch(steps []batchStep, ok, desc string) actionMsg {
+// Those that fail are named, and one undo, with undoKey, reverses the others.
+func runBatch(steps []batchStep, ok, desc, undoKey string) actionMsg {
 	msg := actionMsg{ok: ok}
 	var undos []undoEntry
 	var first error
@@ -307,7 +308,7 @@ func runBatch(steps []batchStep, ok, desc string) actionMsg {
 		msg.ok = ""
 		hint := ""
 		if msg.undo != nil {
-			hint = " (ctrl+z undoes the others)"
+			hint = " (" + undoKey + " undoes the others)"
 			msg.undo, msg.keepUndo = nil, msg.undo
 		}
 		msg.err = fmt.Errorf("%d of %d changes failed%s: %w", failed, len(steps), hint, first)

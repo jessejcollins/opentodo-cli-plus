@@ -38,3 +38,10 @@ update_check = true
 # true shows a task's priority as p1 to p4, not only by the color of its
 # circle. The settings (press ,) turn it on and off too.
 accessibility = false
+
+# Other keys for otclip's shortcuts: one key, a list of them, or [] for none.
+# The settings (press ,) write these too; the README lists the names. This
+# table goes last, below the settings above.
+# [keys]
+# edit = "ctrl+e"
+# new = ["q", "insert"]

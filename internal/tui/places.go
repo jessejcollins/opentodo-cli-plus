@@ -89,7 +89,7 @@ func (m Model) evalPlace(id string, tasks []api.Task) viewResult {
 	case strings.HasPrefix(id, placeProject):
 		p := projects[strings.TrimPrefix(id, placeProject)]
 		res.groups = agenda.ProjectGroups(tasks, p.ID, p.Name, m.snap.Sections)
-		res.empty = "Nothing open in #" + p.Name + ": q adds a task here"
+		res.empty = "Nothing open in #" + p.Name + ": " + keyName(m.keys.New) + " adds a task here"
 	}
 	res.open = countTasks(res.groups)
 	return res
@@ -235,6 +235,7 @@ func (m *Model) restore(t api.Task) tea.Cmd {
 	}
 	m.leave(leaving)
 	st := m.st
+	undoKey := keyName(m.keys.Undo)
 	return m.run(t.ID, effMove, "restoring", func(ctx context.Context) actionMsg {
 		var done []string
 		undo := &undoEntry{desc: "restore " + quote(t), run: func(ctx context.Context) error {
@@ -249,7 +250,7 @@ func (m *Model) restore(t api.Task) tea.Cmd {
 				if len(done) == 0 {
 					return actionMsg{err: fmt.Errorf("restore %s: %w", quote(t), err)}
 				}
-				return actionMsg{err: fmt.Errorf("restore %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+				return actionMsg{err: fmt.Errorf("restore %s: %w (%s undoes it)", quote(t), err, undoKey), keepUndo: undo}
 			}
 			done = append(done, id)
 		}

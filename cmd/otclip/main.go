@@ -218,6 +218,8 @@ func runTUI(cfgPath string) error {
 		Theme:           cfg.Theme,
 		Accessibility:   cfg.Accessibility,
 		SaveSetting:     func(key string, value any) error { return config.Set(cfg.Path, key, value) },
+		Keys:            cfg.Keys,
+		SaveKeys:        func(name string, keys []string) error { return config.SetKeys(cfg.Path, name, keys) },
 		EffectTime:      effectTime,
 	})
 	_, err = tea.NewProgram(m).Run()
