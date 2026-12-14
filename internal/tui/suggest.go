@@ -266,6 +266,6 @@ func (m Model) suggestionHint() (string, bool) {
 		return "", false
 	}
 	what := map[byte]string{'@': "a name no label has makes a new one", '#': "#Parent/Child picks a sub-project", '~': "how much energy it asks for"}
-	return keyHint("tab", "use it") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "hide") +
+	return keyHint("tab", "use it") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "hide") +
 		sDim.Render("    "+what[tok.word[0]]), true
 }

@@ -2,10 +2,12 @@ package tui
 
 import (
 	"image/color"
+	"strconv"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
@@ -201,6 +203,35 @@ func TestUndoAndRedoShareAKeycap(t *testing.T) {
 			want := strings.Replace(keycap(undo), undo, redo, 1)
 			if got := keycap(redo); got != want || got == strings.Replace(keycap("?"), "?", redo, 1) {
 				t.Errorf("%s: %s is %q, want %q", th.ID, redo, got, want)
+			}
+		}
+	}
+}
+
+// After p, each number is on the color of the circle it gives a task.
+func TestPriorityKeycapsMatchTheCircles(t *testing.T) {
+	defer applyTheme(theme)
+	for _, th := range themes {
+		applyTheme(th)
+		seen := map[string]bool{}
+		for p := 1; p <= 4; p++ {
+			c := prioColor[p].GetForeground()
+			got := prioKeycap(p)
+			if ansi.Strip(got) != " "+strconv.Itoa(p)+" " || seen[got[:strings.Index(got, " ")]] {
+				t.Errorf("%s: p%d is %q", th.ID, p, got)
+			}
+			seen[got[:strings.Index(got, " ")]] = true
+			if !th.painted() {
+				if want := lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(c).Reverse(true).Render(strconv.Itoa(p)); got != want {
+					t.Errorf("%s: p%d is %q, want %q", th.ID, p, got, want)
+				}
+				continue
+			}
+			if want := (ansi.Style{}).BackgroundColor(c).String(); !strings.Contains(got, strings.TrimSuffix(strings.TrimPrefix(want, "\x1b["), "m")) {
+				t.Errorf("%s: p%d is %q, not on its circle's color", th.ID, p, got)
+			}
+			if r := contrast(onColor(c, capText), c); r < 3 {
+				t.Errorf("%s: p%d reads at %.1f:1", th.ID, p, r)
 			}
 		}
 	}

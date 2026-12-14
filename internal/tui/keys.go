@@ -24,22 +24,27 @@ type keyMap struct {
 	StopRepeat                              key.Binding
 	Project, Labels, Focus, Evening         key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
-	Duplicate, Someday                      key.Binding
-	Notes, Energy, Estimate, Deadline       key.Binding
+	// SetPriority is p, which waits for a number (see updatePriority), so p1
+	// sets a priority as it does in quick-add. Priority shows both ways.
+	SetPriority                       key.Binding
+	Duplicate, Someday                key.Binding
+	Notes, Energy, Estimate, Deadline key.Binding
 	// AddHere is a in the subtask view, where it adds to the task shown; it
 	// is only for the shortcut bar.
 	AddHere    key.Binding
 	Undo, Redo key.Binding
 	// Mark and the others choose the tasks to act on; Unmark only labels esc.
 	Mark, MarkDown, MarkUp, MarkAll, Unmark key.Binding
-	Details, Compact, Refresh, Help, Quit   key.Binding
+	Details, Compact, Refresh, Help         key.Binding
+	Quit                                    key.Binding
 	Search, CloseSearch                     key.Binding
 	CloseView                               key.Binding
 	Settings                                key.Binding
 }
 
-// newKeyMap sets each shortcut's keys. One with several shows them all, side
-// by side on one keycap ("L @").
+// newKeyMap sets each shortcut's keys. The help of one with several names them
+// with a space between, the main one first: each is drawn as its own keycap,
+// "L or @" (see keycaps).
 func newKeyMap() keyMap {
 	return keyMap{
 		Up:       key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("k ↑", "up")),
@@ -51,7 +56,7 @@ func newKeyMap() keyMap {
 		NextView: key.NewBinding(key.WithKeys("tab", "`"), key.WithHelp("tab `", "next view")),
 		PrevView: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous view")),
 		Subtasks: key.NewBinding(key.WithKeys("right"), key.WithHelp("→", "subtasks")),
-		Back:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("← h", "back")),
+		Back:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("h ←", "back")),
 
 		Go:          key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "go to…")),
 		GoInbox:     key.NewBinding(key.WithKeys("i"), key.WithHelp("gi", "Inbox")),
@@ -80,14 +85,15 @@ func newKeyMap() keyMap {
 		Evening:    key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "evening")),
 		New:        key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "new")),
 		// Like q, but under the selected task.
-		AddSubtask: key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
-		AddHere:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
-		Edit:       key.NewBinding(key.WithKeys("f2"), key.WithHelp("F2", "edit")),
-		Notes:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "notes")),
-		Energy:     key.NewBinding(key.WithKeys("Y", "~"), key.WithHelp("Y ~", "energy…")),
-		Estimate:   key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "estimate…")),
-		Deadline:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "deadline…")),
-		Priority:   key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4", "priority")),
+		AddSubtask:  key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
+		AddHere:     key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
+		Edit:        key.NewBinding(key.WithKeys("f2"), key.WithHelp("F2", "edit")),
+		Notes:       key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "notes")),
+		Energy:      key.NewBinding(key.WithKeys("Y", "~"), key.WithHelp("Y ~", "energy…")),
+		Estimate:    key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "estimate…")),
+		Deadline:    key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "deadline…")),
+		Priority:    key.NewBinding(key.WithKeys("1", "2", "3", "4"), key.WithHelp("1-4 p1-4", "priority")),
+		SetPriority: key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "priority…")),
 		// Backspace too: it is the key a Mac labels "delete".
 		Delete: key.NewBinding(key.WithKeys("delete", "backspace"), key.WithHelp("del backspace", "delete")),
 		Undo:   key.NewBinding(key.WithKeys("ctrl+z"), key.WithHelp("ctrl+z", "undo")),
@@ -95,7 +101,7 @@ func newKeyMap() keyMap {
 
 		// As OpenTodo ticks tasks: x or space, then a range or the list.
 		Mark:     key.NewBinding(key.WithKeys("x", "space"), key.WithHelp("x space", "mark")),
-		MarkDown: key.NewBinding(key.WithKeys("shift+down"), key.WithHelp("shift+↓ ↑", "mark a range")),
+		MarkDown: key.NewBinding(key.WithKeys("shift+down"), key.WithHelp("shift+↓↑", "mark range")),
 		MarkUp:   key.NewBinding(key.WithKeys("shift+up"), key.WithHelp("shift+↑", "mark up")),
 		MarkAll:  key.NewBinding(key.WithKeys("ctrl+a"), key.WithHelp("ctrl+a", "mark all")),
 		// esc is handled in updateNormal; this binding only labels it.
@@ -115,7 +121,8 @@ func newKeyMap() keyMap {
 		CloseView:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close view")),
 		// , as well as g s; GoSettings shows both.
 		Settings: key.NewBinding(key.WithKeys(","), key.WithHelp(",", "settings")),
-		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+		// Q asks first. ctrl+c doesn't quit: it is too easy to press by habit.
+		Quit: key.NewBinding(key.WithKeys("Q"), key.WithHelp("Q", "quit")),
 	}
 }
 
@@ -126,7 +133,7 @@ func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
 	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Project, &k.Labels, &k.Focus, &k.Evening,
-		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.Delete, &k.Details,
+		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete, &k.Details,
 		&k.Duplicate, &k.Someday} {
 		b.SetEnabled(ok)
 	}
@@ -172,7 +179,7 @@ func (m Model) activeKeys() keyMap {
 	if ok && t.DeletedAt != nil {
 		// In the Trash, only restoring and the details apply.
 		for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
-			&k.Evening, &k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.Delete,
+			&k.Evening, &k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete,
 			&k.Duplicate, &k.Someday, &k.Subtasks} {
 			b.SetEnabled(false)
 		}
@@ -188,7 +195,7 @@ func (m Model) activeKeys() keyMap {
 		m.markedKeys(&k)
 	}
 	next := (m.view + 1) % numViews
-	k.NextView.SetHelp("tab `", next.String())
+	k.NextView.SetHelp(k.NextView.Help().Key, next.String())
 	if m.compact {
 		k.Compact.SetHelp("V", "roomy view")
 	}

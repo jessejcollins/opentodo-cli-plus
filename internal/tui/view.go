@@ -541,7 +541,7 @@ func (m Model) renderDetails(t api.Task, w int) string {
 		add("Parent", v)
 	}
 	if pr, ok := m.progress[t.ID]; ok && m.snap != nil {
-		hint := "   → opens them · A adds one"
+		hint := "   → opens them · a adds one"
 		if len(m.sub) > 0 {
 			hint = "   → opens them"
 		}
@@ -723,11 +723,11 @@ func (m Model) renderFooter(w int) string {
 		if hint := m.searchHint(); hint != "" {
 			top += "\n" + strings.Repeat(" ", lipgloss.Width("/ Search  ")) + hint
 		}
-		bottom = keyHint("enter", "keep results") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+		bottom = keyHint("enter", "keep results") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    open tasks, by name, @label or #project")
 	case modePickLabel:
 		top = m.renderLabelPicker(w)
-		bottom = keyHint("enter", "add or remove") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+		bottom = keyHint("enter", "add or remove") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    a name no label has creates one")
 	case modePickView:
 		top = m.renderViewPicker(w)
@@ -735,21 +735,21 @@ func (m Model) renderFooter(w int) string {
 		if m.pickKind != "" {
 			hint = "    type to filter"
 		}
-		bottom = keyHint("enter", "open") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
+		bottom = keyHint("enter", "open") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "cancel") + sDim.Render(hint)
 	case modePickEnergy:
 		top = m.renderEnergyPicker(w)
-		bottom = keyHint("enter", "set") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+		bottom = keyHint("enter", "set") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    or press a level’s letter")
 	case modeSettings:
 		top = m.renderSettings(w)
-		bottom = keyHint("enter", "change") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "close")
+		bottom = keyHint("enter", "change") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "close")
 	case modePickTheme:
 		top = m.renderThemePicker(w)
-		bottom = keyHint("enter", "use it") + "   " + keyHint("↑ ↓", "try one") + "   " + keyHint("esc", "back") +
+		bottom = keyHint("enter", "use it") + "   " + keyHint("↑↓", "try one") + "   " + keyHint("esc", "back") +
 			sDim.Render("    type to filter")
 	case modePickProject:
 		top = m.renderPicker(w)
-		bottom = keyHint("enter", "move") + "   " + keyHint("↑ ↓", "choose") + "   " + keyHint("esc", "cancel") +
+		bottom = keyHint("enter", "move") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "cancel") +
 			sDim.Render("    type to filter")
 	case modeConfirmDelete:
 		what, n := m.targetName(), 0
@@ -773,6 +773,16 @@ func (m Model) renderFooter(w int) string {
 		}
 		hints = append(hints, keyHint(k.Go.Keys()[0], "top of the list"), keyHint("esc", "cancel"))
 		bottom = wrapHints(hints, w)
+	case modePriority:
+		top = sPrompt.Render("p  ") + "Priority of " + m.targetName()
+		var hints []string
+		for p := 1; p <= 4; p++ {
+			hints = append(hints, prioKeycap(p)+" "+sKeyDesc.Render(fmt.Sprintf("p%d", p)))
+		}
+		bottom = strings.Join(append(hints, keyHint("esc", "cancel")), "   ")
+	case modeConfirmQuit:
+		top = sPrompt.Render("Quit otclip?")
+		bottom = keyHints("enter y Q", "yes") + "   " + keyHints("n esc", "no")
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")
@@ -828,17 +838,23 @@ func wrapHints(hints []string, w int) string {
 	return strings.Join(append(lines, cur), "\n")
 }
 
+// keyHint is a key and what it does.
 func keyHint(k, desc string) string {
 	return keycap(k) + " " + sKeyDesc.Render(desc)
 }
 
+// keyHints is keyHint for a shortcut that can have several keys.
+func keyHints(keys, desc string) string {
+	return keycaps(keys) + " " + sKeyDesc.Render(desc)
+}
+
 // renderShortHelp is the bottom bar: the keys that apply to the selected
-// task, as many as fit, always ending with "? all keys" and "^C quit". To
-// leave room for more keys, ctrl+c is written ^C.
+// task, as many as fit, always ending with "? all keys" and "Q quit". To
+// leave room for more keys, ctrl+z is written ^Z.
 func (m Model) renderShortHelp(w int) string {
 	k := m.activeKeys()
 	const gap = "   "
-	last := keyHint("?", "all keys") + gap + keyHint(shortKeys(k.Quit.Help().Key), "quit")
+	last := keyHint("?", "all keys") + gap + keyHints(shortKeys(k.Quit.Help().Key), "quit")
 	out := ""
 	if n := len(m.marks.on); n > 0 {
 		out = sPrompt.Render(fmt.Sprintf("● %d marked", n)) + gap
@@ -847,7 +863,7 @@ func (m Model) renderShortHelp(w int) string {
 		if !b.Enabled() {
 			continue
 		}
-		item := keyHint(shortKeys(b.Help().Key), b.Help().Desc)
+		item := keyHints(shortKeys(b.Help().Key), b.Help().Desc)
 		if lipgloss.Width(out+item+gap+last) > w {
 			break
 		}
@@ -857,17 +873,20 @@ func (m Model) renderShortHelp(w int) string {
 }
 
 // renderFullHelp lays the key sections out as columns, with otclip's version
-// under them. On a narrower screen it closes up the columns and shortens the
-// keys' names to keep them on one row, before it settles for two.
+// under them. On a narrower screen it closes up the columns, shortens the
+// keys' names and drops the "or" between them to keep the columns on one row,
+// before it settles for two.
 func (m Model) renderFullHelp(w int) string {
 	sections := m.activeKeys().fullHelp()
-	full := func(keys string) string { return keys }
+	full := func(keys string) string { return keycaps(keys) }
+	short := func(keys string) string { return keycaps(shortKeys(keys)) }
+	tight := func(keys string) string { return keycapsWith(shortKeys(keys), " ") }
 	help := ""
 	for _, l := range []struct {
-		names func(string) string
-		gap   int
-	}{{full, 5}, {full, 3}, {shortKeys, 3}, {shortKeys, 2}} {
-		help = helpColumns(sections, l.names, l.gap)
+		caps func(string) string
+		gap  int
+	}{{full, 5}, {full, 3}, {short, 3}, {short, 2}, {tight, 3}, {tight, 2}} {
+		help = helpColumns(sections, l.caps, l.gap)
 		if lipgloss.Width(help) <= w {
 			break
 		}
@@ -892,17 +911,17 @@ func (m Model) renderFullHelp(w int) string {
 }
 
 // helpColumns sets sections side by side, gap columns apart, with each
-// binding's keys as names writes them.
-func helpColumns(sections []helpSection, names func(string) string, gap int) string {
+// binding's keys as caps draws them.
+func helpColumns(sections []helpSection, caps func(string) string, gap int) string {
 	var cols []string
 	for _, sec := range sections {
 		keyW := 0
 		for _, b := range sec.bindings {
-			keyW = max(keyW, lipgloss.Width(keycap(names(b.Help().Key))))
+			keyW = max(keyW, lipgloss.Width(caps(b.Help().Key)))
 		}
 		rows := []string{sHelpTitle.Render(sec.title)}
 		for _, b := range sec.bindings {
-			kc := keycap(names(b.Help().Key))
+			kc := caps(b.Help().Key)
 			rows = append(rows, strings.Repeat(" ", keyW-lipgloss.Width(kc))+kc+" "+sKeyDesc.Render(b.Help().Desc))
 		}
 		if len(cols) > 0 {

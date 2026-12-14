@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -169,17 +170,50 @@ func onColor(bg, fallback color.Color) color.Color {
 	return best
 }
 
-// keycap draws k, one key or several ("L @"), in the first one's color.
-func keycap(k string) string {
-	first, _, _ := strings.Cut(k, " ")
-	if bg, ok := keycapColors[first]; ok {
-		return sKeycap.Foreground(onColor(bg, capText)).Background(bg).Render(k)
+// keycap draws one key.
+func keycap(k string) string { return capStyle(k).Render(k) }
+
+// keycaps draws the keys of a shortcut, named in keys with a space between,
+// each on its own keycap: "L @" is L or @. Side by side on one keycap, they
+// read as keys to press together, or one after the other.
+func keycaps(keys string) string { return keycapsWith(keys, sKeyDesc.Render(" or ")) }
+
+// keycapsWith is keycaps with between between the keycaps.
+func keycapsWith(keys, between string) string {
+	names := strings.Fields(keys)
+	if len(names) == 0 {
+		return ""
 	}
-	switch first {
+	st := capStyle(names[0]) // all in the first one's color
+	caps := make([]string, len(names))
+	for i, k := range names {
+		caps[i] = st.Render(k)
+	}
+	return strings.Join(caps, between)
+}
+
+// capStyle is the color of k's keycap.
+func capStyle(k string) lipgloss.Style {
+	if bg, ok := keycapColors[k]; ok {
+		return sKeycap.Foreground(onColor(bg, capText)).Background(bg)
+	}
+	switch k {
 	case "ctrl+z", "^Z", "ctrl+y", "^Y": // undo and redo go together
-		return sKeycap.Foreground(capUndoText).Background(capUndo).Render(k)
+		return sKeycap.Foreground(capUndoText).Background(capUndo)
 	}
-	return sKeycap.Foreground(capMutedText).Background(capMuted).Render(k)
+	return sKeycap.Foreground(capMutedText).Background(capMuted)
+}
+
+// prioKeycap draws the key that sets priority p, on the color of p's circle in
+// the list. The Terminal theme can't know its colors, so there it swaps the
+// circle's color with the background: it reads as well as the circle does.
+func prioKeycap(p int) string {
+	c := prioColor[p].GetForeground()
+	st := sKeycap.Foreground(onColor(c, capText)).Background(c)
+	if !theme.painted() {
+		st = sKeycap.Foreground(c).Reverse(true)
+	}
+	return st.Render(strconv.Itoa(p))
 }
 
 // paint gives every line of the screen the theme's background and text
