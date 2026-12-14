@@ -70,6 +70,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 	parent, askParent := m.lastSubtaskOf(t, skip)
 
 	st, snap, now := m.st, m.snap, m.today()
+	undoKey := keyName(m.keys.Undo)
 	cmd := m.run(t.ID, effDone, "✓ done", func(ctx context.Context) actionMsg {
 		res, err := st.Complete(ctx, snap, t, skip)
 		if err != nil && res == nil {
@@ -78,7 +79,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		undo := &undoEntry{desc: "complete " + quote(t), run: res.Undo}
 		if err != nil {
 			// Partly done: keep the undo for what was completed.
-			return actionMsg{err: fmt.Errorf("complete %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("complete %s: %w (%s undoes it)", quote(t), err, undoKey), keepUndo: undo}
 		}
 		ok := "Completed " + quote(t)
 		if res.Subtasks > 0 {
@@ -505,6 +506,7 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 	}
 	m.leave(leaving)
 	st, snap := m.st, m.snap
+	undoKey := keyName(m.keys.Undo)
 	return m.run(t.ID, effDelete, "✗ deleting", func(ctx context.Context) actionMsg {
 		res, err := st.Delete(ctx, snap, t)
 		if err != nil && res == nil {
@@ -512,7 +514,7 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 		}
 		undo := &undoEntry{desc: "delete " + quote(t), run: res.Undo}
 		if err != nil {
-			return actionMsg{err: fmt.Errorf("delete %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("delete %s: %w (%s undoes it)", quote(t), err, undoKey), keepUndo: undo}
 		}
 		ok := "Moved " + quote(t) + " to the Trash"
 		if res.Subtasks > 0 {
@@ -528,13 +530,14 @@ func (m *Model) runUndo() tea.Cmd {
 	if len(m.undo) == 0 {
 		return m.flash("Nothing to undo", false)
 	}
+	undoKey := keyName(m.keys.Undo)
 	u := m.undo[len(m.undo)-1]
 	m.undo = m.undo[:len(m.undo)-1]
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		ctx, journal := api.WithJournal(ctx)
 		if err := u.run(ctx); err != nil {
 			// Keep it, so ctrl+z can try again once the server answers.
-			return actionMsg{err: fmt.Errorf("undo %s: %w (ctrl+z tries again)", u.desc, err), keepUndo: &u, history: true}
+			return actionMsg{err: fmt.Errorf("undo %s: %w (%s tries again)", u.desc, err, undoKey), keepUndo: &u, history: true}
 		}
 		msg := actionMsg{ok: "Undid " + u.desc, history: true}
 		if !journal.Empty() {
@@ -557,11 +560,12 @@ func (m *Model) runRedo() tea.Cmd {
 	if len(m.redo) == 0 {
 		return m.flash("Nothing to redo", false)
 	}
+	redoKey := keyName(m.keys.Redo)
 	r := m.redo[len(m.redo)-1]
 	m.redo = m.redo[:len(m.redo)-1]
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		if err := r.run(ctx); err != nil {
-			return actionMsg{err: fmt.Errorf("redo %s: %w (ctrl+y tries again)", r.desc, err), redo: &r, history: true}
+			return actionMsg{err: fmt.Errorf("redo %s: %w (%s tries again)", r.desc, err, redoKey), redo: &r, history: true}
 		}
 		return actionMsg{ok: "Redid " + r.desc, undo: &r.undo, history: true}
 	})

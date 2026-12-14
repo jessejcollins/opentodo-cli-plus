@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -107,6 +108,9 @@ func (m Model) updateEnergy(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.endInput()
 				return m, m.setEnergyAll(ts, l.value)
 			}
+		}
+		if key.Matches(msg, m.keys.Energy) { // the key that opened it
+			m.endInput()
 		}
 	}
 	return m, nil

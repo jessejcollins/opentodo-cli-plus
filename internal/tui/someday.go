@@ -60,6 +60,7 @@ func (m *Model) setSomeday(t api.Task, park bool) tea.Cmd {
 // OpenTodo, and selects the copy.
 func (m *Model) duplicate(t api.Task) tea.Cmd {
 	st, snap := m.st, m.snap
+	undoKey := keyName(m.keys.Undo)
 	return m.run("", effEdit, "", func(ctx context.Context) actionMsg {
 		res, err := st.Duplicate(ctx, snap, t)
 		if err != nil && res == nil {
@@ -67,7 +68,7 @@ func (m *Model) duplicate(t api.Task) tea.Cmd {
 		}
 		undo := &undoEntry{desc: "duplicate " + quote(t), run: res.Undo}
 		if err != nil {
-			return actionMsg{err: fmt.Errorf("duplicate %s: %w (ctrl+z undoes it)", quote(t), err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("duplicate %s: %w (%s undoes it)", quote(t), err, undoKey), keepUndo: undo}
 		}
 		ok := "Duplicated " + quote(t)
 		if res.Subtasks > 0 {

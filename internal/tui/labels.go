@@ -96,7 +96,7 @@ func (m Model) updateLabelPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd, bool)
 		ts := m.targets
 		m.endInput()
 		if len(picks) == 0 {
-			return m, m.flash("No labels yet: press l and type a name to create one", false), true
+			return m, m.flash("No labels yet: press "+keyName(m.keys.Labels)+" and type a name to create one", false), true
 		}
 		return m, m.toggleLabelAll(ts, picks[min(m.pickSel, len(picks)-1)]), true
 	}

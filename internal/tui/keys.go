@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/lipgloss/v2"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
@@ -40,6 +41,12 @@ type keyMap struct {
 	Search, CloseSearch                     key.Binding
 	CloseView                               key.Binding
 	Settings                                key.Binding
+
+	// With other keys chosen (see customKeyMap): the key whose color the
+	// first key of a changed shortcut has, and whether marking a range up
+	// and down have a line each in the ? list.
+	colors     map[string]string
+	marksApart bool
 }
 
 // newKeyMap sets each shortcut's keys. The help of one with several names them
@@ -126,6 +133,31 @@ func newKeyMap() keyMap {
 	}
 }
 
+// describe changes what b is said to do, and not its keys.
+func describe(b *key.Binding, desc string) { b.SetHelp(b.Help().Key, desc) }
+
+// capStyle is the color of a shortcut with these keys: that of the first key
+// it has when none is changed.
+func (k keyMap) capStyle(keys string) lipgloss.Style {
+	first := firstKey(keys)
+	if own, ok := k.colors[first]; ok {
+		first = own
+	}
+	return capStyle(first)
+}
+
+// quitYes are the keys that answer yes to "Quit otclip?": enter, y and the
+// ones that ask. n stays a no.
+func (k keyMap) quitYes() []string {
+	yes := []string{"enter", "y"}
+	for _, q := range k.Quit.Keys() {
+		if q != "n" && !slices.Contains(yes, q) {
+			yes = append(yes, q)
+		}
+	}
+	return yes
+}
+
 // activeKeys is the key map with the bindings that do nothing for the current
 // selection turned off, so the shortcut bar only offers what applies: no
 // skip for a task that doesn't repeat, no "today" for a task already due today.
@@ -149,13 +181,13 @@ func (m Model) activeKeys() keyMap {
 		k.Skip.SetEnabled(recurring)
 		k.StopRepeat.SetEnabled(t.IsSeries())
 		if m.focusSet[t.ID] {
-			k.Focus.SetHelp("f", "unfocus")
+			describe(&k.Focus, "unfocus")
 		}
 		if t.Evening {
-			k.Evening.SetHelp("E", "not evening")
+			describe(&k.Evening, "not evening")
 		}
 		if isSomeday(t) {
-			k.Someday.SetHelp("n", "not someday")
+			describe(&k.Someday, "not someday")
 		}
 	}
 	inSub := len(m.sub) > 0
@@ -170,7 +202,7 @@ func (m Model) activeKeys() keyMap {
 	}
 	// A completed task, in the subtask view or a saved view that lists them.
 	if ok && t.CompletedAt != nil {
-		k.Complete.SetHelp("c", "reopen")
+		describe(&k.Complete, "reopen")
 		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
 			b.SetEnabled(false)
 		}
@@ -195,9 +227,9 @@ func (m Model) activeKeys() keyMap {
 		m.markedKeys(&k)
 	}
 	next := (m.view + 1) % numViews
-	k.NextView.SetHelp(k.NextView.Help().Key, next.String())
+	describe(&k.NextView, next.String())
 	if m.compact {
-		k.Compact.SetHelp("V", "roomy view")
+		describe(&k.Compact, "roomy view")
 	}
 	return k
 }
@@ -224,9 +256,9 @@ func (m Model) markedKeys(k *keyMap) {
 	// What the keys do, which the selected task may not say.
 	help := func(b *key.Binding, all bool, yes, no string) {
 		if all {
-			b.SetHelp(b.Help().Key, yes)
+			describe(b, yes)
 		} else {
-			b.SetHelp(b.Help().Key, no)
+			describe(b, no)
 		}
 	}
 	help(&k.Complete, !open, "reopen", "complete")
@@ -254,10 +286,14 @@ func (k keyMap) goPlaces() []key.Binding {
 
 // fullHelp is the ? overlay; goPlaces follow it.
 func (k keyMap) fullHelp() []helpSection {
+	marks := []key.Binding{k.Mark, k.MarkDown, k.MarkAll}
+	if k.marksApart {
+		marks = []key.Binding{k.Mark, k.MarkDown, k.MarkUp, k.MarkAll}
+	}
 	return []helpSection{
 		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo, k.Redo}},
-		{"Move around", []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back, k.Mark, k.MarkDown, k.MarkAll}},
+		{"Move around", append([]key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}, marks...)},
 		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
 	}
 }

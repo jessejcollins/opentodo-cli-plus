@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -179,7 +180,7 @@ func (m Model) renderList(height int) string {
 	if m.snap == nil {
 		msg := "Loading tasks…"
 		if !m.loading && m.status != "" {
-			msg = "Couldn't load tasks. Press ctrl+r to retry."
+			msg = "Couldn't load tasks. Press " + keyName(m.keys.Refresh) + " to retry."
 		}
 		return padLines(sEmpty.Render(m.spin.View()+" "+msg), height)
 	}
@@ -534,7 +535,7 @@ func (m Model) renderDetails(t api.Task, w int) string {
 		add("Deadline", agenda.DayTitle(*t.Deadline, now))
 	}
 	if isSomeday(t) {
-		add("Start", "Someday: n brings it back")
+		add("Start", "Someday: "+keyName(m.keys.Someday)+" brings it back")
 	} else if t.Start != nil && *t.Start != "" {
 		add("Start", agenda.DayTitle(*t.Start, now))
 	}
@@ -566,9 +567,9 @@ func (m Model) renderDetails(t api.Task, w int) string {
 		add("Parent", v)
 	}
 	if pr, ok := m.progress[t.ID]; ok && m.snap != nil {
-		hint := "   → opens them · a adds one"
+		hint := "   " + keyName(m.keys.Subtasks) + " opens them · " + keyName(m.keys.AddSubtask) + " adds one"
 		if len(m.sub) > 0 {
-			hint = "   → opens them"
+			hint = "   " + keyName(m.keys.Subtasks) + " opens them"
 		}
 		add("Subtasks", fmt.Sprintf("%d of %d done", pr.Done, pr.Total)+sDim.Render(hint))
 		const shown = 6
@@ -768,6 +769,16 @@ func (m Model) renderFooter(w int) string {
 	case modeSettings:
 		top = m.renderSettings(w)
 		bottom = keyHint("enter", "change") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "close")
+	case modeShortcuts:
+		top = m.renderShortcuts(w)
+		bottom = wrapHints([]string{keyHint("enter", "change"), keyHint("+", "add a key"), keyHint("ctrl+r", "its own key again"),
+			keyHint("↑↓", "choose"), keyHint("esc", "back")}, w)
+	case modeShortcutKey:
+		top = m.renderShortcuts(w)
+		bottom = keyHint("esc", "cancel") + sDim.Render("    any other key becomes the shortcut")
+		if m.shortKey != "" {
+			bottom = keyHint("enter", "use it") + "   " + keyHint("esc", "cancel") + sDim.Render("    or press another key")
+		}
 	case modePickTheme:
 		top = m.renderThemePicker(w)
 		bottom = keyHint("enter", "use it") + "   " + keyHint("↑↓", "try one") + "   " + keyHint("esc", "back") +
@@ -807,7 +818,11 @@ func (m Model) renderFooter(w int) string {
 		bottom = strings.Join(append(hints, keyHint("esc", "cancel")), "   ")
 	case modeConfirmQuit:
 		top = sPrompt.Render("Quit otclip?")
-		bottom = keyHints("enter y Q", "yes") + "   " + keyHints("n esc", "no")
+		yes := m.keys.quitYes()
+		for i, k := range yes {
+			yes[i] = keyLabel(k)
+		}
+		bottom = keyHints(strings.Join(yes, " "), "yes") + "   " + keyHints("n esc", "no")
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")
@@ -837,7 +852,10 @@ func shortKeys(keys string) string {
 	ks := strings.Fields(keys)
 	for i, k := range ks {
 		if c, ok := strings.CutPrefix(k, "ctrl+"); ok {
-			ks[i] = "^" + strings.ToUpper(c)
+			if len(c) == 1 {
+				c = strings.ToUpper(c)
+			}
+			ks[i] = "^" + c
 		} else if k == "backspace" {
 			ks[i] = "bksp"
 		}
@@ -879,7 +897,14 @@ func keyHints(keys, desc string) string {
 func (m Model) renderShortHelp(w int) string {
 	k := m.activeKeys()
 	const gap = "   "
-	last := keyHint("?", "all keys") + gap + keyHints(shortKeys(k.Quit.Help().Key), "quit")
+	hint := func(b key.Binding) string {
+		keys := b.Help().Key
+		return keycapsIn(k.capStyle(keys), shortKeys(keys), capOr()) + " " + sKeyDesc.Render(b.Help().Desc)
+	}
+	last := hint(k.Quit)
+	if k.Help.Enabled() {
+		last = hint(k.Help) + gap + last
+	}
 	out := ""
 	if n := len(m.marks.on); n > 0 {
 		out = sPrompt.Render(fmt.Sprintf("● %d marked", n)) + gap
@@ -888,7 +913,7 @@ func (m Model) renderShortHelp(w int) string {
 		if !b.Enabled() {
 			continue
 		}
-		item := keyHints(shortKeys(b.Help().Key), b.Help().Desc)
+		item := hint(b)
 		if lipgloss.Width(out+item+gap+last) > w {
 			break
 		}
@@ -902,10 +927,11 @@ func (m Model) renderShortHelp(w int) string {
 // keys' names and drops the "or" between them to keep the columns on one row,
 // before it settles for two.
 func (m Model) renderFullHelp(w int) string {
-	sections := m.activeKeys().fullHelp()
-	full := func(keys string) string { return keycaps(keys) }
-	short := func(keys string) string { return keycaps(shortKeys(keys)) }
-	tight := func(keys string) string { return keycapsWith(shortKeys(keys), " ") }
+	k := m.activeKeys()
+	sections := k.fullHelp()
+	full := func(keys string) string { return keycapsIn(k.capStyle(keys), keys, capOr()) }
+	short := func(keys string) string { return keycapsIn(k.capStyle(keys), shortKeys(keys), capOr()) }
+	tight := func(keys string) string { return keycapsIn(k.capStyle(keys), shortKeys(keys), " ") }
 	help := ""
 	for _, l := range []struct {
 		caps func(string) string
@@ -936,11 +962,12 @@ func (m Model) renderFullHelp(w int) string {
 }
 
 // helpColumns sets sections side by side, gap columns apart, with each
-// binding's keys as caps draws them.
+// binding's keys as caps draws them. A shortcut without a key is left out.
 func helpColumns(sections []helpSection, caps func(string) string, gap int) string {
 	var cols []string
 	for _, sec := range sections {
 		keyW := 0
+		sec.bindings = slices.DeleteFunc(slices.Clone(sec.bindings), func(b key.Binding) bool { return b.Help().Key == "" })
 		for _, b := range sec.bindings {
 			keyW = max(keyW, lipgloss.Width(caps(b.Help().Key)))
 		}

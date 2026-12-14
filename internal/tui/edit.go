@@ -149,6 +149,7 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 	st, snap, now := m.st, m.snap, m.today()
 	server := m.opt.ServerQuickAdd
 	kind, label := m.editEffect(t, line, pv)
+	undoKey := keyName(m.keys.Undo)
 	return m.run(t.ID, kind, label, func(ctx context.Context) actionMsg {
 		var parsed previewState
 		switch {
@@ -183,7 +184,7 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 			if len(undos) == 0 {
 				return actionMsg{err: err}
 			}
-			return actionMsg{err: fmt.Errorf("%w (ctrl+z undoes the rest)", err), keepUndo: undo}
+			return actionMsg{err: fmt.Errorf("%w (%s undoes the rest)", err, undoKey), keepUndo: undo}
 		}
 
 		if len(plan.labels) > 0 {

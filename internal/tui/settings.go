@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -42,6 +43,16 @@ func settingRows() []setting {
 				return on + sDim.Render("  priorities as p1 to p4, not only by color")
 			},
 			open: func(m *Model) tea.Cmd { return m.toggleAccessible() },
+		},
+		{
+			name: "Shortcuts",
+			value: func(m Model) string {
+				if len(m.custom) == 0 {
+					return "otclip's own" + sDim.Render("  choose other keys")
+				}
+				return fmt.Sprintf("%d changed", len(m.custom))
+			},
+			open: func(m *Model) tea.Cmd { return m.openShortcuts() },
 		},
 	}
 }
@@ -103,6 +114,10 @@ func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.settingSel = min(m.settingSel+1, len(settingRows())-1)
 	case "enter", "space", "right", "l":
 		return m, settingRows()[m.settingSel].open(&m)
+	default:
+		if key.Matches(msg, m.keys.Settings) { // the key that opened them
+			m.endInput()
+		}
 	}
 	return m, nil
 }

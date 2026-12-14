@@ -427,7 +427,8 @@ with otclip's version.
 
 ### Keyboard shortcuts
 
-Press `?` in otclip for this list at any time.
+Press `?` in otclip for this list at any time. Does your terminal or another
+app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 
 ![otclip's list of keyboard shortcuts, opened with ?: columns for Task, Edit, Move around and View, then the places g goes](docs/keys.png)
 
@@ -498,7 +499,7 @@ Press `?` in otclip for this list at any time.
 | Key             | What it does                                        |
 | --------------- | --------------------------------------------------- |
 | `ctrl+r`        | refresh now (otclip also refreshes every 2 minutes) |
-| `g s` or `,`    | [settings](#settings-and-themes), such as the theme |
+| `g s` or `,`    | [settings](#settings-and-themes): theme, shortcuts… |
 | `?`             | show every key, and otclip's version                |
 | `Q`             | quit; asks first: `Q` again, `enter` or `y` quits   |
 
@@ -1127,6 +1128,49 @@ once. It's also `accessibility` in the config file. Is something else in
 otclip shown by color alone?
 [Open an issue](https://github.com/jessejcollins/opentodo-cli-plus/issues).
 
+#### Custom shortcuts
+
+Choose **Shortcuts** in the settings to give any of them another key, for
+example when your terminal keeps `F2` for itself:
+
+1. Find the shortcut: type part of its name (`edit`), or its key (`F2`).
+2. Press `enter`, then the key you want. `+` adds a key and keeps the ones it
+   has.
+3. If another shortcut has that key, otclip says which, and `enter` takes it.
+   That shortcut then needs a new key, or has none.
+
+`ctrl+r` gives the selected shortcut its own key back. The bar, the `?` list
+and otclip's messages show the keys you chose.
+
+Some keys stay as they are: `esc`, `1` to `4`, `p`, `g` and the letters after
+it, `r` in the Trash, and the keys inside a question or a list, such as
+`enter` and `↑` `↓`. Quitting always keeps at least one key: give it another
+before you use `Q` for something else.
+
+In the [config file](#configuration), your shortcuts are the `[keys]` table,
+which you can also write yourself:
+
+```toml
+[keys]
+edit = "ctrl+e"            # instead of F2
+new = ["q", "insert"]      # two keys
+duplicate = []             # no key
+```
+
+A key is a character (`e`, `E`, `?`), a name (`f1` to `f24`, `enter`, `tab`,
+`space`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`,
+`insert`, `delete`, `backspace`), or either with `ctrl+`, `alt+` or `shift+`
+before it. Not every terminal sends every combination: if a key does nothing
+in the settings screen, your terminal keeps it. The shortcuts' names:
+
+`complete`, `tomorrow`, `today`, `skip`, `stop_repeat`, `focus`, `evening`,
+`someday`, `schedule`, `project`, `labels`, `new`, `add_subtask`, `edit`,
+`notes`, `estimate`, `deadline`, `energy`, `duplicate`, `delete`, `undo`,
+`redo`, `down`, `up`, `top`, `bottom`, `page_down`, `page_up`, `subtasks`,
+`back`, `mark`, `mark_down`, `mark_up`, `mark_all`, `next_list`,
+`previous_list`, `search`, `details`, `compact`, `refresh`, `settings`,
+`help`, `quit`.
+
 #### Theme
 
 `enter` lists the themes, and the whole screen previews each one as you move
@@ -1272,6 +1316,7 @@ options:
 | `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off              |
 | `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
 | `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |
+| `[keys]`           | none     | a table of [your own shortcuts](#custom-shortcuts), last in the file  |
 
 Environment variables win over the file:
 

@@ -47,6 +47,11 @@ type Options struct {
 	// and value, a string or a bool, as the config file has them). nil keeps
 	// it for this run only.
 	SaveSetting func(key string, value any) error
+	// Keys is the shortcuts given other keys, by name (see shortcuts.go).
+	Keys map[string][]string
+	// SaveKeys keeps the keys chosen for a shortcut in the settings screen;
+	// nil keys are its own again. A nil SaveKeys keeps them for this run.
+	SaveKeys func(name string, keys []string) error
 	// EffectTime is how long a changed task's row shows the change at least
 	// (a completion, a deletion) before the list is drawn again; a move shows
 	// it for 5/3 as long. Zero redraws as soon as the server has answered.
@@ -96,6 +101,8 @@ const (
 	modeGo       // g was pressed: the next key says where to go
 	modePriority // p was pressed: the next key says which priority
 	modeConfirmQuit
+	modeShortcuts
+	modeShortcutKey // the next key pressed becomes a shortcut's
 )
 
 type lineKind int
@@ -219,6 +226,17 @@ type Model struct {
 	// p1 to p4 instead of a circle.
 	accessible bool
 
+	// The shortcuts given other keys, and the screen that changes them: the
+	// shortcut selected, whether the key pressed is added to its others, a
+	// key waiting to be taken from another shortcut, and what there is to
+	// say under the list.
+	custom      map[string][]string
+	shortSel    int
+	shortAdd    bool
+	shortKey    string
+	shortNote   string
+	shortNoteNo bool // the note says no
+
 	details   bool
 	compact   bool
 	lightBg   bool // the terminal reported a light background
@@ -257,9 +275,13 @@ func New(opt Options) Model {
 
 		accessible: opt.Accessibility,
 	}
+	var wrong []string
+	m.custom, wrong = readCustom(opt.Keys)
+	m.keys = customKeyMap(m.custom)
+	opt.Warnings = append(opt.Warnings, wrong...)
 	th, known := themeByID(opt.Theme)
 	if !known {
-		opt.Warnings = append(opt.Warnings, "no theme named “"+opt.Theme+"”: press , to choose one")
+		opt.Warnings = append(opt.Warnings, "no theme named “"+opt.Theme+"”: press "+keyName(m.keys.Settings)+" to choose one")
 	}
 	m.setTheme(th)
 	if len(opt.Warnings) > 0 {
@@ -641,7 +663,7 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.load()
 	case key.Matches(msg, k.New) && len(m.sub) > 0:
-		return m, m.flash("a adds a subtask here; ← goes back to add a task", false)
+		return m, m.flash(keyName(k.AddHere)+" adds a subtask here; "+keyName(k.Back)+" goes back to add a task", false)
 	case key.Matches(msg, k.AddSubtask) && len(m.sub) > 0:
 		// In the subtask view, a adds to the task shown.
 		p, ok := m.subParent()
@@ -714,9 +736,9 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.Focus, k.Someday) {
 		if len(open) == 0 {
 			if several {
-				return m, m.flash("These are done; c reopens them", false)
+				return m, m.flash("These are done; "+keyName(k.Complete)+" reopens them", false)
 			}
-			return m, m.flash(quote(t)+" is done; c reopens it", false)
+			return m, m.flash(quote(t)+" is done; "+keyName(k.Complete)+" reopens it", false)
 		}
 		ts = open
 	}
@@ -729,7 +751,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Complete):
 		return m, m.forEach(open, "Completed %s", "complete", m.complete)
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
-		return m, m.flash("Subtasks stay in their parent’s project; ← goes back to move it", false)
+		return m, m.flash("Subtasks stay in their parent’s project; "+keyName(k.Back)+" goes back to move it", false)
 	case key.Matches(msg, k.Tomorrow):
 		return m, m.moveAll(ts, agenda.When{Date: m.today().AddDate(0, 0, 1).Format(time.DateOnly)})
 	case key.Matches(msg, k.Today):
@@ -838,8 +860,8 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeConfirmQuit {
 		m.endInput()
-		switch msg.String() {
-		case "y", "Y", "enter", "Q": // Q Q quits, for who means it
+		// Q Q quits too, for who means it.
+		if s := msg.String(); s == "Y" || slices.Contains(m.keys.quitYes(), s) {
 			return m, tea.Quit
 		}
 		return m, nil
@@ -872,6 +894,12 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modePickTheme {
 		return m.updateThemePicker(msg)
+	}
+	if m.mode == modeShortcuts {
+		return m.updateShortcuts(msg)
+	}
+	if m.mode == modeShortcutKey {
+		return m.updateShortcutKey(msg)
 	}
 	if m.mode == modeSearch {
 		return m.updateSearch(msg)
@@ -1045,7 +1073,7 @@ func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.GoSettings):
 		return m, m.openSettings()
 	default:
-		return m, m.flash("g "+msg.String()+" goes nowhere here; ? lists where g goes", true)
+		return m, m.flash("g "+msg.String()+" goes nowhere here; "+keyName(m.keys.Help)+" lists where g goes", true)
 	}
 	return m, nil
 }
@@ -1166,11 +1194,11 @@ func (m *Model) rebuild() {
 		switch {
 		case len(g.Tasks) > 0:
 		case g.Key == groupSubOpen:
-			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press a to add one"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "No open subtasks — press " + keyName(m.keys.AddHere) + " to add one"})
 		case g.Key == agenda.InboxKey:
-			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press q to add a task"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing to sort — press " + keyName(m.keys.New) + " to add a task"})
 		case g.Key != agenda.SearchKey:
-			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press q to add a task"})
+			m.lines = append(m.lines, line{kind: lineNote, text: "Nothing due — press " + keyName(m.keys.New) + " to add a task"})
 		case strings.TrimSpace(m.query) == "":
 			m.lines = append(m.lines, line{kind: lineNote, text: "Type part of a task's name"})
 		default:

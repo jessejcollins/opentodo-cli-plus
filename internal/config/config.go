@@ -55,6 +55,9 @@ type Config struct {
 	// Accessibility shows in words what otclip shows by color alone: a
 	// task's priority, as p1 to p4. The settings screen writes it.
 	Accessibility bool `toml:"accessibility,omitempty"`
+	// Keys is the shortcuts given other keys, by name: edit = "f5". The
+	// settings screen writes them.
+	Keys map[string]KeyList `toml:"keys,omitempty"`
 }
 
 // Resolved is a loaded, validated configuration ready to use.
@@ -69,7 +72,9 @@ type Resolved struct {
 	UpdateCheck     bool
 	Theme           string // as written; the interface knows the themes
 	Accessibility   bool
-	Warnings        []string
+	// Keys is the shortcuts' keys as written; the interface knows them too.
+	Keys     map[string][]string
+	Warnings []string
 }
 
 // DefaultPath returns $OTCLIP_CONFIG or <user config dir>/otclip/config.toml.
@@ -201,6 +206,12 @@ func Load(path string) (*Resolved, error) {
 		return nil, err
 	}
 	r := &Resolved{Path: path, Server: c.Server, UpcomingDays: c.UpcomingDays, QuickAdd: c.QuickAdd, Theme: c.Theme, Accessibility: c.Accessibility}
+	if len(c.Keys) > 0 {
+		r.Keys = make(map[string][]string, len(c.Keys))
+		for name, keys := range c.Keys {
+			r.Keys[name] = keys
+		}
+	}
 	switch r.QuickAdd {
 	case "":
 		r.QuickAdd = "auto"
