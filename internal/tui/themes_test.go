@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -96,8 +97,8 @@ func TestThemesAreCompleteAndReadable(t *testing.T) {
 func TestSettingsChooseATheme(t *testing.T) {
 	t.Cleanup(func() { applyTheme(themes[0]) })
 	var saved []string
-	h := newHarnessWith(t, false, fakeserver.Options{}, Options{SaveSetting: func(k, v string) error {
-		saved = append(saved, k+"="+v)
+	h := newHarnessWith(t, false, fakeserver.Options{}, Options{SaveSetting: func(k string, v any) error {
+		saved = append(saved, fmt.Sprint(k, "=", v))
 		return nil
 	}})
 	writes := len(h.srv.Writes)

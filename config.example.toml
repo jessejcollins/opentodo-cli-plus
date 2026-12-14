@@ -34,3 +34,7 @@ update_check = true
 # a palette such as "tokyo-night", "dracula", "catppuccin-mocha" or "nord".
 # Press , inside otclip to try them; that writes this line for you.
 # theme = "tokyo-night"
+
+# true shows a task's priority as p1 to p4, not only by the color of its
+# circle. The settings (press ,) turn it on and off too.
+accessibility = false

@@ -277,7 +277,7 @@ Every key works, so go ahead and try anything.
 - **Nothing is saved.** The demo reads no config file, contacts no server,
   and forgets your changes when you quit. Your own OpenTodo is never touched.
 - The header shows `demo` where your server's name would be.
-- A theme you pick in the settings (`,`) lasts until you quit.
+- What you change in the settings (`,`) lasts until you quit.
 
 | Option              | What it does                                                    |
 | ------------------- | --------------------------------------------------------------- |
@@ -391,7 +391,8 @@ server's name.
   | `≡`           | it has [notes](#notes)                                           |
 
 - The circle's color is the **priority**: red for p1, yellow for p2, blue
-  for p3 and gray for p4.
+  for p3 and gray for p4. If the colors are hard to tell apart, turn on
+  [Accessibility](#accessibility) to see `p1` to `p4` instead.
 - A **subtask** in the same group as its parent is indented under it.
   Anywhere else, it names its parent (`↳ Plan the trip`).
 - The **selected task** has a bar on its left and a slightly different
@@ -497,7 +498,7 @@ Press `?` in otclip for this list at any time.
 | Key             | What it does                                        |
 | --------------- | --------------------------------------------------- |
 | `ctrl+r`        | refresh now (otclip also refreshes every 2 minutes) |
-| `g s` or `,`    | [settings](#settings-and-themes): choose a theme    |
+| `g s` or `,`    | [settings](#settings-and-themes), such as the theme |
 | `?`             | show every key, and otclip's version                |
 | `Q`             | quit; asks first: `Q` again, `enter` or `y` quits   |
 
@@ -1109,10 +1110,28 @@ change it with `enter`, and close with `esc`. A change applies at once and
 is saved to your [config file](#configuration), keeping the file's other
 lines and comments.
 
-**Theme** is the only setting so far. `enter` lists the themes, and the
-whole screen previews each one as you move through them. Type to narrow the
-list, `enter` to keep the selected theme, or `esc` to go back to the one you
-had.
+#### Accessibility
+
+A task's priority is normally a circle in a color. With **Accessibility** on,
+`p1`, `p2`, `p3` or `p4` stands there instead, still in its color, so you
+don't need the colors to tell priorities apart:
+
+```
+  p1  Pay rent
+  p2  Email Sam about the offsite
+  p4  Buy milk
+```
+
+`enter` turns it on or off, and the list behind the settings shows it at
+once. It's also `accessibility` in the config file. Is something else in
+otclip shown by color alone?
+[Open an issue](https://github.com/jessejcollins/opentodo-cli-plus/issues).
+
+#### Theme
+
+`enter` lists the themes, and the whole screen previews each one as you move
+through them. Type to narrow the list, `enter` to keep the selected theme, or
+`esc` to go back to the one you had.
 
 | Theme                              | In the config file                     | Palette by         |
 | ---------------------------------- | -------------------------------------- | ------------------ |
@@ -1251,7 +1270,8 @@ options:
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Adding tasks](#adding-tasks)) |
 | `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"`       |
 | `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off              |
-| `theme`            | none     | a [theme](#settings-and-themes), such as `"tokyo-night"`              |
+| `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
+| `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |
 
 Environment variables win over the file:
 

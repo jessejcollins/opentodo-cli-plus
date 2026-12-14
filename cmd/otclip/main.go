@@ -216,7 +216,8 @@ func runTUI(cfgPath string) error {
 		CheckUpdate:     updateCheck(cfg),
 		UpdateURL:       update.DownloadURL,
 		Theme:           cfg.Theme,
-		SaveSetting:     func(key, value string) error { return config.Set(cfg.Path, key, value) },
+		Accessibility:   cfg.Accessibility,
+		SaveSetting:     func(key string, value any) error { return config.Set(cfg.Path, key, value) },
 		EffectTime:      effectTime,
 	})
 	_, err = tea.NewProgram(m).Run()
