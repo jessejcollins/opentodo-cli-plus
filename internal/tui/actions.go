@@ -405,6 +405,11 @@ func (m *Model) stopRepeat(t api.Task) tea.Cmd {
 	})
 }
 
+// setPriorityAll gives ts the priority p.
+func (m *Model) setPriorityAll(ts []api.Task, p int) tea.Cmd {
+	return m.forEach(ts, fmt.Sprintf("Priority %d for %%s", p), "priority of", func(t api.Task) tea.Cmd { return m.setPriority(t, p) })
+}
+
 func (m *Model) setPriority(t api.Task, p int) tea.Cmd {
 	if t.Priority == p {
 		return nil

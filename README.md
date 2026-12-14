@@ -208,7 +208,7 @@ closes:
   tasks.
 - If it can't start, or you run a command such as `otclip status` from a
   shortcut, the window stays open until you press Enter.
-- Quitting with `ctrl+c` closes the window.
+- Quitting (`Q`) closes the window.
 
 > **Note:** a program started from Explorer doesn't run your shell's
 > profile. If otclip reads its token from `OPENTODO_TOKEN`, set that variable
@@ -419,8 +419,10 @@ today and focus, pink to skip, cyan to move or edit, purple for a new task,
 and red to delete. It adapts as you go: `K` appears only for repeating
 tasks, `T` and `t` hide when the task is already due that day, `^Z` and `^Y`
 appear once there's something to undo or redo, and `f` reads `unfocus` for a
-task in today's focus. A shortcut with two keys shows both (`L @`), and `^` stands
-for `ctrl`. Press `?` to see every key, with otclip's version.
+task in today's focus. A shortcut with two keys shows both, each on its own
+keycap (`L` or `@`): press either one. After `p`, the numbers have the colors
+of the priorities they set. `^` stands for `ctrl`. Press `?` to see every key,
+with otclip's version.
 
 ### Keyboard shortcuts
 
@@ -482,7 +484,7 @@ Press `?` in otclip for this list at any time.
 | `q`             | [add a task](#adding-tasks)                                    |
 | `a`             | add a subtask to the selected task                             |
 | `F2`            | [edit](#editing-a-task) the title, and more in quick-add words |
-| `1` `2` `3` `4` | set the priority                                               |
+| `1` `2` `3` `4` | set the priority; `p1` to `p4` work too: `p`, then the number  |
 | `L`, `@` or `l` | add or remove a [label](#labels)                               |
 | `N`             | write or edit the [notes](#notes)                              |
 | `d`             | set the [deadline](#deadlines)                                 |
@@ -497,7 +499,7 @@ Press `?` in otclip for this list at any time.
 | `ctrl+r`        | refresh now (otclip also refreshes every 2 minutes) |
 | `g s` or `,`    | [settings](#settings-and-themes): choose a theme    |
 | `?`             | show every key, and otclip's version                |
-| `ctrl+c`        | quit                                                |
+| `Q`             | quit; asks first: `Q` again, `enter` or `y` quits   |
 
 **Changes feel instant.** The task is marked right away and the selection
 moves on to the next one, so `c c c` completes three tasks in a row. A task
@@ -789,7 +791,7 @@ of them instead of the selected task:
 
 - `c`, `t`, `T`, `K`, `R`, `f`, `E`, `n`, `1` to `4` and `delete` work right
   away.
-- `s`, `m`, `L`, `d`, `e` and `Y` ask once, for all of them. A time on its
+- `s`, `m`, `L`, `d`, `e`, `Y` and `p` ask once, for all of them. A time on its
   own (`s`, then `3pm`) leaves each task on its own day. In the labels, one
   that only some of the tasks have is added to the others.
 - `f`, `E` and `n` put in the tasks that aren't there yet. When they all are,

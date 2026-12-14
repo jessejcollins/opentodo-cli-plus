@@ -37,7 +37,7 @@ func (m Model) subParent() (api.Task, bool) {
 // openSubtasks shows t's subtasks in place of the list; ← goes back.
 func (m *Model) openSubtasks(t api.Task) tea.Cmd {
 	if m.progress[t.ID].Total == 0 {
-		return m.flash(quote(t)+" has no subtasks. A adds one.", false)
+		return m.flash(quote(t)+" has no subtasks. a adds one.", false)
 	}
 	m.sub = append(m.sub, subLevel{parentID: t.ID, cursor: m.cursor})
 	m.details = false

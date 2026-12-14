@@ -831,7 +831,7 @@ func TestSubtaskView(t *testing.T) {
 		t.Fatalf("done subtasks = %q", got)
 	}
 	s := h.screen()
-	for _, want := range []string{"Subtasks of “Plan the trip”", "› Plan the trip", "← h  back", "a  add subtask"} {
+	for _, want := range []string{"Subtasks of “Plan the trip”", "› Plan the trip", "h  or  ←  back", "a  add subtask"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen lacks %q:\n%s", want, s)
 		}

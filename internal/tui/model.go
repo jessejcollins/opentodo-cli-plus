@@ -3,7 +3,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -90,7 +89,9 @@ const (
 	modeDeadline
 	modeSettings
 	modePickTheme
-	modeGo // g was pressed: the next key says where to go
+	modeGo       // g was pressed: the next key says where to go
+	modePriority // p was pressed: the next key says which priority
+	modeConfirmQuit
 )
 
 type lineKind int
@@ -550,7 +551,9 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, k.Quit):
-		return m, tea.Quit
+		m.mode = modeConfirmQuit
+		m.ensureVisible()
+		return m, nil
 	case key.Matches(msg, k.Help):
 		m.showHelp = !m.showHelp
 		m.ensureVisible()
@@ -688,7 +691,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
 	}
 	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.MoveTo, k.Edit, k.Notes,
-		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.Delete) {
+		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.SetPriority, k.Delete) {
 		if several {
 			return m, m.flash("These are in the Trash: r restores them", false)
 		}
@@ -775,8 +778,12 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Energy):
 		return m, m.openEnergy(ts)
 	case key.Matches(msg, k.Priority):
-		p := int(msg.String()[0] - '0')
-		return m, m.forEach(ts, fmt.Sprintf("Priority %d for %%s", p), "priority of", func(t api.Task) tea.Cmd { return m.setPriority(t, p) })
+		return m, m.setPriorityAll(ts, int(msg.String()[0]-'0'))
+	case key.Matches(msg, k.SetPriority):
+		m.setTargets(ts)
+		m.mode = modePriority
+		m.ensureVisible()
+		return m, nil
 	case key.Matches(msg, k.Delete):
 		m.setTargets(topmost(ts, func(t api.Task) []api.Task { return m.snap.Descendants(t.ID) }))
 		m.mode = modeConfirmDelete
@@ -816,6 +823,17 @@ func (m *Model) endInput() {
 func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeGo {
 		return m.updateGo(msg)
+	}
+	if m.mode == modePriority {
+		return m.updatePriority(msg)
+	}
+	if m.mode == modeConfirmQuit {
+		m.endInput()
+		switch msg.String() {
+		case "y", "Y", "enter", "Q": // Q Q quits, for who means it
+			return m, tea.Quit
+		}
+		return m, nil
 	}
 	if m.mode == modeConfirmDelete {
 		ts := m.targets
@@ -1019,6 +1037,21 @@ func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSettings()
 	default:
 		return m, m.flash("g "+msg.String()+" goes nowhere here; ? lists where g goes", true)
+	}
+	return m, nil
+}
+
+// updatePriority handles the key after p: 1 to 4. As after g, any other key
+// does nothing, rather than what it does on its own.
+func (m Model) updatePriority(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	ts := m.targets
+	m.endInput()
+	switch k := m.keys; {
+	case msg.String() == "esc" || msg.String() == "ctrl+c":
+	case key.Matches(msg, k.Priority):
+		return m, m.setPriorityAll(ts, int(msg.String()[0]-'0'))
+	default:
+		return m, m.flash("p "+msg.String()+" isn't a priority: press p, then 1 to 4", true)
 	}
 	return m, nil
 }
