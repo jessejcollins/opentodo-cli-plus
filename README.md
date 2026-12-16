@@ -142,7 +142,7 @@ down new tasks, all without reaching for the mouse.
 ### What you need
 
 - **An OpenTodo server and an account on it.** otclip is developed against
-  OpenTodo v1.20.
+  OpenTodo v1.21.
 - **An API token** for that account. [Getting started](#connect-to-your-opentodo)
   shows you how to create one.
 - **A terminal with Unicode symbols and color.** Nearly every modern
@@ -388,6 +388,7 @@ server's name.
   | `☾ evening`   | set for [This Evening](#this-evening), shown outside that group  |
   | `◌ someday`   | parked in [Someday](#someday)                                    |
   | `◔ 1/3`       | how many of its [subtasks](#subtasks) are done                   |
+  | `◔ 1/3 ↻`     | and they [reopen](#reopening-subtasks) each time it repeats      |
   | `≡`           | it has [notes](#notes)                                           |
 
 - The circle's color is the **priority**: red for p1, yellow for p2, blue
@@ -461,6 +462,7 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | `T`             | move to today                                                                        |
 | `K`             | skip this occurrence (repeating tasks only)                                          |
 | `R`             | [stop repeating](#repeating-tasks): the task stays, on its date (repeating tasks only) |
+| `o`             | [reopen the subtasks](#reopening-subtasks) each time it repeats, or stop (repeating tasks with subtasks) |
 | `f`             | add to [today's focus](#todays-focus), or take it out                                |
 | `E`             | put in [This Evening](#this-evening), or take it out                                 |
 | `n`             | park in [Someday](#someday), or bring it back                                        |
@@ -698,6 +700,8 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   becomes a one-time task. The occurrences you already completed stay in
   Completed. To change the rule instead of removing it, press `F2` and type a
   new one after the title, such as `every friday`.
+- `o` makes the [subtasks reopen](#reopening-subtasks) each time the task
+  repeats.
 - `ctrl+z` after completing reopens the occurrence; after a skip, it moves the
   series back; after `R`, it puts the rule back.
 
@@ -773,7 +777,8 @@ otclip handles subtasks the way OpenTodo does.
 - **Completing**: `c` on a task also completes its open subtasks, at every
   depth, unless you've turned off **Complete subtasks with parent** in
   OpenTodo (**Settings → General → Tasks**). `ctrl+z` reopens them all. A
-  repeating task moves to its next date and leaves its subtasks alone.
+  repeating task moves to its next date and leaves its subtasks alone, unless
+  they [reopen](#reopening-subtasks).
 - **The last one**: completing a task's last open subtask offers to complete
   the parent too. Press `enter` to complete it, or any other key to keep it
   open.
@@ -785,19 +790,37 @@ otclip handles subtasks the way OpenTodo does.
 - **Moving** to another project takes the subtasks along. Moving to another
   date with `t`, `T` or `s` moves only the task.
 
+#### Reopening subtasks
+
+A repeating task such as "Weekly review" can be a checklist you go through
+each time. Press `o` on it, and every time it repeats, its completed subtasks
+open again. Press `o` again to stop. It's the same setting as **Reopen
+subtasks when it repeats** in OpenTodo, so the apps follow it too.
+
+- **Where it shows**: the task's row has a `↻` after its progress
+  (`◔ 1/3 ↻`). Its details (`enter`) say **On repeat: subtasks reopen** or
+  **subtasks stay done**.
+- **Completing** the task says how many subtasks opened again. One `ctrl+z`
+  takes back all of it: the task returns to its date, and the subtasks you had
+  completed are completed again.
+- A subtask with a repeat rule of its own follows that rule instead.
+- It needs OpenTodo 1.21.1 or newer, and a task with subtasks. Habits don't
+  have it.
+
 ### Several tasks at once
 
 Press `x` (or `space`) on each task you want to change. A marked task shows
 `●`, and the bar at the bottom counts them. The next key then works on all
 of them instead of the selected task:
 
-- `c`, `t`, `T`, `K`, `R`, `f`, `E`, `n`, `1` to `4` and `delete` work right
-  away.
+- `c`, `t`, `T`, `K`, `R`, `o`, `f`, `E`, `n`, `1` to `4` and `delete` work
+  right away.
 - `s`, `m`, `L`, `d`, `e`, `Y` and `p` ask once, for all of them. A time on its
   own (`s`, then `3pm`) leaves each task on its own day. In the labels, one
   that only some of the tasks have is added to the others.
 - `f`, `E` and `n` put in the tasks that aren't there yet. When they all are,
-  they take them out. Today's focus still holds three at most.
+  they take them out. `o` works the same way. Today's focus still holds three
+  at most.
 - A single `ctrl+z` undoes the whole change.
 
 `shift+↓` and `shift+↑` mark a range, `ctrl+a` marks the whole list, and
@@ -1163,13 +1186,13 @@ A key is a character (`e`, `E`, `?`), a name (`f1` to `f24`, `enter`, `tab`,
 before it. Not every terminal sends every combination: if a key does nothing
 in the settings screen, your terminal keeps it. The shortcuts' names:
 
-`complete`, `tomorrow`, `today`, `skip`, `stop_repeat`, `focus`, `evening`,
-`someday`, `schedule`, `project`, `labels`, `new`, `add_subtask`, `edit`,
-`notes`, `estimate`, `deadline`, `energy`, `duplicate`, `delete`, `undo`,
-`redo`, `down`, `up`, `top`, `bottom`, `page_down`, `page_up`, `subtasks`,
-`back`, `mark`, `mark_down`, `mark_up`, `mark_all`, `next_list`,
-`previous_list`, `search`, `details`, `compact`, `refresh`, `settings`,
-`help`, `quit`.
+`complete`, `tomorrow`, `today`, `skip`, `stop_repeat`, `reopen_subtasks`,
+`focus`, `evening`, `someday`, `schedule`, `project`, `labels`, `new`,
+`add_subtask`, `edit`, `notes`, `estimate`, `deadline`, `energy`, `duplicate`,
+`delete`, `undo`, `redo`, `down`, `up`, `top`, `bottom`, `page_down`,
+`page_up`, `subtasks`, `back`, `mark`, `mark_down`, `mark_up`, `mark_all`,
+`next_list`, `previous_list`, `search`, `details`, `compact`, `refresh`,
+`settings`, `help`, `quit`.
 
 #### Theme
 

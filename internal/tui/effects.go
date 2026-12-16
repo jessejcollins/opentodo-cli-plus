@@ -34,6 +34,9 @@ type pendingRow struct {
 	label string    // what is being done: "✓ done", "Tomorrow", "p2"…
 	since time.Time // when it started, for the time an effect is shown
 	frame int       // the spinner frame it started on, for a move's chevrons
+	// saved is closed once the server has answered; nil when nobody can
+	// wait for it.
+	saved chan struct{}
 }
 
 // chevrons are a move's steps: > then >> then >>>, which stays until the

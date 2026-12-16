@@ -32,6 +32,7 @@ var shortcuts = []shortcut{
 	{"today", "move to today", func(k *keyMap) *key.Binding { return &k.Today }},
 	{"skip", "skip an occurrence", func(k *keyMap) *key.Binding { return &k.Skip }},
 	{"stop_repeat", "stop repeating", func(k *keyMap) *key.Binding { return &k.StopRepeat }},
+	{"reopen_subtasks", "reopen subtasks", func(k *keyMap) *key.Binding { return &k.ReopenSubtasks }},
 	{"focus", "today's focus", func(k *keyMap) *key.Binding { return &k.Focus }},
 	{"evening", "this evening", func(k *keyMap) *key.Binding { return &k.Evening }},
 	{"someday", "someday", func(k *keyMap) *key.Binding { return &k.Someday }},

@@ -53,7 +53,11 @@ func (s *Server) seedDemo(today time.Time) {
 	add("Dentist appointment", f{"due": at(1, "14:00"), "priority": 3})
 	add("Draft the roadmap for next quarter", f{"due": due(1), "priority": 2, "project_id": work, "estimate_minutes": 120, "energy": "deep"})
 	add("Return the library books", f{"due": due(2), "labels": []any{errands}})
-	add("Weekly review", f{"due": due(3), "recurrence": "every week", "project_id": work, "estimate_minutes": 30})
+	// A checklist: its subtasks open again every week.
+	weekly := add("Weekly review", f{"due": due(3), "recurrence": "every week", "project_id": work, "estimate_minutes": 30, "reopen_subtasks": true})
+	add("Empty the inbox", f{"parent_id": weekly, "project_id": work, "completed_at": ago(0)})
+	add("Look over the calendar", f{"parent_id": weekly, "project_id": work})
+	add("Pick next week’s priorities", f{"parent_id": weekly, "project_id": work})
 	add("Renew passport", f{"due": due(5), "deadline": d(9), "priority": 2, "project_id": home, "origin": f{"kind": "email"}})
 	add("Car service", f{"due": at(7, "09:00"), "project_id": home, "estimate_minutes": 90})
 	trip := add("Plan the trip", f{"due": due(10), "project_id": home})

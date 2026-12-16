@@ -59,7 +59,7 @@ func (j *Journal) Reverse(ctx context.Context) error {
 }
 
 // unset is what clears the fields that null doesn't clear.
-var unset = map[string]any{"title": "", "description": "", "evening": false, "labels": []string{}, "priority": 4}
+var unset = map[string]any{"title": "", "description": "", "evening": false, "reopen_subtasks": false, "labels": []string{}, "priority": 4}
 
 // reverseOf works out, before fields are written to task id, what puts them
 // back. The values are the server's own, so encrypted ones stay encrypted.
