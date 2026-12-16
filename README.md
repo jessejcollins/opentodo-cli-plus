@@ -67,7 +67,8 @@ down new tasks, all without reaching for the mouse.
 - **Prints lists** for scripts and status bars: `otclip today`, `inbox` and
   `upcoming`, as text or JSON.
 - **A demo** to try it all on a made-up account, with nothing to set up.
-- **Tells you when an update is out**, and nothing more.
+- **Updates itself**: when a new release is out, otclip asks whether to
+  install it, and does so only if you say yes.
 
 ## Quick start
 
@@ -242,22 +243,46 @@ go build -o otclip ./cmd/otclip
 
 ### Staying up to date
 
-To update, install the new release the same way you installed the first
-one. Your settings and stored encryption key are kept.
-
 You don't have to keep checking: each time it starts, otclip quietly asks
-GitHub whether there's a newer release. If there is:
+GitHub whether there's a newer release. If there is, the bottom of the screen
+asks:
 
-- a line at the bottom of the screen says so, once, with the version and
-  where to get it;
-- `↑ 0.0.6 available` stays at the right of the header;
-- `?` and `otclip status` mention it too.
+```
+↑  otclip 0.0.6 is available (this is 0.0.5). Update now?
+   y  update and restart otclip    any other key  not now
+```
 
-otclip never downloads or installs anything by itself. The check is a single
-request to GitHub's public list of this project's releases, carrying only
-otclip's name and version: nothing about you, your server or your tasks. If
-you're offline, it stays silent. To turn it off, set `update_check = false`
-in the [configuration](#configuration).
+- **`y`** downloads the release for your system, checks it against the
+  release's `checksums.txt`, puts it in place of the otclip you're running
+  and starts it again. Your settings and stored encryption key are kept. If
+  anything goes wrong (a failed download, a checksum that doesn't match, a
+  folder you can't write to), your otclip is left as it was and the error
+  says where to download the release yourself.
+- **Any other key** says no for now. `↑ 0.0.6 available` stays at the right
+  of the header, `?` and `otclip status` mention it, and you can update
+  whenever you like with `otclip update`.
+
+If a warning is on the screen when the check answers, the question waits
+until the warning is gone.
+
+`otclip update` does the same from the command line: it checks, asks
+`Update now? (y/n)`, and installs. `otclip update --yes` doesn't ask, for
+scripts.
+
+otclip never downloads or installs anything without your yes. The check is a
+single request to GitHub's public list of this project's releases, carrying
+only otclip's name and version: nothing about you, your server or your
+tasks. If you're offline, it stays silent. To turn the startup check off, set
+`update_check = false` in the [configuration](#configuration);
+`otclip update` still works.
+
+A few setups can't update in place, and otclip doesn't offer it there: a
+system with no ready-made release (build from source instead) and
+`go run`. If otclip is in a folder you can't write to, such as
+`/usr/local/bin`, run `sudo otclip update`, or install the release the same
+way you installed the first one. On Windows, the old program is kept as
+`otclip.exe.old` until the next start, because a running program can't be
+deleted there.
 
 ---
 
@@ -1249,6 +1274,7 @@ through them. Type to narrow the list, `enter` to keep the selected theme, or
 | `otclip lock`              | delete the stored encryption key                                         |
 | `otclip status`            | show the config file, server, account, token, encryption and version     |
 | `otclip demo`              | [try otclip](#try-the-demo) on a made-up account                         |
+| `otclip update`            | install the newest release, after asking (`--yes` doesn't ask)           |
 | `otclip version`           | print the version                                                        |
 
 Every command accepts `--config FILE` to use another config file. Put it
@@ -1505,7 +1531,7 @@ go run ./cmd/otclip
 | `internal/safetext`   | removes control characters from the server's text               |
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
-| `internal/update`     | asks GitHub whether a newer release is out                      |
+| `internal/update`     | asks GitHub for a newer release, downloads and installs it      |
 | `internal/fakeserver` | an in-memory OpenTodo for the tests and the demo                |
 
 ### Tests

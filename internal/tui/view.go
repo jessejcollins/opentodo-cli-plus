@@ -844,6 +844,13 @@ func (m Model) renderFooter(w int) string {
 			yes[i] = keyLabel(k)
 		}
 		bottom = keyHints(strings.Join(yes, " "), "yes") + "   " + keyHints("n esc", "no")
+	case modeConfirmUpdate:
+		top = sPrompt.Render("↑  ") + "otclip " + m.newVersion + " is available"
+		if m.opt.Version != "" {
+			top += " (this is " + m.opt.Version + ")"
+		}
+		top += ". Update now?"
+		bottom = keyHint("y", "update and restart otclip") + "   " + keyHint("any other key", "not now")
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")

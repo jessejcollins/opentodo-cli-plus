@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ Usage:
   otclip lock                  forget the stored encryption key
   otclip status                show the connection and encryption state
   otclip demo                  try otclip on a made-up account (see otclip demo --help)
+  otclip update [--yes]        install the newest release, if there is one
   otclip version
 
 Environment:
@@ -54,6 +56,11 @@ func main() {
 	// Started from Windows Explorer (a double-click, a shortcut), otclip has
 	// a console window of its own, which closes the moment otclip ends.
 	alone := ownsConsole()
+	if runtime.GOOS == "windows" {
+		if exe, err := update.Executable(); err == nil {
+			update.CleanUp(exe) // the program an update moved aside
+		}
+	}
 	cmd, code := run(os.Args[1:], alone)
 	if pauseBeforeExit(alone, cmd, code) {
 		waitForEnter()
@@ -115,6 +122,8 @@ func run(argv []string, alone bool) (string, int) {
 		err = runStatus(*cfgPath)
 	case "demo":
 		err = runDemo(args)
+	case "update":
+		err = runUpdate(args)
 	case "version", "--version":
 		fmt.Println("otclip", version)
 	case "help", "-h", "--help":
@@ -215,6 +224,7 @@ func runTUI(cfgPath string) error {
 		WeekStart:       cfg.WeekStart,
 		CheckUpdate:     updateCheck(cfg),
 		UpdateURL:       update.DownloadURL,
+		OfferUpdate:     canSelfUpdate(),
 		Theme:           cfg.Theme,
 		Accessibility:   cfg.Accessibility,
 		SaveSetting:     func(key string, value any) error { return config.Set(cfg.Path, key, value) },
@@ -222,8 +232,14 @@ func runTUI(cfgPath string) error {
 		SaveKeys:        func(name string, keys []string) error { return config.SetKeys(cfg.Path, name, keys) },
 		EffectTime:      effectTime,
 	})
-	_, err = tea.NewProgram(m).Run()
-	return err
+	final, err := tea.NewProgram(m).Run()
+	if err != nil {
+		return err
+	}
+	if fm, ok := final.(tui.Model); ok && fm.UpdateTo() != "" {
+		return updateAndRestart(fm.UpdateTo())
+	}
+	return nil
 }
 
 func runInit(cfgPath string) error {

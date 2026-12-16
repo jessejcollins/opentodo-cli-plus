@@ -39,6 +39,10 @@ type Options struct {
 	// newer release ("" when there is none). UpdateURL is where to get it.
 	CheckUpdate func(ctx context.Context) (string, error)
 	UpdateURL   string
+	// OfferUpdate asks, when CheckUpdate finds a newer release, whether to
+	// update now. A yes quits, and UpdateTo then gives the version to
+	// install. Leave it off where otclip can't replace itself.
+	OfferUpdate bool
 	// Theme is the id of the theme to start with; empty is the default.
 	Theme string
 	// Accessibility starts with the accessibility setting on: what color
@@ -104,6 +108,7 @@ const (
 	modeConfirmQuit
 	modeShortcuts
 	modeShortcutKey // the next key pressed becomes a shortcut's
+	modeConfirmUpdate
 )
 
 type lineKind int
@@ -194,6 +199,10 @@ type Model struct {
 
 	// newVersion is the newer release found at startup, if any.
 	newVersion string
+	// offerUpdate is set while the offer to update waits for the screen to
+	// be free; updateTo is the version the user chose to update to.
+	offerUpdate bool
+	updateTo    string
 
 	loading      bool
 	loadGen      int
@@ -346,6 +355,21 @@ func (m Model) checkUpdate() tea.Cmd {
 		return updateMsg{version: v}
 	}
 }
+
+// askUpdate offers the newer release, once, when nothing else is on the
+// screen: a warning or a prompt isn't pushed aside for it.
+func (m *Model) askUpdate() {
+	if !m.offerUpdate || m.mode != modeNormal || m.status != "" {
+		return
+	}
+	m.offerUpdate = false
+	m.mode = modeConfirmUpdate
+	m.ensureVisible()
+}
+
+// UpdateTo is the version the user chose to update to when they quit, or
+// "" when they didn't.
+func (m Model) UpdateTo() string { return m.updateTo }
 
 // updateNotice says a newer release is out and where to get it. withCurrent
 // adds the version running, for where the screen doesn't already show it.
@@ -527,6 +551,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case updateMsg:
 		m.newVersion = msg.version
+		if m.newVersion != "" && m.opt.OfferUpdate {
+			m.offerUpdate = true
+			m.askUpdate()
+			return m, nil
+		}
 		// Say so once, unless something else is being said: the header and
 		// the help keep showing it.
 		if m.newVersion != "" && m.status == "" && m.mode == modeNormal {
@@ -537,6 +566,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clearStatusMsg:
 		if msg.seq == m.statusSeq {
 			m.status = ""
+			m.askUpdate()
 		}
 		return m, nil
 
@@ -877,6 +907,14 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		return m, nil
+	}
+	if m.mode == modeConfirmUpdate {
+		m.endInput()
+		if s := msg.String(); s == "y" || s == "Y" {
+			m.updateTo = m.newVersion
+			return m, tea.Quit
+		}
+		return m, m.flash("Not now: `otclip update` installs it whenever you like", false)
 	}
 	if m.mode == modeConfirmDelete {
 		ts := m.targets
