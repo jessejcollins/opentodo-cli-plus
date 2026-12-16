@@ -19,20 +19,23 @@ type Due struct {
 
 // Task is the subset of OpenTodo's task record this client reads.
 type Task struct {
-	ID             string   `json:"id"`
-	Title          string   `json:"title"`
-	Description    string   `json:"description"`
-	Due            *Due     `json:"due"`
-	Deadline       *string  `json:"deadline"`
-	Start          *string  `json:"start"`
-	Evening        bool     `json:"evening"`
-	DayPart        *string  `json:"day_part"`
-	Priority       int      `json:"priority"`
-	ProjectID      *string  `json:"project_id"`
-	SectionID      *string  `json:"section_id"`
-	ParentID       *string  `json:"parent_id"`
-	Labels         []string `json:"labels"`
-	Recurrence     *string  `json:"recurrence"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Due         *Due     `json:"due"`
+	Deadline    *string  `json:"deadline"`
+	Start       *string  `json:"start"`
+	Evening     bool     `json:"evening"`
+	DayPart     *string  `json:"day_part"`
+	Priority    int      `json:"priority"`
+	ProjectID   *string  `json:"project_id"`
+	SectionID   *string  `json:"section_id"`
+	ParentID    *string  `json:"parent_id"`
+	Labels      []string `json:"labels"`
+	Recurrence  *string  `json:"recurrence"`
+	// ReopenSubtasks is set on a repeating task whose completed subtasks the
+	// server opens again each time it moves to its next date (OpenTodo 1.21.1).
+	ReopenSubtasks bool     `json:"reopen_subtasks"`
 	SeriesID       *string  `json:"series_id"`
 	OccurrenceDate *string  `json:"occurrence_date"`
 	Skipped        bool     `json:"skipped"`

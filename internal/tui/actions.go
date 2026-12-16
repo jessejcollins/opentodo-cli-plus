@@ -21,8 +21,12 @@ const actionTimeout = 30 * time.Second
 // run marks t as pending, with the effect of kind and label, and performs
 // fn in the background.
 func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Context) actionMsg) tea.Cmd {
+	row := pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame}
+	if m.batch == nil {
+		row.saved = make(chan struct{})
+	}
 	if id != "" {
-		m.pending[id] = pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame}
+		m.pending[id] = row
 	}
 	if m.batch != nil { // forEach runs it, with the others
 		m.batch.steps = append(m.batch.steps, batchStep{id: id, run: fn})
@@ -32,6 +36,7 @@ func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Co
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
+		defer close(row.saved)
 		res := fn(ctx)
 		res.id = id
 		return res
@@ -69,9 +74,27 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 	m.leave(leaving)
 	parent, askParent := m.lastSubtaskOf(t, skip)
 
+	// Subtasks that open again when t repeats must be saved first: one still on
+	// its way would be completed for the next time.
+	var first []chan struct{}
+	if reopensSubtasks(t) {
+		for _, sub := range m.snap.Descendants(t.ID) {
+			if p, ok := m.pending[sub.ID]; ok && p.saved != nil {
+				first = append(first, p.saved)
+			}
+		}
+	}
+
 	st, snap, now := m.st, m.snap, m.today()
 	undoKey := keyName(m.keys.Undo)
 	cmd := m.run(t.ID, effDone, "✓ done", func(ctx context.Context) actionMsg {
+		for _, saved := range first {
+			select {
+			case <-saved:
+			case <-ctx.Done():
+				return actionMsg{err: fmt.Errorf("complete %s: its subtasks are still being saved", quote(t))}
+			}
+		}
 		res, err := st.Complete(ctx, snap, t, skip)
 		if err != nil && res == nil {
 			return actionMsg{err: fmt.Errorf("complete %s: %w", quote(t), err)}
@@ -87,6 +110,9 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		}
 		if res.Next != "" {
 			ok += " · next " + agenda.DayTitle(res.Next, now)
+		}
+		if res.Reopened > 0 {
+			ok += " · " + plural(res.Reopened, "subtask") + " open again"
 		}
 		return actionMsg{ok: ok, undo: undo}
 	})

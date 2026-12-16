@@ -35,6 +35,7 @@ type Server struct {
 	views    []map[string]any
 	sections []map[string]any
 	noViews  bool
+	old      bool
 	record   *e2ee.KeyRecord
 	key      []byte
 	nextID   int
@@ -75,6 +76,9 @@ type Options struct {
 	KeepOpenSubtasks bool
 	// NoViews makes the fake an older server, with no saved views.
 	NoViews bool
+	// Old makes the fake a server from before OpenTodo 1.21.1, which can't
+	// reopen the subtasks of a repeating task.
+	Old bool
 	// Demo seeds a fuller account, made to be looked at: `otclip demo` and
 	// pictures of otclip. The tests use the smaller one.
 	Demo bool
@@ -88,7 +92,7 @@ type register struct {
 
 // New starts a fake server seeded with a realistic week of tasks.
 func New(opt Options) (*Server, error) {
-	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks, noViews: opt.NoViews}
+	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks, noViews: opt.NoViews, old: opt.Old}
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
@@ -503,12 +507,21 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 			rec["completed_at"] = c
 			delete(body, "completed_at")
 			s.advance(t)
+			if t["reopen_subtasks"] == true {
+				s.reopenSubtasks(id)
+			}
 		}
 		if e, ok := body["energy"]; ok {
 			switch e {
 			case nil, "", "deep", "medium", "low":
 			default:
 				fail(w, 400, "invalid_energy", "task.energy must be deep, medium or low")
+				return
+			}
+		}
+		if v, ok := body["reopen_subtasks"]; ok {
+			if _, isBool := v.(bool); !isBool || s.old {
+				fail(w, 400, "invalid_input", "invalid op: unknown field \"reopen_subtasks\" for task")
 				return
 			}
 		}
@@ -533,6 +546,22 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 		writeJSON(w, 200, t)
 	default:
 		fail(w, 405, "method_not_allowed", "")
+	}
+}
+
+// reopenSubtasks opens the completed subtasks below id again, at any depth, as
+// OpenTodo does when a series with reopen_subtasks moves on: not those with a
+// rule of their own, nor those in the Trash.
+func (s *Server) reopenSubtasks(id string) {
+	for _, kid := range s.order {
+		t := s.tasks[kid]
+		if t["parent_id"] != id || t["deleted_at"] != nil {
+			continue
+		}
+		if t["recurrence"] == nil {
+			t["completed_at"] = nil
+		}
+		s.reopenSubtasks(kid)
 	}
 }
 

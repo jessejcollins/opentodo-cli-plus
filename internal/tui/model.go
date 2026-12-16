@@ -721,7 +721,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if _, busy := m.pending[t.ID]; busy && !several {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
 	}
-	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.MoveTo, k.Edit, k.Notes,
+	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.MoveTo, k.Edit, k.Notes,
 		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.SetPriority, k.Delete) {
 		if several {
 			return m, m.flash("These are in the Trash: r restores them", false)
@@ -733,7 +733,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// What is done can be reopened, but not planned.
 	open := slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return t.CompletedAt != nil })
-	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.Focus, k.Someday) {
+	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Someday) {
 		if len(open) == 0 {
 			if several {
 				return m, m.flash("These are done; "+keyName(k.Complete)+" reopens them", false)
@@ -749,7 +749,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Complete) && len(open) == 0:
 		return m, m.forEach(ts, "Reopened %s", "reopen", m.reopen)
 	case key.Matches(msg, k.Complete):
-		return m, m.forEach(open, "Completed %s", "complete", m.complete)
+		return m, m.forEach(m.subtasksFirst(open), "Completed %s", "complete", m.complete)
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
 		return m, m.flash("Subtasks stay in their parent’s project; "+keyName(k.Back)+" goes back to move it", false)
 	case key.Matches(msg, k.Tomorrow):
@@ -760,6 +760,17 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.forEach(ts, "Skipped %s", "skip", m.skip)
 	case key.Matches(msg, k.StopRepeat):
 		return m, m.forEach(ts, "Stopped the repeat of %s", "repeat of", m.stopRepeat)
+	case key.Matches(msg, k.ReopenSubtasks):
+		// For several: on, unless it is on for all that can have it.
+		can := slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return !canReopenSubtasks(t) || m.progress[t.ID].Total == 0 })
+		if len(can) == 0 {
+			can = ts // to say why not
+		}
+		on, done := false, "Subtasks of %s stay done when they repeat"
+		if slices.ContainsFunc(can, func(t api.Task) bool { return !t.ReopenSubtasks }) {
+			on, done = true, "Subtasks of %s reopen each time they repeat"
+		}
+		return m, m.forEach(can, done, "subtasks setting of", func(t api.Task) tea.Cmd { return m.setReopenSubtasks(t, on) })
 	case key.Matches(msg, k.MoveTo):
 		m.setTargets(ts)
 		return m, m.startInput(modeMove, "", "tomorrow, fri 3pm, +3, 12-24 noon, next week…")

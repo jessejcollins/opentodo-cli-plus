@@ -379,7 +379,11 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		what = append(what, sDim.Render("◌ someday"))
 	}
 	if pr, ok := m.progress[t.ID]; ok {
-		what = append(what, progressRing(pr))
+		ring := progressRing(pr)
+		if reopensSubtasks(t) {
+			ring += sRecur.Render(" ↻") // they open again when it repeats
+		}
+		what = append(what, ring)
 	}
 	if strings.TrimSpace(t.Description) != "" {
 		what = append(what, sDim.Render("≡")) // it has notes: enter shows them
@@ -572,6 +576,16 @@ func (m Model) renderDetails(t api.Task, w int) string {
 			hint = "   " + keyName(m.keys.Subtasks) + " opens them"
 		}
 		add("Subtasks", fmt.Sprintf("%d of %d done", pr.Done, pr.Total)+sDim.Render(hint))
+		if canReopenSubtasks(t) {
+			v, does := "subtasks stay done", "reopens them each time"
+			if t.ReopenSubtasks {
+				v, does = "subtasks reopen", "leaves them done"
+			}
+			if m.keys.ReopenSubtasks.Enabled() && t.CompletedAt == nil {
+				v += sDim.Render("   " + keyName(m.keys.ReopenSubtasks) + " " + does)
+			}
+			add("On repeat", v)
+		}
 		const shown = 6
 		subs := agenda.Children(m.snap.Tasks, t.ID)
 		for i, c := range subs {
@@ -936,7 +950,7 @@ func (m Model) renderFullHelp(w int) string {
 	for _, l := range []struct {
 		caps func(string) string
 		gap  int
-	}{{full, 5}, {full, 3}, {short, 3}, {short, 2}, {tight, 3}, {tight, 2}} {
+	}{{full, 5}, {full, 3}, {short, 3}, {short, 2}, {tight, 3}, {tight, 2}, {tight, 1}} {
 		help = helpColumns(sections, l.caps, l.gap)
 		if lipgloss.Width(help) <= w {
 			break

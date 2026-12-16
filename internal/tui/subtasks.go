@@ -2,7 +2,9 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -85,11 +87,80 @@ func (m *Model) subtaskGroups() ([]agenda.Group, bool) {
 			open = append(open, c)
 		}
 	}
-	groups := []agenda.Group{{Key: groupSubOpen, Title: "Subtasks of " + quote(p), Tasks: open}}
+	title := "Subtasks of " + quote(p)
+	if reopensSubtasks(p) {
+		title += " · reopen when it repeats"
+	}
+	groups := []agenda.Group{{Key: groupSubOpen, Title: title, Tasks: open}}
 	if len(done) > 0 {
 		groups = append(groups, agenda.Group{Key: groupSubDone, Title: "Done", Tasks: done})
 	}
 	return groups, true
+}
+
+// canReopenSubtasks reports whether t can have its subtasks open again each
+// time it repeats. As in OpenTodo, a habit can't: it keeps its own record of
+// each day.
+func canReopenSubtasks(t api.Task) bool { return t.IsSeries() && !t.Habit }
+
+// reopensSubtasks reports whether t does.
+func reopensSubtasks(t api.Task) bool { return canReopenSubtasks(t) && t.ReopenSubtasks }
+
+// setReopenSubtasks sets whether t's completed subtasks open again each time
+// it repeats ("Reopen subtasks when it repeats" in OpenTodo).
+func (m *Model) setReopenSubtasks(t api.Task, on bool) tea.Cmd {
+	switch {
+	case t.IsOccurrenceRecord():
+		return m.flash(quote(t)+" is one occurrence on its own: "+keyName(m.keys.ReopenSubtasks)+" works on the series", false)
+	case !t.IsSeries():
+		return m.flash(quote(t)+" doesn't repeat, so its subtasks have no reason to reopen", false)
+	case t.Habit:
+		return m.flash(quote(t)+" is a habit: OpenTodo doesn't reopen a habit's subtasks", false)
+	case on && m.progress[t.ID].Total == 0:
+		return m.flash(quote(t)+" has no subtasks to reopen. "+keyName(m.keys.AddSubtask)+" adds one.", false)
+	case on == t.ReopenSubtasks:
+		return m.flash(quote(t)+" has that setting already", false)
+	}
+	label, ok := "subtasks reopen", "Subtasks of "+quote(t)+" reopen each time it repeats"
+	if !on {
+		label, ok = "subtasks stay done", "Subtasks of "+quote(t)+" stay done when it repeats"
+	}
+	st := m.st
+	return m.run(t.ID, effEdit, label, func(ctx context.Context) actionMsg {
+		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"reopen_subtasks": on}); err != nil {
+			var e *api.Error
+			if on && errors.As(err, &e) && e.Status == http.StatusBadRequest {
+				return actionMsg{err: fmt.Errorf("the server refused it: reopening subtasks needs OpenTodo 1.21.1 or newer: %w", err)}
+			}
+			return actionMsg{err: fmt.Errorf("change the subtasks of %s: %w", quote(t), err)}
+		}
+		return actionMsg{ok: ok, undo: &undoEntry{desc: "subtasks setting of " + quote(t), run: func(ctx context.Context) error {
+			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"reopen_subtasks": !on})
+			return err
+		}}}
+	})
+}
+
+// subtasksFirst puts the subtasks of a task that reopens them before it, so
+// that completing both leaves them open for the next time.
+func (m *Model) subtasksFirst(ts []api.Task) []api.Task {
+	below := map[string]bool{}
+	for _, t := range ts {
+		if reopensSubtasks(t) {
+			for _, sub := range m.snap.Descendants(t.ID) {
+				below[sub.ID] = true
+			}
+		}
+	}
+	var first, rest []api.Task
+	for _, t := range ts {
+		if below[t.ID] {
+			first = append(first, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	return append(first, rest...)
 }
 
 // reopen marks a completed subtask as not done; undo completes it again.

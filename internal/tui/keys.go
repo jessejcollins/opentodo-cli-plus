@@ -22,7 +22,7 @@ type keyMap struct {
 	Restore key.Binding
 
 	Complete, Tomorrow, Today, Skip, MoveTo key.Binding
-	StopRepeat                              key.Binding
+	StopRepeat, ReopenSubtasks              key.Binding
 	Project, Labels, Focus, Evening         key.Binding
 	New, AddSubtask, Edit, Priority, Delete key.Binding
 	// SetPriority is p, which waits for a number (see updatePriority), so p1
@@ -85,12 +85,14 @@ func newKeyMap() keyMap {
 		Skip:     key.NewBinding(key.WithKeys("K"), key.WithHelp("K", "skip")),
 		// Free in OpenTodo, where the repeat is cleared in the task's panel.
 		StopRepeat: key.NewBinding(key.WithKeys("R"), key.WithHelp("R", "stop repeating")),
-		MoveTo:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "schedule…")),
-		Project:    key.NewBinding(key.WithKeys("m", "#"), key.WithHelp("m #", "project…")),
-		Labels:     key.NewBinding(key.WithKeys("L", "@", "l"), key.WithHelp("L @", "labels…")),
-		Focus:      key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "focus")),
-		Evening:    key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "evening")),
-		New:        key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "new")),
+		// Free in OpenTodo, which has a checkbox under the repeat rule.
+		ReopenSubtasks: key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "reopen subtasks")),
+		MoveTo:         key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "schedule…")),
+		Project:        key.NewBinding(key.WithKeys("m", "#"), key.WithHelp("m #", "project…")),
+		Labels:         key.NewBinding(key.WithKeys("L", "@", "l"), key.WithHelp("L @", "labels…")),
+		Focus:          key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "focus")),
+		Evening:        key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "evening")),
+		New:            key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "new")),
 		// Like q, but under the selected task.
 		AddSubtask:  key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
 		AddHere:     key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add subtask")),
@@ -164,7 +166,7 @@ func (k keyMap) quitYes() []string {
 func (m Model) activeKeys() keyMap {
 	k := m.keys
 	t, ok := m.selected()
-	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Project, &k.Labels, &k.Focus, &k.Evening,
+	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Project, &k.Labels, &k.Focus, &k.Evening,
 		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete, &k.Details,
 		&k.Duplicate, &k.Someday} {
 		b.SetEnabled(ok)
@@ -180,6 +182,10 @@ func (m Model) activeKeys() keyMap {
 		_, _, recurring := t.OccurrenceKey()
 		k.Skip.SetEnabled(recurring)
 		k.StopRepeat.SetEnabled(t.IsSeries())
+		k.ReopenSubtasks.SetEnabled(canReopenSubtasks(t) && (t.ReopenSubtasks || m.progress[t.ID].Total > 0))
+		if reopensSubtasks(t) {
+			describe(&k.ReopenSubtasks, "don't reopen")
+		}
 		if m.focusSet[t.ID] {
 			describe(&k.Focus, "unfocus")
 		}
@@ -203,14 +209,14 @@ func (m Model) activeKeys() keyMap {
 	// A completed task, in the subtask view or a saved view that lists them.
 	if ok && t.CompletedAt != nil {
 		describe(&k.Complete, "reopen")
-		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
+		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
 			b.SetEnabled(false)
 		}
 	}
 	k.Restore.SetEnabled(ok && m.inTrash())
 	if ok && t.DeletedAt != nil {
 		// In the Trash, only restoring and the details apply.
-		for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
+		for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
 			&k.Evening, &k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete,
 			&k.Duplicate, &k.Someday, &k.Subtasks} {
 			b.SetEnabled(false)
@@ -253,6 +259,10 @@ func (m Model) markedKeys(k *keyMap) {
 	}
 	k.Skip.SetEnabled(some(func(t api.Task) bool { _, _, recurring := t.OccurrenceKey(); return recurring && t.CompletedAt == nil }))
 	k.StopRepeat.SetEnabled(some(func(t api.Task) bool { return t.IsSeries() && t.CompletedAt == nil }))
+	checklist := func(t api.Task) bool {
+		return canReopenSubtasks(t) && t.CompletedAt == nil && m.progress[t.ID].Total > 0
+	}
+	k.ReopenSubtasks.SetEnabled(some(checklist))
 	// What the keys do, which the selected task may not say.
 	help := func(b *key.Binding, all bool, yes, no string) {
 		if all {
@@ -262,6 +272,7 @@ func (m Model) markedKeys(k *keyMap) {
 		}
 	}
 	help(&k.Complete, !open, "reopen", "complete")
+	help(&k.ReopenSubtasks, !some(func(t api.Task) bool { return checklist(t) && !t.ReopenSubtasks }), "don't reopen", "reopen subtasks")
 	help(&k.Focus, !some(func(t api.Task) bool { return !m.focusSet[t.ID] }), "unfocus", "focus")
 	help(&k.Evening, !some(func(t api.Task) bool { return !t.Evening }), "not evening", "evening")
 	help(&k.Someday, !some(func(t api.Task) bool { return !isSomeday(t) }), "not someday", "someday")
@@ -269,7 +280,7 @@ func (m Model) markedKeys(k *keyMap) {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat}
+	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks}
 }
 
 type helpSection struct {
@@ -291,7 +302,7 @@ func (k keyMap) fullHelp() []helpSection {
 		marks = []key.Binding{k.Mark, k.MarkDown, k.MarkUp, k.MarkAll}
 	}
 	return []helpSection{
-		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
+		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo, k.Redo}},
 		{"Move around", append([]key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}, marks...)},
 		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
