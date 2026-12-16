@@ -36,6 +36,12 @@ const (
 
 func isPlace(id string) bool { return strings.HasPrefix(id, placePrefix) }
 
+// isByDayPlace reports whether id is a label's or a project's list, which go
+// by day.
+func isByDayPlace(id string) bool {
+	return strings.HasPrefix(id, placeLabel) || strings.HasPrefix(id, placeProject)
+}
+
 // placeView is the place id as a view, or false when its label or project is
 // gone.
 func (m Model) placeView(id string) (api.View, bool) {
@@ -85,10 +91,10 @@ func (m Model) evalPlace(id string, tasks []api.Task) viewResult {
 		}
 	case strings.HasPrefix(id, placeLabel):
 		lid := strings.TrimPrefix(id, placeLabel)
-		res.groups, res.empty = agenda.LabelGroups(tasks, projects, lid), "No open task has @"+m.snap.Labels[lid].Name
+		res.groups, res.empty = agenda.LabelGroups(tasks, lid, m.today()), "No open task has @"+m.snap.Labels[lid].Name
 	case strings.HasPrefix(id, placeProject):
 		p := projects[strings.TrimPrefix(id, placeProject)]
-		res.groups = agenda.ProjectGroups(tasks, p.ID, p.Name, m.snap.Sections)
+		res.groups = agenda.ProjectGroups(tasks, p.ID, m.today())
 		res.empty = "Nothing open in #" + p.Name + ": " + keyName(m.keys.New) + " adds a task here"
 	}
 	res.open = countTasks(res.groups)

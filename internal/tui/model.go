@@ -3,6 +3,7 @@ package tui
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -1278,6 +1279,7 @@ func (m *Model) stepOff(leaving map[string]bool) {
 	if t, ok := m.selected(); !ok || !leaving[t.ID] {
 		return
 	}
+	leaving = m.withFollowers(leaving)
 	start, startID := m.cursor, m.selID
 	for _, dir := range []int{1, -1} {
 		m.cursor = start
@@ -1296,6 +1298,23 @@ func (m *Model) stepOff(leaving map[string]bool) {
 	// Nowhere to go: stay put.
 	m.cursor, m.selID = start, startID
 	m.ensureVisible()
+}
+
+// withFollowers adds to leaving the subtasks that go along: in a list by day,
+// those with no date of their own are under their parent, whatever its day.
+func (m *Model) withFollowers(leaving map[string]bool) map[string]bool {
+	out := maps.Clone(leaving)
+	var parents []api.Task // the tasks the line is nested under
+	for _, l := range m.lines {
+		if l.kind != lineTask || !agenda.IsByDay(l.group) {
+			continue
+		}
+		parents = append(parents[:min(l.depth, len(parents))], l.task)
+		if n := len(parents); n > 1 && out[parents[n-2].ID] && agenda.GoesWithParent(l.task, m.today()) {
+			out[l.task.ID] = true
+		}
+	}
+	return out
 }
 
 func countTasks(gs []agenda.Group) int {

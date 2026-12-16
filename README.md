@@ -383,6 +383,7 @@ server's name.
 
   | Mark          | Meaning                                                          |
   | ------------- | ---------------------------------------------------------------- |
+  | `§ Bills`     | its section, in a [project's list](#more-lists)                  |
   | `⚑ due today` | the [deadline](#deadlines), red once the day has come            |
   | `↯ deep`      | the [energy](#energy) it asks for                                |
   | `☾ evening`   | set for [This Evening](#this-evening), shown outside that group  |
@@ -563,11 +564,16 @@ list, and every task key works.
 | `g o` | **Someday**   | the tasks you've [parked](#someday), by project                    |
 | `g c` | **Completed** | what you finished, newest first, by day; `c` reopens a task        |
 | `g x` | **Trash**     | deleted tasks, the most recently deleted first                     |
-| `g l` | a label       | pick a label, then see its open tasks, by project                  |
-| `g P` | a project     | pick a project, then see its open tasks by section, as in OpenTodo |
+| `g l` | a label       | pick a label, then see its open tasks, by day                      |
+| `g P` | a project     | pick a project, then see its open tasks, by day                    |
 
 - The label and project lists show how many open tasks each one has. Type
   to narrow them, and press `enter` to open one.
+- **A label's or a project's tasks** are in the order of Today and then
+  Upcoming: **Overdue**, **Today** (with those whose deadline has come),
+  **This Evening**, then each later day, however far ahead. Tasks with no date
+  come last. A subtask with no date of its own stays with its parent. If the
+  project has sections in OpenTodo, each task names its own (`§ Bills`).
 - **Adding a task there**: one you add with `q` in a project's or a label's
   list gets that project or label, and one added in Someday is parked there,
   as in OpenTodo. The line under the prompt shows what it gets (`→ #Home`)

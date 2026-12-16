@@ -282,7 +282,7 @@ func (m *Model) stayPut(after api.Task, focus []string) {
 // groupAfter is the group of the current view that t, changed, would be
 // listed in with focus as today's focus, or "" when it would leave the view.
 // from is the group it is in. A task's group depends only on itself and
-// today's focus, so it is worked out for t alone.
+// today's focus, so it is worked out for t alone (but see viewKeys).
 func (m *Model) groupAfter(t api.Task, focus []string, from string) string {
 	if len(m.sub) > 0 {
 		return groupSubOpen // still a subtask of the task shown
