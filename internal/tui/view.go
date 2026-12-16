@@ -214,13 +214,11 @@ func (m Model) renderRow(i, w int) []string {
 		out = []string{sDim.Italic(true).Render(ansi.Truncate(strings.Repeat(" ", 4+m.markWidth())+l.text, w, "…"))}
 	case lineHeader:
 		st := sGroup
-		switch l.group {
-		case "overdue":
+		switch {
+		case agenda.IsOverdue(l.group), l.group == agenda.ViewKey+"earlier":
 			st = sOverdue
-		case agenda.FocusKey:
+		case l.group == agenda.FocusKey:
 			st = sFocusHead
-		case agenda.ViewKey + "earlier":
-			st = sOverdue
 		}
 		out = []string{st.Render(l.text) + "  " + sCount.Render(fmt.Sprint(l.count))}
 	case lineTask:
@@ -309,7 +307,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	}
 	switch {
 	case t.Due == nil:
-	case l.group == "overdue":
+	case agenda.IsOverdue(l.group):
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case l.group == agenda.FocusKey && t.Due.Date < today:
 		// The focus can hold a task of any day: say when it is due.
@@ -333,6 +331,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case agenda.IsViewGroup(l.group):
 		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
+	case agenda.IsByDay(l.group) && agenda.ByDayDate(l.group, now) != t.Due.Date:
+		// Under today for its deadline: say when it is due.
+		when = append(when, sDim.Render(shortDate(t.Due.Date, now)))
 	case l.group == groupSubOpen && t.Due.Date < today:
 		when = append(when, sLate.Render(shortDate(t.Due.Date, now)))
 	case isSubGroup(l.group):
@@ -355,6 +356,12 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 			what = append(what, sProject.Render("#"+p.Name))
 		}
 	}
+	// Nor does it group by section, as it goes by day: each row names its own.
+	if inProject && t.SectionID != nil && m.snap != nil {
+		if sec, ok := m.snap.Sections[*t.SectionID]; ok && sec.Deleted == nil && sec.Name != "" {
+			what = append(what, sProject.Render("§ "+sec.Name))
+		}
+	}
 	if m.snap != nil {
 		for _, id := range t.Labels {
 			if lb, ok := m.snap.Labels[id]; ok {
@@ -372,7 +379,7 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 	if e := energyOf(t); e != "" {
 		what = append(what, energyMark(e))
 	}
-	if t.Evening && l.group != "evening" {
+	if t.Evening && !agenda.IsEvening(l.group) {
 		what = append(what, sDim.Render("☾ evening")) // This Evening names it
 	}
 	if isSomeday(t) && !strings.HasPrefix(l.group, agenda.SomedayKey) { // Someday names it

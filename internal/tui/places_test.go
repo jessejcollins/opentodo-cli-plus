@@ -176,6 +176,90 @@ func TestLabelAndProjectPlaces(t *testing.T) {
 	}
 }
 
+// A label's and a project's tasks go by day, as in Today and Upcoming, and the
+// selection stays in place when one moves to another day.
+func TestLabelAndProjectListsGoByDay(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted) // today is Wednesday, Dec 2
+		headers := func() string {
+			var out []string
+			for _, l := range h.model().lines {
+				if l.kind == lineHeader {
+					out = append(out, l.text)
+				}
+			}
+			return strings.Join(out, " | ")
+		}
+		check := func(when, want string) {
+			t.Helper()
+			if got := headers(); got != want {
+				t.Errorf("encrypted=%v: %s: groups %q, want %q\n%s", encrypted, when, got, want, h.screen())
+			}
+		}
+		id, _ := h.srv.TaskByTitle("Renew passport")
+		h.srv.SetTaskField(id, "deadline", "2026-12-02")
+		home, _ := h.serverTask("Pay rent")["project_id"].(string)
+		rent, _ := h.srv.TaskByTitle("Pay rent")
+		h.srv.SetTaskField(rent, "section_id", h.srv.AddSection("Monthly", home))
+		h.key("ctrl+r", "gP", "home", "enter")
+		check("#Home", "Overdue | Today · Wed Dec 2 | Sat Dec 12")
+		if row := h.rowOf("Pay rent"); !strings.Contains(row, "Nov 30") || !strings.Contains(row, "§ Monthly") {
+			t.Errorf("encrypted=%v: the overdue row lacks its date or section:\n%s", encrypted, row)
+		}
+		if row := h.rowOf("Renew passport"); !strings.Contains(row, "Dec 7") {
+			t.Errorf("encrypted=%v: on today for its deadline, the row lacks its due date:\n%s", encrypted, row)
+		}
+		if row := h.rowOf("Plan the trip"); strings.Contains(row, "Dec 12") {
+			t.Errorf("encrypted=%v: the row repeats the group's day:\n%s", encrypted, row)
+		}
+		// The undated subtask is on its parent's day, under it.
+		if l := h.line("Book flights"); l.depth != 1 || l.group != "project:2026-12-12" {
+			t.Errorf("encrypted=%v: Book flights at depth %d in %q", encrypted, l.depth, l.group)
+		}
+
+		// The trip moves to tomorrow with its undated subtask, and the
+		// selection goes to what stays.
+		h.selectTask("Plan the trip")
+		h.key("t")
+		check("after t", "Overdue | Today · Wed Dec 2 | Tomorrow · Thu Dec 3 | Sat Dec 12")
+		if g := h.groupOf("Book flights"); g != "project:2026-12-03" {
+			t.Errorf("encrypted=%v: Book flights is in %q after its parent moved", encrypted, g)
+		}
+		if got := h.selectedTitle(); got != "Book a hotel" {
+			t.Errorf("encrypted=%v: selected %q after t, want Book a hotel", encrypted, got)
+		}
+		h.key("ctrl+z")
+		check("after undo", "Overdue | Today · Wed Dec 2 | Sat Dec 12")
+
+		// Changing an undated subtask in place keeps it selected.
+		h.selectTask("Book flights")
+		h.key("E")
+		if got := h.selectedTitle(); got != "Book flights" {
+			t.Errorf("encrypted=%v: selected %q after E on Book flights", encrypted, got)
+		}
+
+		// Parked tasks go to the end, and the selection stays up here.
+		h.selectTask("Pay rent")
+		h.key("n")
+		check("after n", "Today · Wed Dec 2 | Sat Dec 12 | No date")
+		if got := h.selectedTitle(); got != "Renew passport" {
+			t.Errorf("encrypted=%v: selected %q after n, want Renew passport", encrypted, got)
+		}
+
+		h.key("gl", "err", "enter")
+		check("@errands", "Today · Wed Dec 2")
+		h.selectTask("Buy milk")
+		h.key("E")
+		check("after E", "Today · Wed Dec 2 | This Evening")
+		if row := h.rowOf("Buy milk"); strings.Contains(row, "☾ evening") || strings.Contains(row, "Dec 2") {
+			t.Errorf("encrypted=%v: the row says what its group does:\n%s", encrypted, row)
+		}
+		if got := h.selectedTitle(); got != "Water the plants" {
+			t.Errorf("encrypted=%v: selected %q after E, want Water the plants", encrypted, got)
+		}
+	}
+}
+
 // Adding in a label's, a project's or the Someday list says what the new task
 // gets from it, before anything is typed and as long as it applies.
 func TestAddingSaysWhatTheListGives(t *testing.T) {

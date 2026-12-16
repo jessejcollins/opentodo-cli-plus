@@ -42,6 +42,10 @@ func (m *Model) setSomeday(t api.Task, park bool) tea.Cmd {
 		// the subtask view, which can list it there.
 		if !m.searchOn && !m.viewOn && len(m.sub) == 0 {
 			m.leave(map[string]bool{t.ID: true})
+		} else if m.viewOn && isByDayPlace(m.viewID) {
+			after, start := t, "someday"
+			after.Due, after.Start, after.Evening = nil, &start, false
+			m.stayPut(after, m.focus)
 		}
 	}
 	st := m.st

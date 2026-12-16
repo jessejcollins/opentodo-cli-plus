@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -196,6 +197,21 @@ func (m *Model) viewKeys(t api.Task) []string {
 		return nil
 	}
 	var keys []string
+	if isByDayPlace(v.ID) {
+		// A subtask with no date goes by its parent's, so t's group takes
+		// the whole list to work out.
+		tasks := slices.Clone(agenda.WithoutKept(m.snap.Tasks))
+		same := func(x api.Task) bool { return x.ID == t.ID }
+		if i := slices.IndexFunc(tasks, same); i >= 0 {
+			tasks[i] = t
+		}
+		for _, g := range m.evalPlace(v.ID, tasks).groups {
+			if slices.ContainsFunc(g.Tasks, same) {
+				keys = append(keys, g.Key)
+			}
+		}
+		return keys
+	}
 	for _, g := range m.evalView(v, []api.Task{t}, m.filterEnv()).groups {
 		keys = append(keys, g.Key)
 	}

@@ -35,45 +35,6 @@ func TestAnytimeAndSomeday(t *testing.T) {
 	}
 }
 
-func TestProjectGroupsBySection(t *testing.T) {
-	sections := map[string]api.Section{
-		"s2":   {ID: "s2", Name: "Later", ProjectID: "p1", Position: 2},
-		"s1":   {ID: "s1", Name: "Now", ProjectID: "p1", Position: 1},
-		"gone": {ID: "gone", Name: "Gone", ProjectID: "p1", Deleted: ptr(int64(1))},
-	}
-	in := func(sec string, pos float64) func(*api.Task) {
-		return func(t *api.Task) {
-			t.ProjectID, t.Position = ptr("p1"), pos
-			if sec != "" {
-				t.SectionID = ptr(sec)
-			}
-		}
-	}
-	tasks := []api.Task{
-		task("later", "", in("s2", 1)),
-		task("now-b", "", in("s1", 2)),
-		task("now-a", "", in("s1", 1)),
-		task("loose", "", in("", 1)),
-		task("in-gone", "", in("gone", 2)),
-		task("sub", "", func(t *api.Task) { in("", 0)(t); t.ParentID = ptr("now-a") }),
-		task("elsewhere", "", nil),
-		task("done", "", func(t *api.Task) { in("", 3)(t); t.CompletedAt = ptr(int64(1)) }),
-	}
-	gs := ProjectGroups(tasks, "p1", "Home", sections)
-	var got [][]string
-	for _, g := range gs {
-		got = append(got, append([]string{g.Title}, ids(g)...))
-	}
-	want := [][]string{{"No section", "loose", "in-gone"}, {"Now", "now-a", "sub", "now-b"}, {"Later", "later"}}
-	if !slices.EqualFunc(got, want, slices.Equal) {
-		t.Errorf("groups = %v, want %v", got, want)
-	}
-	// With no sections, the one group is the project's.
-	if gs := ProjectGroups([]api.Task{task("loose", "", in("", 1))}, "p1", "Home", nil); len(gs) != 1 || gs[0].Title != "Home" {
-		t.Errorf("groups = %+v", gs)
-	}
-}
-
 func TestCompletedByDay(t *testing.T) {
 	today := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
 	at := func(d time.Time) func(*api.Task) {
