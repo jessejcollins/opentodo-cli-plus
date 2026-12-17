@@ -44,7 +44,7 @@ func (m *Model) setSomeday(t api.Task, park bool) tea.Cmd {
 			m.leave(map[string]bool{t.ID: true})
 		} else if m.viewOn && isByDayPlace(m.viewID) {
 			after, start := t, "someday"
-			after.Due, after.Start, after.Evening = nil, &start, false
+			after.Due, after.Start, after.Evening, after.Recurrence = nil, &start, false, nil
 			m.stayPut(after, m.focus)
 		}
 	}

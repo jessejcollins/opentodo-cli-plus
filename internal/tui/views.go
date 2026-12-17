@@ -226,6 +226,8 @@ func (m Model) renderViewPicker(w int) string {
 	switch m.pickKind {
 	case pickLabels:
 		title, none = "@ Labels  ", "no label matches"
+	case pickBuiltIn:
+		title = "▤ Built-in views  "
 	case pickProjects:
 		title, none = "# Projects  ", "no project matches"
 	}

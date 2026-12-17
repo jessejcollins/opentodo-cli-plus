@@ -18,6 +18,7 @@ type keyMap struct {
 	// only label what can follow it.
 	Go, GoInbox, GoToday, GoUpcoming, GoViews, GoSettings            key.Binding
 	GoAnytime, GoSomeday, GoCompleted, GoLabels, GoProjects, GoTrash key.Binding
+	GoBuiltIn                                                        key.Binding
 	// Restore is r in the Trash.
 	Restore key.Binding
 
@@ -76,6 +77,7 @@ func newKeyMap() keyMap {
 		GoProjects:  key.NewBinding(key.WithKeys("P"), key.WithHelp("gP", "a project…")),
 		GoTrash:     key.NewBinding(key.WithKeys("x"), key.WithHelp("gx", "Trash")),
 		GoViews:     key.NewBinding(key.WithKeys("v"), key.WithHelp("gv", "saved views")),
+		GoBuiltIn:   key.NewBinding(key.WithKeys("V"), key.WithHelp("gV", "built-in views")),
 		Restore:     key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "restore")),
 		GoSettings:  key.NewBinding(key.WithKeys("s"), key.WithHelp("gs ,", "settings")),
 
@@ -292,7 +294,7 @@ type helpSection struct {
 // name them. (g s, for the settings, is in the ? list's View column.)
 func (k keyMap) goPlaces() []key.Binding {
 	return []key.Binding{k.GoInbox, k.GoToday, k.GoUpcoming, k.GoAnytime, k.GoSomeday, k.GoCompleted, k.GoTrash,
-		k.GoLabels, k.GoProjects, k.GoViews}
+		k.GoLabels, k.GoProjects, k.GoViews, k.GoBuiltIn}
 }
 
 // fullHelp is the ? overlay; goPlaces follow it.

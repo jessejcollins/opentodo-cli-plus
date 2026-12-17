@@ -12,8 +12,8 @@ import (
 // Someday, Completed, the Trash, a label's tasks and a project's tasks.
 
 // Group keys of the places. Anytime's and Someday's groups add the
-// project's id after the colon, and Completed's the day. A label's and a
-// project's add what ByDay does.
+// project's id after the colon, and Completed's the day. A label's, a
+// project's and a built-in view's add what ByDay does.
 const (
 	AnytimeKey   = "anytime:"
 	SomedayKey   = "someday:"
@@ -21,6 +21,8 @@ const (
 	ProjectKey   = "project:"
 	CompletedKey = "done:"
 	TrashKey     = "trash"
+	BuiltInKey   = "builtin:" // one of otclip's own views, by day
+	UndatedKey   = "undated:" // its view of the tasks with no due date, by project
 )
 
 // IsSomeday reports whether t is parked in Someday.
@@ -41,7 +43,7 @@ func Anytime(tasks []api.Task, projects map[string]api.Project, meID string) []G
 			in = append(in, t)
 		}
 	}
-	return byProject(in, projects, AnytimeKey)
+	return ByProject(in, projects, AnytimeKey)
 }
 
 // Someday is the open tasks parked in Someday, grouped by project.
@@ -52,7 +54,7 @@ func Someday(tasks []api.Task, projects map[string]api.Project, meID string) []G
 			in = append(in, t)
 		}
 	}
-	return byProject(in, projects, SomedayKey)
+	return ByProject(in, projects, SomedayKey)
 }
 
 // LabelGroups is the open tasks with the label labelID, by day as ByDay
@@ -78,10 +80,10 @@ func ProjectGroups(tasks []api.Task, projectID string, today time.Time) []Group 
 	return ByDay(in, today, ProjectKey)
 }
 
-// byProject groups tasks by project: those in no project first, as the
+// ByProject groups tasks by project: those in no project first, as the
 // Inbox, then each project in the sidebar's order. Within a group, tasks
 // keep OpenTodo's manual order. Empty groups are left out.
-func byProject(tasks []api.Task, projects map[string]api.Project, prefix string) []Group {
+func ByProject(tasks []api.Task, projects map[string]api.Project, prefix string) []Group {
 	by := map[string][]api.Task{}
 	for _, t := range tasks {
 		pid := ptrText(t.ProjectID)

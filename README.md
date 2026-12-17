@@ -49,7 +49,8 @@ down new tasks, all without reaching for the mouse.
 - **Search** with `/` by name, `@label` or `#project`, even for tasks that
   aren't in any list.
 - **Saved views** from OpenTodo open with `g v`, laid out the way you set
-  them up.
+  them up. **Built-in views** open with `g V`: by priority, by energy,
+  repeating tasks and more, with nothing to set up.
 - **Subtasks**, **labels**, **notes**, **deadlines**, **estimates**,
   **energy levels** and **This Evening**: all there, all a key away.
 
@@ -117,6 +118,7 @@ down new tasks, all without reaching for the mouse.
   - [Several tasks at once](#several-tasks-at-once)
   - [Searching](#searching)
   - [Saved views](#saved-views)
+  - [Built-in views](#built-in-views)
   - [Moving to a date and time](#moving-to-a-date-and-time)
   - [Moving to a project](#moving-to-a-project)
   - [Labels](#labels)
@@ -444,6 +446,7 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | `g x`               | go to the [Trash](#more-lists), where `r` restores a task          |
 | `g l` / `g P`       | pick a label or a project, and see [its open tasks](#more-lists)   |
 | `g v`               | open a [saved view](#saved-views)                                  |
+| `g V`               | open a [built-in view](#built-in-views)                            |
 | `g g` / `G`         | first / last task (also `home` / `end`)                            |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                       |
 | `tab` / `shift+tab` | next / previous list: Inbox, Today, Upcoming                       |
@@ -925,6 +928,32 @@ section you no longer have, a note above the tasks says so
   and time), set [`week_start`](#configuration) to match.
 
 </details>
+
+### Built-in views
+
+Press `g` then `V` (`Shift+V`) for views that otclip brings itself. They open,
+and work, like [saved views](#saved-views), but they exist only in otclip:
+nothing is added to your OpenTodo account.
+
+| View                                  | What it shows                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| **Priority 1** to **Priority 3**      | tasks with that priority                                                   |
+| **Priority 4 (no priority)**          | tasks with no priority set                                                 |
+| **Energy: deep**, **medium**, **low** | tasks that ask for that much [energy](#energy)                             |
+| **No energy**                         | tasks with no energy level                                                 |
+| **No due date**                       | tasks with no due date, also those in [Someday](#someday)                  |
+| **Repeating**                         | [repeating tasks](#repeating-tasks), habits included                       |
+| **Not repeating**                     | all the others                                                             |
+| **Subtasks reopen on repeat**         | repeating tasks whose subtasks [open again](#reopening-subtasks) each time |
+| **Subtasks stay done on repeat**      | repeating tasks with subtasks that don't                                   |
+
+- They list open tasks only, without subtasks, in the order of Today and
+  then Upcoming, as [a label's or a project's list](#more-lists) does. **No
+  due date** goes by project.
+- Habits aren't in **Subtasks stay done on repeat**, because OpenTodo doesn't
+  offer them the setting.
+- The last two are a quick way to check that setting: `o` on a task changes
+  it, and the task moves from one view to the other.
 
 ### Moving to a date and time
 

@@ -98,35 +98,38 @@ func deadlineCome(t api.Task, day string) bool {
 }
 
 // byDayGroup is what ByDay added to the prefix of key, or false when key
-// isn't one of a label's or a project's groups.
+// isn't a group of one of the lists it makes.
 func byDayGroup(key string) (string, bool) {
-	if g, ok := strings.CutPrefix(key, LabelKey); ok {
-		return g, true
+	for _, prefix := range []string{LabelKey, ProjectKey, BuiltInKey} {
+		if g, ok := strings.CutPrefix(key, prefix); ok {
+			return g, true
+		}
 	}
-	return strings.CutPrefix(key, ProjectKey)
+	return "", false
 }
 
-// IsByDay reports whether key is a group of a label's or a project's list.
+// IsByDay reports whether key is a group of a list ByDay makes: a
+// label's, a project's or a built-in view's.
 func IsByDay(key string) bool {
 	_, ok := byDayGroup(key)
 	return ok
 }
 
-// IsOverdue reports whether key is an overdue group, in Today or in a
-// label's or a project's list.
+// IsOverdue reports whether key is an overdue group, in Today or in
+// a list ByDay makes.
 func IsOverdue(key string) bool {
 	g, ok := byDayGroup(key)
 	return key == "overdue" || ok && g == byDayOverdue
 }
 
-// IsEvening reports whether key is a This Evening group, in Today or in a
-// label's or a project's list.
+// IsEvening reports whether key is a This Evening group, in Today or in
+// a list ByDay makes.
 func IsEvening(key string) bool {
 	g, ok := byDayGroup(key)
 	return key == "evening" || ok && g == byDayEvening
 }
 
-// ByDayDate is the day a group of a label's or a project's list stands for:
+// ByDayDate is the day a group of a list ByDay makes stands for:
 // today for This Evening, and "" for the groups that aren't one day's.
 func ByDayDate(key string, today time.Time) string {
 	switch g, ok := byDayGroup(key); {
