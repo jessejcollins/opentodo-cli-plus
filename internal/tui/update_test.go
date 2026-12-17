@@ -73,3 +73,69 @@ func TestUpdateNoticeLeavesWarningsAlone(t *testing.T) {
 		t.Errorf("warning and update notice:\n%s", s)
 	}
 }
+
+func offering(t *testing.T, ui Options) *harness {
+	t.Helper()
+	ui.Version, ui.OfferUpdate = "0.0.5", true
+	ui.CheckUpdate = func(context.Context) (string, error) { return "0.0.6", nil }
+	h := newHarnessWith(t, false, fakeserver.Options{}, ui)
+	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	return h
+}
+
+func TestNewerVersionIsOffered(t *testing.T) {
+	h := offering(t, Options{})
+	s := h.screen()
+	if !strings.Contains(s, "otclip 0.0.6 is available (this is 0.0.5). Update now?") ||
+		!strings.Contains(s, "update and restart otclip") || !h.listed("Pay rent") {
+		t.Fatalf("no offer:\n%s", s)
+	}
+	// y quits, and says what to install.
+	m, cmd := h.m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if cmd == nil {
+		t.Fatal("y didn't quit")
+	}
+	if _, quit := cmd().(tea.QuitMsg); !quit {
+		t.Fatal("y didn't quit")
+	}
+	if got := m.(Model).UpdateTo(); got != "0.0.6" {
+		t.Errorf("UpdateTo is %q", got)
+	}
+}
+
+func TestUpdateOfferDeclined(t *testing.T) {
+	h := offering(t, Options{})
+	h.key("n")
+	m := h.model()
+	if m.mode != modeNormal || m.UpdateTo() != "" {
+		t.Fatalf("mode %v, UpdateTo %q", m.mode, m.UpdateTo())
+	}
+	s := h.screen()
+	if !strings.Contains(s, "otclip update") || !strings.Contains(s, "↑ 0.0.6 available") {
+		t.Errorf("declining doesn't say how to update later:\n%s", s)
+	}
+	// It is offered once.
+	h.send(clearStatusMsg{seq: h.model().statusSeq})
+	if h.model().mode != modeNormal {
+		t.Error("offered again")
+	}
+}
+
+func TestUpdateOfferWaitsForAWarning(t *testing.T) {
+	h := offering(t, Options{Warnings: []string{"config is readable by others"}})
+	if s := h.screen(); !strings.Contains(s, "config is readable by others") || strings.Contains(s, "Update now?") {
+		t.Fatalf("the offer pushed the warning aside:\n%s", s)
+	}
+	h.send(clearStatusMsg{seq: h.model().statusSeq})
+	if s := h.screen(); !strings.Contains(s, "Update now?") {
+		t.Errorf("not offered once the warning cleared:\n%s", s)
+	}
+}
+
+func TestNoOfferWhenItCantUpdate(t *testing.T) {
+	h := newHarnessWith(t, false, fakeserver.Options{}, Options{Version: "0.0.5",
+		CheckUpdate: func(context.Context) (string, error) { return "0.0.6", nil }})
+	if s := h.screen(); strings.Contains(s, "Update now?") || h.model().mode != modeNormal {
+		t.Errorf("offered without OfferUpdate:\n%s", s)
+	}
+}

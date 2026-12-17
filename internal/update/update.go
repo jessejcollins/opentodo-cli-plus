@@ -1,5 +1,6 @@
-// Package update asks GitHub whether a newer otclip has been released. It
-// sends nothing about the user: one GET for the project's latest release.
+// Package update asks GitHub whether a newer otclip has been released, and
+// installs it when the user says so. It sends nothing about the user: a GET
+// for the project's latest release, and for the release's files.
 package update
 
 import (
