@@ -145,7 +145,7 @@ down new tasks, all without reaching for the mouse.
 ### What you need
 
 - **An OpenTodo server and an account on it.** otclip is developed against
-  OpenTodo v1.21.
+  OpenTodo v1.22.
 - **An API token** for that account. [Getting started](#connect-to-your-opentodo)
   shows you how to create one.
 - **A terminal with Unicode symbols and color.** Nearly every modern
