@@ -322,7 +322,7 @@ func TestAddingSaysWhatTheListGives(t *testing.T) {
 func TestGoPlacesAreListed(t *testing.T) {
 	h := newHarness(t, false)
 	h.key("?")
-	for _, want := range []string{"g  go to…", "gn  Anytime", "go  Someday", "gc  Completed", "gx  Trash", "gl  a label…", "gP  a project…", "gv  saved views"} {
+	for _, want := range []string{"g  go to…", "gn  Anytime", "go  Someday", "gc  Completed", "gx  Trash", "gl  a label…", "gP  a project…", "gv  saved views", "gV  built-in views"} {
 		if s := h.screen(); !strings.Contains(s, want) {
 			t.Errorf("? lacks %q:\n%s", want, s)
 		}

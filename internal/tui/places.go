@@ -16,8 +16,9 @@ import (
 
 // Places: g n, g o, g c, g x, g l and g P open OpenTodo's other built-in
 // lists (Anytime, Someday, Completed, the Trash, a label's tasks and a
-// project's tasks) in place of the list, the way a saved view opens: esc goes
-// back. Each is shown as a view whose id starts with placePrefix.
+// project's tasks), and g V otclip's own views (builtin.go), in place of the
+// list, the way a saved view opens: esc goes back. Each is shown as a view
+// whose id starts with placePrefix.
 const (
 	placePrefix    = "place:"
 	placeAnytime   = placePrefix + "anytime"
@@ -26,19 +27,24 @@ const (
 	placeTrash     = placePrefix + "trash"
 	placeLabel     = placePrefix + "label:"   // then the label's id
 	placeProject   = placePrefix + "project:" // then the project's id
+	placeBuiltIn   = placePrefix + "view:"    // then the built-in view's id
 )
 
 // Kinds of the place pickers (pickKind); "" is the saved views'.
 const (
 	pickLabels   = "labels"
 	pickProjects = "projects"
+	pickBuiltIn  = "builtin"
 )
 
 func isPlace(id string) bool { return strings.HasPrefix(id, placePrefix) }
 
-// isByDayPlace reports whether id is a label's or a project's list, which go
-// by day.
+// isByDayPlace reports whether id is a list that goes by day: a label's, a
+// project's and most built-in views.
 func isByDayPlace(id string) bool {
+	if v, ok := builtInByID(id); ok {
+		return !v.byProject
+	}
 	return strings.HasPrefix(id, placeLabel) || strings.HasPrefix(id, placeProject)
 }
 
@@ -68,7 +74,11 @@ func (m Model) placeView(id string) (api.View, bool) {
 		}
 		name = "#" + p.Name
 	default:
-		return api.View{}, false
+		v, ok := builtInByID(id)
+		if !ok {
+			return api.View{}, false
+		}
+		name = v.name
 	}
 	return api.View{ID: id, Name: name}, true
 }
@@ -96,6 +106,10 @@ func (m Model) evalPlace(id string, tasks []api.Task) viewResult {
 		p := projects[strings.TrimPrefix(id, placeProject)]
 		res.groups = agenda.ProjectGroups(tasks, p.ID, m.today())
 		res.empty = "Nothing open in #" + p.Name + ": " + keyName(m.keys.New) + " adds a task here"
+	default:
+		if v, ok := builtInByID(id); ok {
+			res.groups = m.evalBuiltIn(v, tasks)
+		}
 	}
 	res.open = countTasks(res.groups)
 	return res

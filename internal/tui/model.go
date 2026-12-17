@@ -209,7 +209,7 @@ type Model struct {
 	target     api.Task
 	targets    []api.Task // every task a prompt is about, target first
 	picks      []pick     // projects offered by m, or labels by L
-	pickKind   string     // what the view picker offers: saved views (""), labels or projects
+	pickKind   string     // what the view picker offers: saved views (""), built-in ones, labels or projects
 	pickSel    int
 	preview    *previewState
 	previewSeq int
@@ -1082,6 +1082,8 @@ func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openPlacePicker(pickProjects)
 	case key.Matches(msg, k.GoViews):
 		return m, m.openViewPicker()
+	case key.Matches(msg, k.GoBuiltIn):
+		return m, m.openBuiltInPicker()
 	case key.Matches(msg, k.GoSettings):
 		return m, m.openSettings()
 	default:
