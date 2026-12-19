@@ -46,8 +46,9 @@ type Config struct {
 	// WeekStart is the first day of the week, for a saved view's "this
 	// week": "mon" (the default), "sun" or "sat", as set in OpenTodo.
 	WeekStart string `toml:"week_start,omitempty"`
-	// UpdateCheck asks GitHub at startup whether a newer otclip is out
-	// (default true). The check sends nothing about you or your tasks.
+	// UpdateCheck asks GitHub at startup, and when ? opens, whether a newer
+	// otclip is out (default true). The check sends nothing about you or
+	// your tasks.
 	UpdateCheck *bool `toml:"update_check,omitempty"`
 	// SelfUpdate offers to install a newer release when the check finds one
 	// (default true); false only says it is out. The settings screen writes
