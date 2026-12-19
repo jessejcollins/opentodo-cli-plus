@@ -41,6 +41,7 @@ type Server struct {
 	nextID   int
 	scope    string
 	keepOpen bool
+	today    string // the server's local date, as the dates ahead count from
 	// review is the personal review row's registers (today's focus), written
 	// through sync with last-writer-wins on (ts, device).
 	review  map[string]register
@@ -96,6 +97,7 @@ func New(opt Options) (*Server, error) {
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
+	s.today = opt.Today.Format(time.DateOnly)
 	if opt.Passphrase != "" {
 		key := make([]byte, e2ee.KeySize)
 		for i := range key {
@@ -474,6 +476,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 201, t)
 	case len(parts) == 2 && parts[0] == "tasks":
 		s.taskRoute(w, r, parts[1], body)
+	case len(parts) == 3 && parts[0] == "tasks" && parts[2] == "occurrences" && r.Method == http.MethodGet:
+		s.datesAhead(w, r, parts[1])
 	case len(parts) >= 4 && parts[0] == "tasks" && parts[2] == "occurrences":
 		s.occurrenceRoute(w, r, parts[1], parts[3], parts[4:], body)
 	default:
@@ -612,25 +616,104 @@ func (s *Server) record0(t map[string]any, date string) map[string]any {
 	return rec
 }
 
-func (s *Server) advance(t map[string]any) {
-	due := t["due"].(map[string]any)
-	d, _ := time.Parse(time.DateOnly, due["date"].(string))
-	switch t["recurrence"] {
-	case "every week":
-		d = d.AddDate(0, 0, 7)
-	case "every weekday":
+// following is the date after d that rule repeats on. The fake knows a few
+// rules: every week, every weekday, every N days; any other is every day.
+func following(rule any, d time.Time) time.Time {
+	r, _ := rule.(string)
+	r = strings.TrimSuffix(r, " after completion")
+	var n int
+	switch {
+	case r == "every week":
+		return d.AddDate(0, 0, 7)
+	case r == "every weekday":
 		d = d.AddDate(0, 0, 1)
 		for d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
 			d = d.AddDate(0, 0, 1)
 		}
-	default:
-		d = d.AddDate(0, 0, 1)
+		return d
+	case func() bool { _, err := fmt.Sscanf(r, "every %d days", &n); return err == nil && n > 0 }():
+		return d.AddDate(0, 0, n)
 	}
+	return d.AddDate(0, 0, 1)
+}
+
+func (s *Server) advance(t map[string]any) {
+	due := t["due"].(map[string]any)
+	d, _ := time.Parse(time.DateOnly, due["date"].(string))
+	d = following(t["recurrence"], d)
 	nd := map[string]any{"date": d.Format(time.DateOnly)}
 	if v, ok := due["time"]; ok {
 		nd["time"] = v
 	}
 	t["due"] = nd
+}
+
+// datesAhead answers GET /tasks/{id}/occurrences as OpenTodo does: the
+// current occurrence, then the dates after it that the series repeats on,
+// none before today; a date with a record is listed with its state instead.
+func (s *Server) datesAhead(w http.ResponseWriter, r *http.Request, id string) {
+	t, ok := s.tasks[id]
+	if !ok || t["deleted_at"] != nil {
+		fail(w, 404, "not_found", "no such task")
+		return
+	}
+	due, _ := t["due"].(map[string]any)
+	if t["recurrence"] == nil || t["completed_at"] != nil || due == nil {
+		fail(w, 400, "not_recurring", "not a recurring task")
+		return
+	}
+	from, to := cmp.Or(r.URL.Query().Get("from"), s.today), r.URL.Query().Get("to")
+	f, err1 := time.Parse(time.DateOnly, from)
+	if to == "" {
+		to = f.AddDate(0, 0, 30).Format(time.DateOnly)
+	}
+	e, err2 := time.Parse(time.DateOnly, to)
+	if err1 != nil || err2 != nil || e.Before(f) || e.Sub(f) > 366*24*time.Hour {
+		fail(w, 400, "invalid_input", "from and to are dates, at most 366 days apart")
+		return
+	}
+	records := map[string]map[string]any{}
+	for _, rid := range s.order {
+		if rec := s.tasks[rid]; rec["series_id"] == id && rec["deleted_at"] == nil {
+			records[rec["occurrence_date"].(string)] = rec
+		}
+	}
+	out := []any{}
+	add := func(date, state string) {
+		o := map[string]any{"date": date, "state": state, "series_id": id}
+		if v, ok := due["time"]; ok {
+			o["time"] = v
+		}
+		if rec := records[date]; rec != nil {
+			o["record_id"] = rec["id"]
+			switch {
+			case rec["skipped"] == true:
+				o["state"] = "skipped"
+			case rec["completed_at"] != nil:
+				o["state"] = "done"
+			default:
+				o["state"] = "open"
+			}
+		}
+		out = append(out, o)
+	}
+	cur, _ := due["date"].(string)
+	if cur >= from && cur <= to {
+		add(cur, "current")
+	}
+	d, _ := time.Parse(time.DateOnly, cur)
+	for n := 0; n < 31; {
+		d = following(t["recurrence"], d)
+		date := d.Format(time.DateOnly)
+		if date > to {
+			break
+		}
+		if date >= from && date >= s.today {
+			add(date, "projected")
+			n++
+		}
+	}
+	writeJSON(w, 200, map[string]any{"series_id": id, "rule": t["recurrence"], "capped": false, "occurrences": out})
 }
 
 func (s *Server) occurrenceRoute(w http.ResponseWriter, r *http.Request, id, date string, rest []string, body map[string]any) {
