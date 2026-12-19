@@ -358,7 +358,11 @@ type moveResolvedMsg struct {
 }
 
 // moveAll reschedules every task of ts as w asks.
-func (m *Model) moveAll(ts []api.Task, w agenda.When) tea.Cmd {
+func (m *Model) moveAll(ts []api.Task, w agenda.When) tea.Cmd { return m.moveAllUnless(ts, w, nil) }
+
+// moveAllUnless is moveAll, but for the tasks refuse gives a reason not to
+// move: it is said instead.
+func (m *Model) moveAllUnless(ts []api.Task, w agenda.When, refuse func(t api.Task) string) tea.Cmd {
 	to := ""
 	if w.Date != "" {
 		to = agenda.DayTitle(w.Date, m.today())
@@ -376,7 +380,14 @@ func (m *Model) moveAll(ts []api.Task, w agenda.When) tea.Cmd {
 	case w.NoTime:
 		to = "no time"
 	}
-	return m.forEach(ts, "Moved %s to "+to, "move", func(t api.Task) tea.Cmd { return m.moveTo(t, w) })
+	return m.forEach(ts, "Moved %s to "+to, "move", func(t api.Task) tea.Cmd {
+		if refuse != nil {
+			if why := refuse(t); why != "" {
+				return m.flash(why, true)
+			}
+		}
+		return m.moveTo(t, w)
+	})
 }
 
 func (m *Model) skip(t api.Task) tea.Cmd {

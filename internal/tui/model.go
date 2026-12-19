@@ -209,6 +209,11 @@ type Model struct {
 	// be free; updateTo is the version the user chose to update to.
 	offerUpdate bool
 	updateTo    string
+	// datesAhead is what OpenTodo said of when series repeat next, by
+	// repeatKey, and datesAsked what it is being asked (see repeats.go).
+	datesAhead map[string]nextRepeat
+	datesAsked map[string]bool
+
 	// selfUpdate is the Self-update setting; updateAsked is set once the
 	// offer has been made, so that each release is offered once.
 	selfUpdate, updateAsked bool
@@ -291,6 +296,9 @@ func New(opt Options) Model {
 		height:  24,
 		loading: true,
 		loadGen: 1, // Init's load
+
+		datesAhead: map[string]nextRepeat{},
+		datesAsked: map[string]bool{},
 
 		accessible: opt.Accessibility,
 		selfUpdate: !opt.NoSelfUpdate,
@@ -458,8 +466,20 @@ func (m *Model) flash(msg string, isErr bool) tea.Cmd {
 
 func (m *Model) today() time.Time { return m.opt.Now() }
 
-// Update handles messages.
+// Update handles messages, and then asks when the selected task repeats
+// next if the bar needs to know.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if mm, ok := next.(Model); ok {
+		if ask := mm.askSelectedRepeat(); ask != nil {
+			return mm, tea.Batch(cmd, ask)
+		}
+		return mm, cmd
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -502,6 +522,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.snap.Views, msg.snap.Sections, msg.snap.ViewsErr = m.snap.Views, m.snap.Sections, nil
 		}
 		m.snap = msg.snap
+		m.forgetFailedRepeats()
 		if m.inflight == 0 {
 			clear(m.pending)
 			m.focusOverride, m.hasOverride = nil, false
@@ -579,6 +600,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.flash(msg.err.Error(), true)
 		}
 		return m, m.moveAll(msg.tasks, msg.when)
+
+	case datesAheadMsg:
+		return m, m.gotDatesAhead(msg)
 
 	case updateMsg:
 		if msg.version == m.newVersion {
@@ -824,9 +848,9 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
 		return m, m.flash("Subtasks stay in their parent’s project; "+keyName(k.Back)+" goes back to move it", false)
 	case key.Matches(msg, k.Tomorrow):
-		return m, m.moveAll(ts, agenda.When{Date: m.today().AddDate(0, 0, 1).Format(time.DateOnly)})
+		return m, m.moveByKey(ts, m.today().AddDate(0, 0, 1).Format(time.DateOnly))
 	case key.Matches(msg, k.Today):
-		return m, m.moveAll(ts, agenda.When{Date: m.today().Format(time.DateOnly)})
+		return m, m.moveByKey(ts, m.today().Format(time.DateOnly))
 	case key.Matches(msg, k.Skip):
 		return m, m.forEach(ts, "Skipped %s", "skip", m.skip)
 	case key.Matches(msg, k.StopRepeat):

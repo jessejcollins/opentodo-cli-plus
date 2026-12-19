@@ -367,7 +367,7 @@ func TestRedo(t *testing.T) {
 		}{
 			"complete":  {"Buy milk", []string{"c"}},
 			"tomorrow":  {"Buy milk", []string{"t"}},
-			"series":    {"Standup notes", []string{"t"}},
+			"series":    {"Standup notes", []string{"s", "fri", "enter"}}, // t: it repeats tomorrow anyway
 			"occurred":  {"Water the plants", []string{"c"}},
 			"skip":      {"Water the plants", []string{"K"}},
 			"repeat":    {"Standup notes", []string{"R"}},

@@ -179,8 +179,10 @@ func (m Model) activeKeys() keyMap {
 			due = t.Due.Date
 		}
 		now := m.today()
-		k.Today.SetEnabled(due != now.Format(time.DateOnly))
-		k.Tomorrow.SetEnabled(due != now.AddDate(0, 0, 1).Format(time.DateOnly))
+		today, tomorrow := now.Format(time.DateOnly), now.AddDate(0, 0, 1).Format(time.DateOnly)
+		// Not where a repeat brings it anyway (repeats.go).
+		k.Today.SetEnabled(due != today && m.repeatRefusal(t, today) == "")
+		k.Tomorrow.SetEnabled(due != tomorrow && m.repeatRefusal(t, tomorrow) == "")
 		_, _, recurring := t.OccurrenceKey()
 		k.Skip.SetEnabled(recurring)
 		k.StopRepeat.SetEnabled(t.IsSeries())
@@ -258,6 +260,13 @@ func (m Model) markedKeys(k *keyMap) {
 	open := some(func(t api.Task) bool { return t.CompletedAt == nil })
 	for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
 		b.SetEnabled(open)
+	}
+	// Not when a repeat brings each of them there anyway (repeats.go).
+	now := m.today()
+	for day, b := range map[string]*key.Binding{now.Format(time.DateOnly): &k.Today, now.AddDate(0, 0, 1).Format(time.DateOnly): &k.Tomorrow} {
+		if open && !some(func(t api.Task) bool { return t.CompletedAt == nil && m.repeatRefusal(t, day) == "" }) {
+			b.SetEnabled(false)
+		}
 	}
 	k.Skip.SetEnabled(some(func(t api.Task) bool { _, _, recurring := t.OccurrenceKey(); return recurring && t.CompletedAt == nil }))
 	k.StopRepeat.SetEnabled(some(func(t api.Task) bool { return t.IsSeries() && t.CompletedAt == nil }))

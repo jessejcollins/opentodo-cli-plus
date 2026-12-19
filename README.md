@@ -451,9 +451,10 @@ leaving lingers for a moment, so you can see where it went:
 as colored keycaps: green to complete, yellow for today and focus, orange
 for tomorrow, pink to skip, cyan to move or edit, purple for a new task,
 and red to delete. It adapts as you go: `K` appears only for repeating
-tasks, `T` and `t` hide when the task is already due that day, `^Z` and `^Y`
-appear once there's something to undo or redo, and `f` reads `unfocus` for a
-task in today's focus. A shortcut with two keys shows both, each on its own
+tasks, `T` and `t` hide when the task is already due that day (or
+[repeats](#repeating-tasks) there anyway), `^Z` and `^Y` appear once
+there's something to undo or redo, and `f` reads `unfocus` for a task in
+today's focus. A shortcut with two keys shows both, each on its own
 keycap (`L` or `@`): press either one. After `p`, the numbers have the colors
 of the priorities they set. `^` stands for `ctrl`. Press `?` to see every key,
 with otclip's version.
@@ -733,6 +734,12 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
 - A series can't move onto a day whose occurrence is already done, skipped
   or on its own (see below). otclip says so and leaves the series where it
   is, as OpenTodo does.
+- `t` and `T` don't move a task to the day it repeats on anyway, and the bar
+  doesn't offer them then: completing it (`c`) or skipping it (`K`) brings
+  it there. So `t` isn't for a task due today that repeats tomorrow, or for
+  any task that repeats every day while it's due today or overdue, and `T`
+  isn't for an overdue task that repeats today. otclip asks OpenTodo when the
+  task repeats next. `s` still moves it to any day.
 - `K` skips this occurrence. Skips don't count toward "for N times".
 - `R` stops the repeat. The task stays, on the date and time it has now, and
   becomes a one-time task. The occurrences you already completed stay in

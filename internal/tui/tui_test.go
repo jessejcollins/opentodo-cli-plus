@@ -339,15 +339,15 @@ func TestMoveToTomorrowAndToday(t *testing.T) {
 	if got := dueDate(h.serverTask("Email Sam about the offsite")); got != "2026-12-03" {
 		t.Fatalf("due = %s", got)
 	}
-	// A recurring task moves as a whole: the series itself is due tomorrow.
-	h.selectTask("Standup notes")
-	h.key("t")
-	if got := dueDate(h.serverTask("Standup notes")); got != "2026-12-03" {
-		t.Fatalf("series due = %s", got)
-	}
 	h.key("tab")
 	if !strings.Contains(h.screen(), "Dentist appointment") {
 		t.Fatalf("upcoming view:\n%s", h.screen())
+	}
+	// A recurring task moves as a whole: the series itself is due tomorrow.
+	h.selectTask("Weekly review")
+	h.key("t")
+	if got := dueDate(h.serverTask("Weekly review")); got != "2026-12-03" {
+		t.Fatalf("series due = %s", got)
 	}
 	h.selectTask("Renew passport")
 	h.key("T")
