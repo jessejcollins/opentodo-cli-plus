@@ -282,7 +282,7 @@ func (m Model) markedKeys(k *keyMap) {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Tomorrow, k.Today, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks}
+	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Today, k.Tomorrow, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks}
 }
 
 type helpSection struct {
@@ -304,7 +304,7 @@ func (k keyMap) fullHelp() []helpSection {
 		marks = []key.Binding{k.Mark, k.MarkDown, k.MarkUp, k.MarkAll}
 	}
 	return []helpSection{
-		{"Task", []key.Binding{k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
+		{"Task", []key.Binding{k.Complete, k.Today, k.Tomorrow, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo, k.Redo}},
 		{"Move around", append([]key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}, marks...)},
 		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},

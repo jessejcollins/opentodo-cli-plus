@@ -438,7 +438,7 @@ then the list redraws with the task where it now belongs. A task that is
 leaving lingers for a moment, so you can see where it went:
 
 - **Complete** it (`c`): `✓`, and the title struck through.
-- **Move** it to a day, a project or This Evening, or **skip** it (`t`, `T`,
+- **Move** it to a day, a project or This Evening, or **skip** it (`T`, `t`,
   `s`, `m`, `K`, `E`, or `F2` with a date or `#project`): the title dims,
   and `>`, `>>`, then `>>>` point to where it's going (`>>> Tomorrow`).
 - **Delete** it (`delete`): a red `✗`, and the title struck through in red.
@@ -448,8 +448,8 @@ leaving lingers for a moment, so you can see where it went:
 - **Reopen** a completed subtask: an open circle again.
 
 **The bar at the bottom** shows the keys that apply to the selected task,
-as colored keycaps: green to complete, orange for tomorrow, yellow for
-today and focus, pink to skip, cyan to move or edit, purple for a new task,
+as colored keycaps: green to complete, yellow for today and focus, orange
+for tomorrow, pink to skip, cyan to move or edit, purple for a new task,
 and red to delete. It adapts as you go: `K` appears only for repeating
 tasks, `T` and `t` hide when the task is already due that day, `^Z` and `^Y`
 appear once there's something to undo or redo, and `f` reads `unfocus` for a
@@ -491,8 +491,8 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | Key             | What it does                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
 | `c`             | complete, with its open subtasks (a repeating task moves on)                         |
-| `t`             | move to tomorrow                                                                     |
 | `T`             | move to today                                                                        |
+| `t`             | move to tomorrow                                                                     |
 | `K`             | skip this occurrence (repeating tasks only)                                          |
 | `R`             | [stop repeating](#repeating-tasks): the task stays, on its date (repeating tasks only) |
 | `o`             | [reopen the subtasks](#reopening-subtasks) each time it repeats, or stop (repeating tasks with subtasks) |
