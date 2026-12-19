@@ -35,8 +35,9 @@ type Options struct {
 	Version string
 	// WeekStart is the first day of the week, for a saved view's "this week".
 	WeekStart time.Weekday
-	// CheckUpdate, when set, is asked once at startup for the version of a
-	// newer release ("" when there is none). UpdateURL is where to get it.
+	// CheckUpdate, when set, is asked for the version of a newer release
+	// ("" when there is none): at startup, and again when the ? list opens,
+	// at most once a minute. UpdateURL is where to get it.
 	CheckUpdate func(ctx context.Context) (string, error)
 	UpdateURL   string
 	// OfferUpdate asks, when CheckUpdate finds a newer release, whether to
@@ -200,14 +201,16 @@ type Model struct {
 	// (→ opens it, ← goes back): one level per →, innermost last.
 	sub []subLevel
 
-	// newVersion is the newer release found at startup, if any.
-	newVersion string
+	// newVersion is the newer release found, if any; updateChecked is when
+	// the last check began.
+	newVersion    string
+	updateChecked time.Time
 	// offerUpdate is set while the offer to update waits for the screen to
 	// be free; updateTo is the version the user chose to update to.
 	offerUpdate bool
 	updateTo    string
 	// selfUpdate is the Self-update setting; updateAsked is set once the
-	// offer has been made, so that it is made once.
+	// offer has been made, so that each release is offered once.
 	selfUpdate, updateAsked bool
 
 	loading      bool
@@ -292,6 +295,9 @@ func New(opt Options) Model {
 		accessible: opt.Accessibility,
 		selfUpdate: !opt.NoSelfUpdate,
 	}
+	if opt.CheckUpdate != nil {
+		m.updateChecked = opt.Now() // Init's check
+	}
 	var wrong []string
 	m.custom, wrong = readCustom(opt.Keys)
 	m.keys = customKeyMap(m.custom)
@@ -363,10 +369,28 @@ func (m Model) checkUpdate() tea.Cmd {
 	}
 }
 
+// updateRecheck is how long ? waits before it asks again. GitHub answers
+// 60 checks an hour from one address.
+const updateRecheck = time.Minute
+
+// recheckUpdate asks again, as the ? list does each time it opens, unless
+// the last check began less than updateRecheck ago.
+func (m *Model) recheckUpdate() tea.Cmd {
+	if m.opt.CheckUpdate == nil {
+		return nil
+	}
+	now := m.opt.Now()
+	if since := now.Sub(m.updateChecked); since >= 0 && since < updateRecheck {
+		return nil
+	}
+	m.updateChecked = now
+	return m.checkUpdate()
+}
+
 // askUpdate offers the newer release, once, when nothing else is on the
-// screen: a warning or a prompt isn't pushed aside for it.
+// screen: a warning, a prompt or the ? list isn't pushed aside for it.
 func (m *Model) askUpdate() {
-	if !m.offerUpdate || m.mode != modeNormal || m.status != "" {
+	if !m.offerUpdate || m.mode != modeNormal || m.status != "" || m.showHelp {
 		return
 	}
 	m.offerUpdate, m.updateAsked = false, true
@@ -557,7 +581,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.moveAll(msg.tasks, msg.when)
 
 	case updateMsg:
-		m.newVersion = msg.version
+		if msg.version == m.newVersion {
+			return m, nil // nothing new
+		}
+		// A release newer than the one offered is offered too.
+		m.newVersion, m.offerUpdate, m.updateAsked = msg.version, false, false
 		if m.newVersion != "" && m.opt.OfferUpdate && m.selfUpdate {
 			m.offerUpdate = true
 			m.askUpdate()
@@ -565,7 +593,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Say so once, unless something else is being said: the header and
 		// the help keep showing it.
-		if m.newVersion != "" && m.status == "" && m.mode == modeNormal {
+		if m.newVersion != "" && m.status == "" && m.mode == modeNormal && !m.showHelp {
 			return m, m.flash(m.updateNotice(true), false)
 		}
 		return m, nil
@@ -626,6 +654,10 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Help):
 		m.showHelp = !m.showHelp
 		m.ensureVisible()
+		if m.showHelp {
+			return m, m.recheckUpdate()
+		}
+		m.askUpdate() // what it found waits for the list to close
 		return m, nil
 	case msg.String() == "esc":
 		if len(m.marks.on) > 0 && !m.details && !m.showHelp {
@@ -647,6 +679,7 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.details, m.showHelp = false, false
 		m.ensureVisible()
+		m.askUpdate()
 		return m, nil
 	case key.Matches(msg, k.Search):
 		m.closeSubtasks(-1)

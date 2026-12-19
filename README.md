@@ -246,8 +246,9 @@ go build -o otclip ./cmd/otclip
 ### Staying up to date
 
 You don't have to keep checking: each time it starts, otclip quietly asks
-GitHub whether there's a newer release. If there is, the bottom of the screen
-asks:
+GitHub whether there's a newer release, and it asks again each time you open
+the list of keys (`?`), so one that comes out while otclip is running shows
+up there too. If there is one, the bottom of the screen asks:
 
 ```
 ↑  otclip 0.0.6 is available (this is 0.0.5). Update now?
@@ -264,8 +265,8 @@ asks:
   of the header, `?` and `otclip status` mention it, and you can update
   whenever you like with `otclip update`.
 
-If a warning is on the screen when the check answers, the question waits
-until the warning is gone.
+If a warning or the list of keys is on the screen when the check answers,
+the question waits until it is gone. Each release is asked about once.
 
 `otclip update` does the same from the command line: it checks, asks
 `Update now? (y/n)`, and installs. `otclip update --yes` doesn't ask, for
@@ -274,9 +275,9 @@ scripts.
 otclip never downloads or installs anything without your yes. The check is a
 single request to GitHub's public list of this project's releases, carrying
 only otclip's name and version: nothing about you, your server or your
-tasks. If you're offline, it stays silent. To turn the startup check off, set
-`update_check = false` in the [configuration](#configuration);
-`otclip update` still works.
+tasks. `?` asks at most once a minute, however often you open it. If you're
+offline, it stays silent. To turn the check off, set `update_check = false`
+in the [configuration](#configuration); `otclip update` still works.
 
 To be told about a new release without being asked to install it, turn off
 [**Self-update**](#self-update) in the settings (`,`).
@@ -1409,7 +1410,7 @@ options:
 | `refresh_interval` | `"2m"`   | how often to refresh, e.g. `"30s"` or `"5m"`; `"0"` turns it off      |
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Adding tasks](#adding-tasks)) |
 | `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"`       |
-| `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off              |
+| `update_check`     | `true`   | look for a newer otclip at startup and in `?`; `false` turns it off   |
 | `self_update`      | `true`   | offer to [install a newer otclip](#self-update); `false` only says so |
 | `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
 | `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |

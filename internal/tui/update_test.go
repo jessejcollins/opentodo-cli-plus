@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -44,6 +46,94 @@ func TestNewerVersionIsAnnounced(t *testing.T) {
 	h.key("?", "ctrl+r", "ctrl+r")
 	if asked != 1 {
 		t.Errorf("asked %d times", asked)
+	}
+}
+
+// The ? list asks again each time it opens, at most once a minute, so a
+// release that comes out while otclip runs shows there, and is offered once
+// the list closes.
+func TestHelpChecksAgain(t *testing.T) {
+	for _, offer := range []bool{false, true} {
+		var mu sync.Mutex
+		asked, latest := 0, ""
+		check := func(context.Context) (string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked++
+			return latest, nil
+		}
+		release := func(v string) {
+			mu.Lock()
+			defer mu.Unlock()
+			latest = v
+		}
+		times := func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			return asked
+		}
+		h := newHarnessWith(t, false, fakeserver.Options{}, Options{Version: "0.0.5", CheckUpdate: check, OfferUpdate: offer})
+		h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+		clock := now
+		m := h.model()
+		m.opt.Now = func() time.Time { return clock }
+		h.m = m
+		later := func() { clock = clock.Add(updateRecheck) }
+		if times() != 1 {
+			t.Fatalf("offer=%v: asked %d times at startup", offer, times())
+		}
+
+		// Within a minute of the last check, ? doesn't ask.
+		h.key("?", "?")
+		if times() != 1 {
+			t.Errorf("offer=%v: asked %d times", offer, times())
+		}
+		// Later, it does, and the list says what it found.
+		release("0.0.6")
+		later()
+		h.key("?")
+		s := h.screen()
+		if times() != 2 || !strings.Contains(s, "otclip 0.0.6 is available") || !strings.Contains(s, "↑ 0.0.6 available") {
+			t.Fatalf("offer=%v: asked %d times:\n%s", offer, times(), s)
+		}
+		// The list stays, and nothing else is said over it.
+		if m := h.model(); !m.showHelp || m.mode != modeNormal || m.status != "" {
+			t.Errorf("offer=%v: the list was pushed aside:\n%s", offer, s)
+		}
+		h.key("?")
+		if got := strings.Contains(h.screen(), "Update now?"); got != offer {
+			t.Errorf("offer=%v: offered when the list closed: %v\n%s", offer, got, h.screen())
+		}
+		if !offer {
+			continue
+		}
+		h.key("n")
+		h.send(clearStatusMsg{seq: h.model().statusSeq})
+
+		// The same release isn't offered again; a newer one is, and esc
+		// closes the list as ? does.
+		later()
+		h.key("?", "?")
+		if times() != 3 || h.model().mode != modeNormal {
+			t.Errorf("asked %d times; offered again:\n%s", times(), h.screen())
+		}
+		release("0.0.7")
+		later()
+		h.key("?")
+		if times() != 4 || h.model().mode != modeNormal {
+			t.Fatalf("asked %d times; offered over the list:\n%s", times(), h.screen())
+		}
+		h.key("esc")
+		if s := h.screen(); !strings.Contains(s, "otclip 0.0.7 is available (this is 0.0.5). Update now?") {
+			t.Errorf("0.0.7 not offered:\n%s", s)
+		}
+	}
+
+	// Turned off, ? doesn't ask.
+	h := newHarnessWith(t, false, fakeserver.Options{}, Options{Version: "0.0.5"})
+	h.key("?")
+	if s := h.screen(); !strings.Contains(s, "otclip 0.0.5") || strings.Contains(s, "available") {
+		t.Errorf("with no check:\n%s", s)
 	}
 }
 

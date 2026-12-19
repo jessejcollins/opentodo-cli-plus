@@ -26,9 +26,9 @@ quick_add = "auto"
 # Date and time).
 week_start = "mon"
 
-# Look for a newer otclip each time it starts (one request to GitHub, with
-# nothing about you or your tasks), and offer to install it. false turns it
-# off; `otclip update` still works.
+# Look for a newer otclip each time it starts and when ? opens (one request
+# to GitHub, with nothing about you or your tasks), and offer to install it.
+# false turns it off; `otclip update` still works.
 update_check = true
 
 # Offer to install a newer release when the check finds one. false only says
