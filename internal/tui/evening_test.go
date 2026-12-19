@@ -76,3 +76,46 @@ func TestEveningFromQuickAdd(t *testing.T) {
 		t.Fatalf("on the server: %v", got)
 	}
 }
+
+// E on an overdue task brings it to today first, into tonight's group, and
+// one undo puts it back on its old day.
+func TestEveningOverdue(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted) // today is Wednesday, Dec 2
+		due := func(title string) map[string]any { return h.serverTask(title)["due"].(map[string]any) }
+		h.selectTask("Pay rent") // due Monday
+		if g := h.groupOf("Pay rent"); g != "overdue" {
+			t.Fatalf("encrypted=%v: Pay rent is in %q", encrypted, g)
+		}
+		h.key("E")
+		if got := h.serverTask("Pay rent"); got["evening"] != true || due("Pay rent")["date"] != "2026-12-02" {
+			t.Fatalf("encrypted=%v: on the server: %v", encrypted, got)
+		}
+		if g := h.groupOf("Pay rent"); g != "evening" {
+			t.Errorf("encrypted=%v: listed in %q:\n%s", encrypted, g, h.screen())
+		}
+		if s := h.screen(); !strings.Contains(s, "Moved “Pay rent” to Today, in This Evening") {
+			t.Errorf("encrypted=%v: confirmation:\n%s", encrypted, s)
+		}
+		h.key("ctrl+z")
+		if got := h.serverTask("Pay rent"); got["evening"] != false || due("Pay rent")["date"] != "2026-11-30" {
+			t.Fatalf("encrypted=%v: after undo: %v", encrypted, got)
+		}
+		if g := h.groupOf("Pay rent"); g != "overdue" {
+			t.Errorf("encrypted=%v: after undo, listed in %q", encrypted, g)
+		}
+
+		// A repeating task repeats from today, and keeps its time.
+		id, _ := h.srv.TaskByTitle("Standup notes")
+		h.srv.SetTaskField(id, "due", map[string]any{"date": "2026-12-01", "time": "09:30"})
+		h.key("ctrl+r")
+		h.selectTask("Standup notes")
+		h.key("E")
+		if d := due("Standup notes"); d["date"] != "2026-12-02" || d["time"] != "09:30" || h.serverTask("Standup notes")["evening"] != true {
+			t.Fatalf("encrypted=%v: Standup notes: %v", encrypted, h.serverTask("Standup notes"))
+		}
+		if s := h.screen(); !strings.Contains(s, "Moved “Standup notes” to Today, in This Evening, and it repeats from there") {
+			t.Errorf("encrypted=%v: confirmation:\n%s", encrypted, s)
+		}
+	}
+}

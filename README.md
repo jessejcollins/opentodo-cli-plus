@@ -1154,8 +1154,11 @@ again to take it out.
 - The task keeps its date and time. A task due today moves to This Evening
   right away; one due another day goes there on that day, and shows
   `☾ evening` under its title until then.
+- An **overdue** task moves to today first, as `T` would move it, so it's
+  in this evening's group. A [repeating task](#repeating-tasks) then
+  repeats from today.
 - A task with no date waits for one: `T` or `s` gives it a day.
-- `ctrl+z` puts it back as it was.
+- `ctrl+z` puts it back as it was, date and all.
 - **In quick-add**, `tonight` or `this evening` makes a task due today and
   puts it in This Evening. A time still sets the due time
   (`Call Ana tonight at 8pm`), and with a date it's that day's evening
