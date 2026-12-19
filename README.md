@@ -278,6 +278,9 @@ tasks. If you're offline, it stays silent. To turn the startup check off, set
 `update_check = false` in the [configuration](#configuration);
 `otclip update` still works.
 
+To be told about a new release without being asked to install it, turn off
+[**Self-update**](#self-update) in the settings (`,`).
+
 A few setups can't update in place, and otclip doesn't offer it there: a
 system with no ready-made release (build from source instead) and
 `go run`. If otclip is in a folder you can't write to, such as
@@ -1211,6 +1214,15 @@ once. It's also `accessibility` in the config file. Is something else in
 otclip shown by color alone?
 [Open an issue](https://github.com/jessejcollins/opentodo-cli-plus/issues).
 
+#### Self-update
+
+**Self-update** is on unless you turn it off: when a new release is out,
+otclip [offers to install it](#staying-up-to-date). Off, it only says the
+release is out, at the bottom of the screen and in the header, and installs
+nothing until you run `otclip update`. `enter` turns it on or off. Turned on
+while a new release is out, the offer comes once you close the settings. It's
+also `self_update` in the config file.
+
 #### Custom shortcuts
 
 Choose **Shortcuts** in the settings to give any of them another key, for
@@ -1398,6 +1410,7 @@ options:
 | `quick_add`        | `"auto"` | `"auto"`, `"server"` or `"local"` (see [Adding tasks](#adding-tasks)) |
 | `week_start`       | `"mon"`  | first day of the week in saved views: `"mon"`, `"sun"`, `"sat"`       |
 | `update_check`     | `true`   | look for a newer otclip at startup; `false` turns it off              |
+| `self_update`      | `true`   | offer to [install a newer otclip](#self-update); `false` only says so |
 | `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
 | `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |
 | `[keys]`           | none     | a table of [your own shortcuts](#custom-shortcuts), last in the file  |

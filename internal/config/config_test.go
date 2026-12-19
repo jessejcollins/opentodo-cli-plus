@@ -134,6 +134,20 @@ func TestWeekStart(t *testing.T) {
 	}
 }
 
+func TestSelfUpdate(t *testing.T) {
+	t.Setenv(EnvServer, "")
+	t.Setenv(EnvToken, "ot_env")
+	for line, want := range map[string]bool{"": true, "self_update = true\n": true, "self_update = false\n": false} {
+		r, err := Load(write(t, "server = \"https://todo.example.com\"\n"+line, 0o600))
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if r.SelfUpdate != want {
+			t.Errorf("%q: self-update is %v, want %v", line, r.SelfUpdate, want)
+		}
+	}
+}
+
 func TestUpdateCheck(t *testing.T) {
 	t.Setenv(EnvServer, "")
 	t.Setenv(EnvToken, "ot_env")

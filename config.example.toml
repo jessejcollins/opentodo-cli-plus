@@ -31,6 +31,11 @@ week_start = "mon"
 # off; `otclip update` still works.
 update_check = true
 
+# Offer to install a newer release when the check finds one. false only says
+# it is out; `otclip update` still installs it. The settings (press ,) turn
+# it on and off too.
+self_update = true
+
 # The color theme: "terminal" (your terminal's own colors, the default) or
 # a palette such as "tokyo-night", "dracula", "catppuccin-mocha" or "nord".
 # Press , inside otclip to try them; that writes this line for you.

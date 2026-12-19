@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -137,5 +138,56 @@ func TestNoOfferWhenItCantUpdate(t *testing.T) {
 		CheckUpdate: func(context.Context) (string, error) { return "0.0.6", nil }})
 	if s := h.screen(); strings.Contains(s, "Update now?") || h.model().mode != modeNormal {
 		t.Errorf("offered without OfferUpdate:\n%s", s)
+	}
+}
+
+// With Self-update off, a newer release is only announced; turning it on
+// offers it once the settings close, and the choice is saved.
+func TestSelfUpdateSetting(t *testing.T) {
+	var saved []string
+	h := offering(t, Options{NoSelfUpdate: true, SaveSetting: func(key string, value any) error {
+		saved = append(saved, fmt.Sprintf("%s=%v", key, value))
+		return nil
+	}})
+	s := h.screen()
+	if strings.Contains(s, "Update now?") || !strings.Contains(s, "otclip 0.0.6 is available (this is 0.0.5)") ||
+		!strings.Contains(s, "↑ 0.0.6 available") || h.model().mode != modeNormal {
+		t.Fatalf("with Self-update off:\n%s", s)
+	}
+	h.key(",", "down", "down", "down")
+	if s := h.screen(); !strings.Contains(s, "Self-update     off") || !strings.Contains(s, "only say a new release is out") {
+		t.Fatalf("the settings:\n%s", s)
+	}
+	h.key("enter")
+	if s := h.screen(); !strings.Contains(s, "Self-update     on") || strings.Contains(s, "Update now?") {
+		t.Errorf("turned on, with the settings open:\n%s", s)
+	}
+	h.key("esc")
+	h.send(clearStatusMsg{seq: h.model().statusSeq}) // the notice goes first
+	if s := h.screen(); !strings.Contains(s, "Update now?") {
+		t.Errorf("not offered when the settings closed:\n%s", s)
+	}
+	h.key("n", ",", "enter", "enter", "esc")
+	if s := h.screen(); strings.Contains(s, "Update now?") {
+		t.Errorf("offered twice:\n%s", s)
+	}
+	if got := strings.Join(saved, " "); got != "self_update=true self_update=false self_update=true" {
+		t.Errorf("saved %q", got)
+	}
+
+	// Turned off while the offer waits for a warning, it isn't made.
+	h = offering(t, Options{Warnings: []string{"config is readable by others"}})
+	h.key(",", "down", "down", "down", "enter", "esc")
+	h.send(clearStatusMsg{seq: h.model().statusSeq})
+	if s := h.screen(); strings.Contains(s, "Update now?") {
+		t.Errorf("offered after Self-update was turned off:\n%s", s)
+	}
+
+	// Where otclip can't replace itself, the row says so.
+	h = newHarnessWith(t, false, fakeserver.Options{}, Options{Version: "0.0.5",
+		CheckUpdate: func(context.Context) (string, error) { return "", nil }})
+	h.key(",", "down", "down", "down")
+	if s := h.screen(); !strings.Contains(s, "this otclip can't replace itself") {
+		t.Errorf("the row:\n%s", s)
 	}
 }
