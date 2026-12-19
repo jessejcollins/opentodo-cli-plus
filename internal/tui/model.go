@@ -43,6 +43,9 @@ type Options struct {
 	// update now. A yes quits, and UpdateTo then gives the version to
 	// install. Leave it off where otclip can't replace itself.
 	OfferUpdate bool
+	// NoSelfUpdate starts with the Self-update setting off: a newer release
+	// is only announced, not offered, even where it could be.
+	NoSelfUpdate bool
 	// Theme is the id of the theme to start with; empty is the default.
 	Theme string
 	// Accessibility starts with the accessibility setting on: what color
@@ -203,6 +206,9 @@ type Model struct {
 	// be free; updateTo is the version the user chose to update to.
 	offerUpdate bool
 	updateTo    string
+	// selfUpdate is the Self-update setting; updateAsked is set once the
+	// offer has been made, so that it is made once.
+	selfUpdate, updateAsked bool
 
 	loading      bool
 	loadGen      int
@@ -284,6 +290,7 @@ func New(opt Options) Model {
 		loadGen: 1, // Init's load
 
 		accessible: opt.Accessibility,
+		selfUpdate: !opt.NoSelfUpdate,
 	}
 	var wrong []string
 	m.custom, wrong = readCustom(opt.Keys)
@@ -362,7 +369,7 @@ func (m *Model) askUpdate() {
 	if !m.offerUpdate || m.mode != modeNormal || m.status != "" {
 		return
 	}
-	m.offerUpdate = false
+	m.offerUpdate, m.updateAsked = false, true
 	m.mode = modeConfirmUpdate
 	m.ensureVisible()
 }
@@ -551,7 +558,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case updateMsg:
 		m.newVersion = msg.version
-		if m.newVersion != "" && m.opt.OfferUpdate {
+		if m.newVersion != "" && m.opt.OfferUpdate && m.selfUpdate {
 			m.offerUpdate = true
 			m.askUpdate()
 			return m, nil

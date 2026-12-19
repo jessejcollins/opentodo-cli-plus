@@ -54,6 +54,20 @@ func settingRows() []setting {
 			},
 			open: func(m *Model) tea.Cmd { return m.openShortcuts() },
 		},
+		{
+			name: "Self-update",
+			value: func(m Model) string {
+				v := "on" + sDim.Render("  offer to install a new release")
+				if !m.selfUpdate {
+					v = "off" + sDim.Render("  only say a new release is out")
+				}
+				if m.opt.CheckUpdate != nil && !m.opt.OfferUpdate {
+					v += sDim.Render(" · this otclip can't replace itself")
+				}
+				return v
+			},
+			open: func(m *Model) tea.Cmd { return m.toggleSelfUpdate() },
+		},
 	}
 }
 
@@ -107,6 +121,7 @@ func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+c", "q", ",":
 		m.endInput()
+		m.askUpdate() // turned on in here
 		return m, nil
 	case "up", "k", "ctrl+p", "shift+tab":
 		m.settingSel = max(m.settingSel-1, 0)
@@ -117,6 +132,7 @@ func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	default:
 		if key.Matches(msg, m.keys.Settings) { // the key that opened them
 			m.endInput()
+			m.askUpdate()
 		}
 	}
 	return m, nil
@@ -133,6 +149,23 @@ func (m *Model) toggleAccessible() tea.Cmd {
 	if err := m.opt.SaveSetting("accessibility", m.accessible); err != nil {
 		m.endInput() // to say so
 		return m.flash("Accessibility is changed, but it couldn't be saved: "+err.Error(), true)
+	}
+	return nil
+}
+
+// toggleSelfUpdate turns the Self-update setting on or off and keeps it in
+// the config file. Turned on with a newer release out and not yet offered,
+// the offer comes once the settings close (and any message has cleared); turned off, an offer that was
+// waiting is dropped.
+func (m *Model) toggleSelfUpdate() tea.Cmd {
+	m.selfUpdate = !m.selfUpdate
+	m.offerUpdate = m.selfUpdate && m.newVersion != "" && m.opt.OfferUpdate && !m.updateAsked
+	if m.opt.SaveSetting == nil {
+		return nil // the demo: until otclip quits
+	}
+	if err := m.opt.SaveSetting("self_update", m.selfUpdate); err != nil {
+		m.endInput() // to say so
+		return m.flash("Self-update is changed, but it couldn't be saved: "+err.Error(), true)
 	}
 	return nil
 }

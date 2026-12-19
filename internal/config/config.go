@@ -49,6 +49,10 @@ type Config struct {
 	// UpdateCheck asks GitHub at startup whether a newer otclip is out
 	// (default true). The check sends nothing about you or your tasks.
 	UpdateCheck *bool `toml:"update_check,omitempty"`
+	// SelfUpdate offers to install a newer release when the check finds one
+	// (default true); false only says it is out. The settings screen writes
+	// it. `otclip update` installs either way.
+	SelfUpdate *bool `toml:"self_update,omitempty"`
 	// Theme is the color theme, by id: "terminal" (the default), or a
 	// palette such as "tokyo-night". The settings screen writes it.
 	Theme string `toml:"theme,omitempty"`
@@ -70,6 +74,7 @@ type Resolved struct {
 	QuickAdd        string // auto, server or local
 	WeekStart       time.Weekday
 	UpdateCheck     bool
+	SelfUpdate      bool
 	Theme           string // as written; the interface knows the themes
 	Accessibility   bool
 	// Keys is the shortcuts' keys as written; the interface knows them too.
@@ -220,6 +225,7 @@ func Load(path string) (*Resolved, error) {
 		return nil, fmt.Errorf("%s: quick_add must be auto, server or local", path)
 	}
 	r.UpdateCheck = c.UpdateCheck == nil || *c.UpdateCheck
+	r.SelfUpdate = c.SelfUpdate == nil || *c.SelfUpdate
 	switch strings.ToLower(strings.TrimSpace(c.WeekStart)) {
 	case "", "mon", "monday":
 		r.WeekStart = time.Monday

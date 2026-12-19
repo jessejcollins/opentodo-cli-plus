@@ -225,6 +225,7 @@ func runTUI(cfgPath string) error {
 		CheckUpdate:     updateCheck(cfg),
 		UpdateURL:       update.DownloadURL,
 		OfferUpdate:     canSelfUpdate(),
+		NoSelfUpdate:    !cfg.SelfUpdate,
 		Theme:           cfg.Theme,
 		Accessibility:   cfg.Accessibility,
 		SaveSetting:     func(key string, value any) error { return config.Set(cfg.Path, key, value) },
