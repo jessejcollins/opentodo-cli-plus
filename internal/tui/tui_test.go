@@ -405,9 +405,23 @@ func TestShortcutBarFollowsSelection(t *testing.T) {
 		t.Errorf("repeating task: %q", b)
 	}
 	h.selectTask("Pay rent") // overdue
-	if b := bar(); !strings.Contains(b, " today") {
-		t.Errorf("overdue task: %q", b)
+	if b := bar(); !strings.Contains(b, " today") || strings.Index(b, " today") > strings.Index(b, " tomorrow") {
+		t.Errorf("overdue task: T today goes before t tomorrow: %q", b)
 	}
+	// In the ? list too, T is above t.
+	h.key("?")
+	row := func(what string) int {
+		for i, l := range strings.Split(h.screen(), "\n") {
+			if strings.Contains(l, what) {
+				return i
+			}
+		}
+		return -1
+	}
+	if today, tomorrow := row("T  today"), row("t  tomorrow"); today < 0 || today >= tomorrow {
+		t.Errorf("? list: T on row %d, t on row %d:\n%s", today, tomorrow, h.screen())
+	}
+	h.key("?")
 	if strings.Contains(bar(), " undo") {
 		t.Error("undo offered with nothing to undo")
 	}
