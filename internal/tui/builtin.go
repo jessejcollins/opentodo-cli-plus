@@ -37,6 +37,9 @@ var builtInViews = []builtInView{
 	{id: "low", name: "Energy: low", query: "energy: low & !subtask"},
 	{id: "noenergy", name: "No energy", query: "no energy & !subtask"},
 	{id: "nodate", name: "No due date", query: "no date & !subtask", byProject: true},
+	// OpenTodo's filter language has no word for it.
+	{id: "noestimate", name: "No estimate", query: "!subtask",
+		also: func(_ *Model, t api.Task) bool { return t.Estimate == nil || *t.Estimate <= 0 }},
 	{id: "repeating", name: "Repeating", query: "recurring & !subtask"},
 	{id: "once", name: "Not repeating", query: "!recurring & !subtask"},
 	{id: "reopen", name: "Subtasks reopen on repeat", query: "recurring & !subtask",

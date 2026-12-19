@@ -970,6 +970,7 @@ nothing is added to your OpenTodo account.
 | **Energy: deep**, **medium**, **low** | tasks that ask for that much [energy](#energy)                             |
 | **No energy**                         | tasks with no energy level                                                 |
 | **No due date**                       | tasks with no due date, also those in [Someday](#someday)                  |
+| **No estimate**                       | tasks with no [estimate](#estimates)                                       |
 | **Repeating**                         | [repeating tasks](#repeating-tasks), habits included                       |
 | **Not repeating**                     | all the others                                                             |
 | **Subtasks reopen on repeat**         | repeating tasks whose subtasks [open again](#reopening-subtasks) each time |
