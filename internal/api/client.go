@@ -304,6 +304,29 @@ func (c *Client) SkipOccurrence(ctx context.Context, seriesID, date string) (*Ta
 	return &t, c.do(ctx, http.MethodPost, p, nil, &t)
 }
 
+// Occurrence is one date of a series, as its dates ahead list it.
+type Occurrence struct {
+	Date string `json:"date"`
+	Time string `json:"time,omitempty"`
+	// State is "current" for the series' own due date, "projected" for the
+	// dates after it, and "open", "done" or "skipped" for a date with an
+	// occurrence record.
+	State string `json:"state"`
+}
+
+// DatesAhead lists the occurrences of series id from from to to
+// (YYYY-MM-DD, both included, at most 366 days apart), in date order: what
+// OpenTodo draws as its projected occurrences. It holds dates only, nothing
+// encrypted. A task that doesn't repeat is refused with not_recurring.
+func (c *Client) DatesAhead(ctx context.Context, id, from, to string) ([]Occurrence, error) {
+	var out struct {
+		Occurrences []Occurrence `json:"occurrences"`
+	}
+	q := url.Values{"from": {from}, "to": {to}}
+	p := "/tasks/" + url.PathEscape(id) + "/occurrences?" + q.Encode()
+	return out.Occurrences, c.do(ctx, http.MethodGet, p, nil, &out)
+}
+
 // UpdateOccurrence moves or edits one occurrence of a series alone and returns
 // the occurrence's record.
 func (c *Client) UpdateOccurrence(ctx context.Context, seriesID, date string, fields map[string]any) (*Task, error) {
