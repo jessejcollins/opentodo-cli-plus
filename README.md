@@ -1562,6 +1562,22 @@ go run ./cmd/otclip
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
 | `internal/update`     | asks GitHub for a newer release, downloads and installs it      |
 | `internal/fakeserver` | an in-memory OpenTodo for the tests and the demo                |
+| `tools/winicon`       | makes the Windows programs' icon from `docs/icon.svg`           |
+
+### The Windows icon
+
+`otclip.exe` shows `docs/icon.svg` as its icon. Windows programs carry their
+icon inside them, so `cmd/otclip` has it drawn at each size Windows uses, in
+`rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso`. `go build` adds these
+to Windows builds only. After changing the icon, make them again:
+
+```sh
+cd tools/winicon && go run .
+```
+
+`go run . -preview <folder>` also writes each size as a PNG, to look at.
+`tools/winicon` is a Go module of its own, so otclip doesn't depend on the
+libraries it uses.
 
 ### Tests
 
