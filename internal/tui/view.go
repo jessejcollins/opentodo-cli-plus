@@ -851,6 +851,13 @@ func (m Model) renderFooter(w int) string {
 		}
 		top += ". Update now?"
 		bottom = keyHint("y", "update and restart otclip") + "   " + keyHint("any other key", "not now")
+	case modeConfirmTooFar:
+		top = sErr.Render("!  ") + m.tooFarPrompt() + "\n" + sDim.Render("   "+tooFarWhy)
+		yes := "skip anyway"
+		if m.farCompleting {
+			yes = "complete anyway"
+		}
+		bottom = keyHint("y", yes) + "   " + keyHint("any other key", "cancel")
 	case modeConfirmParent:
 		top = sOK.Render("✓  ") + "All subtasks done. Complete " + quote(m.target) + " too?"
 		bottom = keyHint("enter", "complete") + "   " + keyHint("any other key", "keep it open")

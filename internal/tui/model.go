@@ -113,6 +113,7 @@ const (
 	modeShortcuts
 	modeShortcutKey // the next key pressed becomes a shortcut's
 	modeConfirmUpdate
+	modeConfirmTooFar // c or K would put a task a day too far (see tooFar)
 )
 
 type lineKind int
@@ -228,14 +229,16 @@ type Model struct {
 	marks marks
 	batch *batch // while forEach collects the changes to several tasks
 
-	mode       mode
-	target     api.Task
-	targets    []api.Task // every task a prompt is about, target first
-	picks      []pick     // projects offered by m, or labels by L
-	pickKind   string     // what the view picker offers: saved views (""), built-in ones, labels or projects
-	pickSel    int
-	preview    *previewState
-	previewSeq int
+	mode    mode
+	target  api.Task
+	targets []api.Task // every task a prompt is about, target first
+	// farCompleting says whether modeConfirmTooFar asks about c (else K).
+	farCompleting bool
+	picks         []pick // projects offered by m, or labels by L
+	pickKind      string // what the view picker offers: saved views (""), built-in ones, labels or projects
+	pickSel       int
+	preview       *previewState
+	previewSeq    int
 	// The suggestions under the add or edit line (see suggest.go): the one
 	// chosen, and the word esc hid them for.
 	sugSel    int
@@ -844,7 +847,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Complete) && len(open) == 0:
 		return m, m.forEach(ts, "Reopened %s", "reopen", m.reopen)
 	case key.Matches(msg, k.Complete):
-		return m, m.forEach(m.subtasksFirst(open), "Completed %s", "complete", m.complete)
+		return m, m.completeByKey(open)
 	case key.Matches(msg, k.Project) && len(m.sub) > 0:
 		return m, m.flash("Subtasks stay in their parent’s project; "+keyName(k.Back)+" goes back to move it", false)
 	case key.Matches(msg, k.Tomorrow):
@@ -852,7 +855,7 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, k.Today):
 		return m, m.moveByKey(ts, m.today().Format(time.DateOnly))
 	case key.Matches(msg, k.Skip):
-		return m, m.forEach(ts, "Skipped %s", "skip", m.skip)
+		return m, m.skipByKey(ts)
 	case key.Matches(msg, k.StopRepeat):
 		return m, m.forEach(ts, "Stopped the repeat of %s", "repeat of", m.stopRepeat)
 	case key.Matches(msg, k.ReopenSubtasks):
@@ -979,6 +982,14 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		return m, m.flash("Not now: `otclip update` installs it whenever you like", false)
+	}
+	if m.mode == modeConfirmTooFar {
+		ts, completing, canceled := m.targets, m.farCompleting, m.tooFarCanceled()
+		m.endInput()
+		if s := msg.String(); s == "y" || s == "Y" {
+			return m, m.completeOrSkip(ts, completing)
+		}
+		return m, m.flash(canceled, false)
 	}
 	if m.mode == modeConfirmDelete {
 		ts := m.targets

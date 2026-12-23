@@ -736,11 +736,26 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   is, as OpenTodo does.
 - `t` and `T` don't move a task to the day it repeats on anyway, and the bar
   doesn't offer them then: completing it (`c`) or skipping it (`K`) brings
-  it there. So `t` isn't for a task due today that repeats tomorrow, or for
-  any task that repeats every day while it's due today or overdue, and `T`
-  isn't for an overdue task that repeats today. otclip asks OpenTodo when the
-  task repeats next. `s` still moves it to any day.
+  it there. So `t` isn't for a task due today that repeats tomorrow, and `T`
+  isn't for an overdue task that repeats today. An overdue task catches up
+  when you complete or skip it: it goes to its next date, or, when that has
+  already passed, to the first one after today. So a daily task one day late
+  repeats today and `T` isn't offered; two or more days late, it repeats
+  tomorrow and `T` is. otclip asks OpenTodo when the task repeats next. An
+  overdue task can always go to tomorrow with `t`, and `s` moves any task to
+  any day.
 - `K` skips this occurrence. Skips don't count toward "for N times".
+- For now, `c` and `K` ask before they move an overdue task that repeats
+  every day to a day later than it should. OpenTodo counts "today" by its
+  server's date, not yours, and a server running in UTC is already on
+  tomorrow in your evening ([OpenTodo issue
+  #3501](https://github.com/OpenTodoApp/OpenTodo/issues/3501)). `y`
+  completes or skips it anyway. Any other key cancels, and otclip says which
+  of `T` or `t` puts the task where it belongs: instead of the skip, or
+  after completing it. Setting `TZ` to your time zone on the OpenTodo server
+  (such as `TZ=Europe/Berlin`) fixes the dates, and then nothing asks. otclip
+  checks with OpenTodo each time, so once OpenTodo counts in your time zone,
+  the question stops by itself.
 - `R` stops the repeat. The task stays, on the date and time it has now, and
   becomes a one-time task. The occurrences you already completed stay in
   Completed. To change the rule instead of removing it, press `F2` and type a
