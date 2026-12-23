@@ -179,6 +179,15 @@ func (s *Server) SetTaskField(id, field string, v any) {
 	}
 }
 
+// SetToday changes the server's own date (YYYY-MM-DD), which completions,
+// skips and the dates ahead count from: a server on UTC is a day ahead in
+// the user's evening.
+func (s *Server) SetToday(date string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.today = date
+}
+
 // Task returns a copy of a stored task, for assertions.
 func (s *Server) Task(id string) map[string]any {
 	s.mu.Lock()
@@ -640,7 +649,7 @@ func following(rule any, d time.Time) time.Time {
 func (s *Server) advance(t map[string]any) {
 	due := t["due"].(map[string]any)
 	d, _ := time.Parse(time.DateOnly, due["date"].(string))
-	d = following(t["recurrence"], d)
+	d = s.nextDate(t["recurrence"], d)
 	nd := map[string]any{"date": d.Format(time.DateOnly)}
 	if v, ok := due["time"]; ok {
 		nd["time"] = v
@@ -648,9 +657,25 @@ func (s *Server) advance(t map[string]any) {
 	t["due"] = nd
 }
 
+// nextDate is where a series due on cur goes when it is completed or skipped,
+// as OpenTodo works it out: the next date its rule repeats on, or, when that
+// is already past, the first one after today, by the server's own date. The
+// rule's own steps keep its rhythm.
+func (s *Server) nextDate(rule any, cur time.Time) time.Time {
+	d := following(rule, cur)
+	if d.Format(time.DateOnly) < s.today {
+		for d.Format(time.DateOnly) <= s.today {
+			d = following(rule, d)
+		}
+	}
+	return d
+}
+
 // datesAhead answers GET /tasks/{id}/occurrences as OpenTodo does: the
-// current occurrence, then the dates after it that the series repeats on,
-// none before today; a date with a record is listed with its state instead.
+// current occurrence, then the dates after it that the series repeats on. An
+// overdue series catches up as completing it would: when its next date is
+// already past, the first after today follows. A date with a record is listed
+// with its state instead.
 func (s *Server) datesAhead(w http.ResponseWriter, r *http.Request, id string) {
 	t, ok := s.tasks[id]
 	if !ok || t["deleted_at"] != nil {
@@ -702,16 +727,16 @@ func (s *Server) datesAhead(w http.ResponseWriter, r *http.Request, id string) {
 		add(cur, "current")
 	}
 	d, _ := time.Parse(time.DateOnly, cur)
-	for n := 0; n < 31; {
-		d = following(t["recurrence"], d)
+	d = s.nextDate(t["recurrence"], d)
+	for n := 0; n < 31; n++ {
 		date := d.Format(time.DateOnly)
 		if date > to {
 			break
 		}
-		if date >= from && date >= s.today {
+		if date >= from {
 			add(date, "projected")
-			n++
 		}
+		d = following(t["recurrence"], d)
 	}
 	writeJSON(w, 200, map[string]any{"series_id": id, "rule": t["recurrence"], "capped": false, "occurrences": out})
 }
