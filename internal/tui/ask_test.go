@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
 )
 
@@ -19,14 +21,18 @@ type fakeTool struct {
 	ready  error
 	answer func(request string) (string, error)
 	asked  []string
+	last   assist.Question
 }
 
-func (f *fakeTool) Name() string    { return "Claude" }
-func (f *fakeTool) Company() string { return "Anthropic" }
-func (f *fakeTool) Ready() error    { return f.ready }
-func (f *fakeTool) Ask(_ context.Context, _, request, _ string) ([]byte, error) {
-	f.asked = append(f.asked, request)
-	out, err := f.answer(request)
+func (f *fakeTool) Name() string             { return "Claude" }
+func (f *fakeTool) Company() string          { return "Anthropic" }
+func (f *fakeTool) Ready() error             { return f.ready }
+func (f *fakeTool) Models() []assist.Choice  { return assist.Claude{}.Models() }
+func (f *fakeTool) Efforts() []assist.Choice { return assist.Claude{}.Efforts() }
+func (f *fakeTool) Ask(_ context.Context, q assist.Question) ([]byte, error) {
+	f.asked = append(f.asked, q.Request)
+	f.last = q
+	out, err := f.answer(q.Request)
 	return []byte(out), err
 }
 
@@ -114,6 +120,25 @@ func TestAskClaude(t *testing.T) {
 	}
 }
 
+// setting presses enter on a row of the settings, found by its name.
+func (h *harness) setting(name string) {
+	h.t.Helper()
+	if h.model().mode != modeSettings {
+		h.key(",")
+	}
+	row := slices.IndexFunc(settingRows(), func(s setting) bool { return s.name == name })
+	if row < 0 {
+		h.t.Fatalf("no setting is called %q", name)
+	}
+	for h.model().settingSel > row {
+		h.key("up")
+	}
+	for h.model().settingSel < row {
+		h.key("down")
+	}
+	h.key("enter")
+}
+
 func TestAskNeedsConsent(t *testing.T) {
 	tool := &fakeTool{answer: plan(t, "", nil)}
 	saved := map[string]any{}
@@ -135,14 +160,8 @@ func TestAskNeedsConsent(t *testing.T) {
 		t.Errorf("after agreeing: %v, saved %v", h.model().mode, saved)
 	}
 	// The settings turn it off again.
-	h.key("esc", ",")
-	for _, r := range settingRows() {
-		if r.name == "Ask Claude" {
-			break
-		}
-		h.key("down")
-	}
-	h.key("enter")
+	h.key("esc")
+	h.setting("Ask Claude")
 	if h.model().ask.on || saved["assistant"] != "off" {
 		t.Errorf("not turned off: %v\n%s", saved, h.screen())
 	}
@@ -154,14 +173,7 @@ func TestAskNeedsConsent(t *testing.T) {
 	}
 	// The settings say so too, and it stays off.
 	h.send(clearStatusMsg{seq: h.model().statusSeq})
-	h.key(",")
-	for _, r := range settingRows() {
-		if r.name == "Ask Claude" {
-			break
-		}
-		h.key("down")
-	}
-	h.key("enter")
+	h.setting("Ask Claude")
 	if h.model().mode != modeSettings || h.model().ask.on || !strings.Contains(h.screen(), "isn't installed") {
 		t.Errorf("without the command, in the settings:\n%s", h.screen())
 	}
@@ -183,6 +195,72 @@ func TestAskOtherKey(t *testing.T) {
 	if h.model().mode != modeNormal {
 		t.Error("b didn't close the prompts")
 	}
+}
+
+// The settings choose the model and the effort of the next question.
+func TestAskModelAndEffort(t *testing.T) {
+	tool := &fakeTool{answer: plan(t, "", nil)}
+	saved, broken := map[string]any{}, false
+	h := newHarnessWith(t, false, fakeserver.Options{}, Options{Assistant: tool, AssistantOn: true, AssistantEffort: "high",
+		SaveSetting: func(k string, v any) error {
+			if broken {
+				return errors.New("disk full")
+			}
+			saved[k] = v
+			return nil
+		}})
+	ask := func(model, effort string) {
+		t.Helper()
+		h.key("esc", "I", "n", "plan", "enter")
+		if tool.last.Model != model || tool.last.Effort != effort {
+			t.Errorf("asked with %q, %q; want %q, %q", tool.last.Model, tool.last.Effort, model, effort)
+		}
+		h.key("esc")
+	}
+	ask("", "high") // as the config file has it
+
+	h.setting("Claude model")
+	if s := h.screen(); !strings.Contains(s, "default") || !strings.Contains(s, "sonnet") || !strings.Contains(s, "opus") {
+		t.Errorf("the models:\n%s", s)
+	}
+	h.key("son", "enter")
+	if h.model().mode != modeSettings || saved["assistant_model"] != "sonnet" || !strings.Contains(h.screen(), "sonnet") {
+		t.Errorf("saved %v:\n%s", saved, h.screen())
+	}
+	h.setting("Claude effort")
+	h.key("up", "enter") // from high, the one in use
+	ask("sonnet", "medium")
+
+	// A full name, but nothing that isn't one.
+	h.setting("Claude model")
+	h.key("claude-opus-5-6", "enter")
+	h.setting("Claude model")
+	h.key("--dangerous", "enter")
+	if h.model().mode != modePickModel || saved["assistant_model"] != "claude-opus-5-6" {
+		t.Errorf("an option was taken for a model: %v", saved)
+	}
+	h.key("esc")
+	h.setting("Claude effort")
+	h.key("lots", "enter")
+	if h.model().mode != modePickEffort || saved["assistant_effort"] != "medium" {
+		t.Errorf("an unknown effort was taken: %v", saved)
+	}
+	h.key("esc")
+	ask("claude-opus-5-6", "medium")
+
+	// The default again is an empty setting.
+	h.setting("Claude model")
+	h.key("default", "enter")
+	if saved["assistant_model"] != "" {
+		t.Errorf("the default: %v", saved)
+	}
+	broken = true
+	h.setting("Claude effort")
+	h.key("max", "enter")
+	if !strings.Contains(h.screen(), "couldn't be saved: disk full") {
+		t.Errorf("a failed save:\n%s", h.screen())
+	}
+	ask("", "max")
 }
 
 func TestFavoritePrompts(t *testing.T) {

@@ -66,6 +66,10 @@ type Config struct {
 	// AssistantModel is the model to ask, such as "sonnet"; the default is
 	// the tool's own.
 	AssistantModel string `toml:"assistant_model,omitempty"`
+	// AssistantEffort is how much the model thinks: low, medium, high,
+	// xhigh or max; the default is the tool's own. The settings screen
+	// writes both.
+	AssistantEffort string `toml:"assistant_effort,omitempty"`
 	// Keys is the shortcuts given other keys, by name: edit = "f5". The
 	// settings screen writes them.
 	Keys map[string]KeyList `toml:"keys,omitempty"`
@@ -86,6 +90,7 @@ type Resolved struct {
 	Accessibility   bool
 	Assistant       bool // the user agreed to send their tasks to Claude
 	AssistantModel  string
+	AssistantEffort string
 	// Keys is the shortcuts' keys as written; the interface knows them too.
 	Keys     map[string][]string
 	Warnings []string
@@ -243,6 +248,11 @@ func Load(path string) (*Resolved, error) {
 	// It becomes an argument of the tool, so it can't look like an option.
 	if r.AssistantModel = strings.TrimSpace(c.AssistantModel); strings.HasPrefix(r.AssistantModel, "-") {
 		return nil, fmt.Errorf("%s: assistant_model must be a model's name", path)
+	}
+	switch r.AssistantEffort = strings.ToLower(strings.TrimSpace(c.AssistantEffort)); r.AssistantEffort {
+	case "", "low", "medium", "high", "xhigh", "max":
+	default:
+		return nil, fmt.Errorf("%s: assistant_effort must be low, medium, high, xhigh or max", path)
 	}
 	r.UpdateCheck = c.UpdateCheck == nil || *c.UpdateCheck
 	r.SelfUpdate = c.SelfUpdate == nil || *c.SelfUpdate

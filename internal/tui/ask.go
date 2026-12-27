@@ -33,6 +33,8 @@ const askTimeout = 5 * time.Minute
 type askState struct {
 	on bool // the user agreed to send the tasks
 
+	model, effort string // to ask with; empty is the tool's own default
+
 	prompts []store.Prompt
 	loaded  bool
 	loadErr error
@@ -358,9 +360,10 @@ func (m *Model) askNow() tea.Cmd {
 	m.mode = modeAsking
 	m.ensureVisible()
 	seq, tool := m.ask.seq, m.opt.Assistant
+	q := assist.Question{Instructions: assist.Instructions, Request: req.Text, Schema: assist.Schema, Model: m.ask.model, Effort: m.ask.effort}
 	return func() tea.Msg {
 		defer cancel()
-		answer, err := tool.Ask(ctx, assist.Instructions, req.Text, assist.Schema)
+		answer, err := tool.Ask(ctx, q)
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = fmt.Errorf("no answer after %d minutes", int(askTimeout.Minutes()))
 		}

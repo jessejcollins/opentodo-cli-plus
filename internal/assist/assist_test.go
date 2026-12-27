@@ -120,8 +120,7 @@ func TestClaude(t *testing.T) {
 	t.Setenv("OUT", out)
 	c := fakeClaude(t, `cat > "$OUT/stdin"; printf '%s\n' "$@" > "$OUT/args"; env > "$OUT/env"; ls -A > "$OUT/files"
 echo '{"is_error":false,"result":"ok","structured_output":{"summary":"hi","changes":[]}}'`)
-	c.Model = "sonnet"
-	got, err := c.Ask(context.Background(), "INSTRUCTIONS", "MY TASKS", "{}")
+	got, err := c.Ask(context.Background(), Question{Instructions: "INSTRUCTIONS", Request: "MY TASKS", Schema: "{}", Model: "sonnet", Effort: "low"})
 	if err != nil || string(got) != `{"summary":"hi","changes":[]}` {
 		t.Fatalf("answer %s, %v", got, err)
 	}
@@ -135,11 +134,15 @@ echo '{"is_error":false,"result":"ok","structured_output":{"summary":"hi","chang
 	if read("stdin") != "MY TASKS" || strings.Contains(read("args"), "MY TASKS") {
 		t.Error("the tasks must go through standard input only")
 	}
-	if args := read("args"); !strings.Contains(args, "--tools\n\n") || !strings.Contains(args, "--strict-mcp-config\n") || !strings.Contains(args, "--model\nsonnet\n") {
+	if args := read("args"); !strings.Contains(args, "--tools\n\n") || !strings.Contains(args, "--strict-mcp-config\n") || !strings.Contains(args, "--model\nsonnet\n") || !strings.Contains(args, "--effort\nlow\n") {
 		t.Errorf("arguments:\n%s", args)
 	}
 	if strings.Contains(read("env"), "ot_secret") {
 		t.Error("claude was given the OpenTodo token")
+	}
+	// Nothing chosen, nothing passed: Claude Code's own defaults.
+	if args := strings.Join(c.args(Question{}), " "); strings.Contains(args, "--model") || strings.Contains(args, "--effort") {
+		t.Errorf("arguments without a choice: %s", args)
 	}
 	if read("files") != "" {
 		t.Errorf("claude ran in a folder with files: %s", read("files"))
@@ -154,7 +157,7 @@ func TestClaudeFailures(t *testing.T) {
 		`exit 3`:                                                        "exit status 3",
 		`echo hello`:                                                    "no answer otclip can read",
 	} {
-		_, err := fakeClaude(t, "cat > /dev/null\n"+script).Ask(context.Background(), "", "", "{}")
+		_, err := fakeClaude(t, "cat > /dev/null\n"+script).Ask(context.Background(), Question{Schema: "{}"})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
@@ -170,7 +173,7 @@ func TestClaudeFailures(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := fakeClaude(t, "exec sleep 20").Ask(ctx, "", "", "{}")
+	_, err := fakeClaude(t, "exec sleep 20").Ask(ctx, Question{Schema: "{}"})
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
 		t.Errorf("stopping it: %v after %s", err, time.Since(start))
 	}

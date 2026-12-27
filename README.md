@@ -982,8 +982,8 @@ without tools, files or connectors, so it can't reach your computer or your
 OpenTodo, even if a task's title (in a shared project, say) tells it to.
 
 To turn it off again, choose **Ask Claude** in the
-[settings](#settings-and-themes). To use a particular model, set
-`assistant_model` in the [config file](#configuration).
+[settings](#settings-and-themes), where you can also choose
+[the model and its effort](#ask-claude).
 
 ### Searching
 
@@ -1321,6 +1321,18 @@ lines and comments.
 **Ask Claude** turns [asking Claude](#asking-claude) on or off with `enter`.
 It's also `assistant` in the config file.
 
+**Claude model** is the model that answers: `opus`, `sonnet`, `haiku` or
+`fable`, each the newest of its kind, or a full name you type, such as
+`claude-opus-5-6`. **Claude effort** is how much it thinks first, from `low`
+to `max`: more can make a better plan, but takes longer and uses more of
+your Claude plan.
+
+`enter` opens the list, and the next question uses your choice. Both start
+as `default`: what Claude Code uses when nothing is set. The model and effort
+in your own Claude Code settings don't count here, because otclip runs
+`claude` without those settings. In the config file, they're
+`assistant_model` and `assistant_effort`.
+
 #### Accessibility
 
 A task's priority is normally a circle in a color. With **Accessibility** on,
@@ -1538,7 +1550,8 @@ options:
 | `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
 | `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |
 | `assistant`        | `"off"`  | `"claude"` lets `I` [send your open tasks to Claude](#asking-claude)  |
-| `assistant_model`  | none     | the Claude model to ask, e.g. `"sonnet"`; none is Claude Code's own   |
+| `assistant_model`  | none     | [the Claude model](#ask-claude) to ask, such as `"sonnet"`            |
+| `assistant_effort` | none     | how much it thinks: `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` |
 | `[keys]`           | none     | a table of [your own shortcuts](#custom-shortcuts), last in the file  |
 
 Environment variables win over the file:

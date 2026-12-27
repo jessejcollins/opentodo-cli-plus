@@ -83,6 +83,16 @@ func settingRows() []setting {
 				return m.openAsk() // which asks first
 			},
 		},
+		{
+			name:  "Claude model",
+			value: func(m Model) string { return askChoice(m.ask.model) },
+			open:  func(m *Model) tea.Cmd { return m.openAskPicker(modePickModel) },
+		},
+		{
+			name:  "Claude effort",
+			value: func(m Model) string { return askChoice(m.ask.effort) },
+			open:  func(m *Model) tea.Cmd { return m.openAskPicker(modePickEffort) },
+		},
 	}
 }
 

@@ -310,9 +310,22 @@ func TestAssistant(t *testing.T) {
 			t.Errorf("%q: %+v, %v", line, c, err)
 		}
 	}
-	for _, line := range []string{`assistant = "other"`, `assistant_model = "--dangerous"`} {
+	for _, line := range []string{`assistant = "other"`, `assistant_model = "--dangerous"`, `assistant_effort = "lots"`} {
 		if _, err := Load(write(t, base+line+"\n", 0o600)); err == nil {
 			t.Errorf("%q was accepted", line)
+		}
+	}
+	// As the settings write them: a choice, then the default again.
+	path := write(t, base, 0o600)
+	for _, want := range []string{"high", ""} {
+		if err := Set(path, "assistant_effort", want); err != nil {
+			t.Fatal(err)
+		}
+		if err := Set(path, "assistant_model", want); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := Load(path); err != nil || c.AssistantEffort != want || c.AssistantModel != want {
+			t.Errorf("%q: %+v, %v", want, c, err)
 		}
 	}
 }

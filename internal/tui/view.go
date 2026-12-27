@@ -802,6 +802,12 @@ func (m Model) renderFooter(w int) string {
 		if m.shortKey != "" {
 			bottom = keyHint("enter", "use it") + "   " + keyHint("esc", "cancel") + sDim.Render("    or press another key")
 		}
+	case modePickModel, modePickEffort:
+		top = m.renderAskPicker(w)
+		bottom = keyHint("enter", "use it") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "back")
+		if m.mode == modePickModel {
+			bottom += sDim.Render("    or type a model's full name")
+		}
 	case modePickTheme:
 		top = m.renderThemePicker(w)
 		bottom = keyHint("enter", "use it") + "   " + keyHint("↑↓", "try one") + "   " + keyHint("esc", "back") +

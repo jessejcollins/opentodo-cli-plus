@@ -233,7 +233,9 @@ func runTUI(cfgPath string) error {
 		Keys:            cfg.Keys,
 		SaveKeys:        func(name string, keys []string) error { return config.SetKeys(cfg.Path, name, keys) },
 		EffectTime:      effectTime,
-		Assistant:       assist.Claude{Model: cfg.AssistantModel},
+		Assistant:       assist.Claude{},
+		AssistantModel:  cfg.AssistantModel,
+		AssistantEffort: cfg.AssistantEffort,
 		AssistantOn:     cfg.Assistant,
 	})
 	final, err := tea.NewProgram(m).Run()

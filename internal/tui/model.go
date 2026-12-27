@@ -66,6 +66,9 @@ type Options struct {
 	// says the user has agreed before to send it the tasks.
 	Assistant   assist.Tool
 	AssistantOn bool
+	// AssistantModel and AssistantEffort are the ones to ask with; empty is
+	// the tool's own default.
+	AssistantModel, AssistantEffort string
 	// EffectTime is how long a changed task's row shows the change at least
 	// (a completion, a deletion) before the list is drawn again; a move shows
 	// it for 5/3 as long. Zero redraws as soon as the server has answered.
@@ -112,6 +115,8 @@ const (
 	modeDeadline
 	modeSettings
 	modePickTheme
+	modePickModel    // the model that I asks
+	modePickEffort   // and how much it thinks
 	modeAskConsent   // I, the first time: whether to send the tasks at all
 	modePrompts      // the favorite prompts
 	modeDeletePrompt // whether to delete the one selected
@@ -319,7 +324,7 @@ func New(opt Options) Model {
 		accessible: opt.Accessibility,
 		selfUpdate: !opt.NoSelfUpdate,
 	}
-	m.ask.on = opt.AssistantOn
+	m.ask.on, m.ask.model, m.ask.effort = opt.AssistantOn, opt.AssistantModel, opt.AssistantEffort
 	if opt.CheckUpdate != nil {
 		m.updateChecked = opt.Now() // Init's check
 	}
@@ -1042,6 +1047,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeSettings {
 		return m.updateSettings(msg)
+	}
+	if m.mode == modePickModel || m.mode == modePickEffort {
+		return m.updateAskPicker(msg)
 	}
 	if m.mode == modePickTheme {
 		return m.updateThemePicker(msg)

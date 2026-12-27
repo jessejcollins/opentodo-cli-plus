@@ -22,23 +22,43 @@ type Tool interface {
 	Company() string
 	// Ready says why the tool can't be used, if it can't.
 	Ready() error
-	// Ask sends instructions and a request, and returns the answer: JSON
-	// that follows schema.
-	Ask(ctx context.Context, instructions, request, schema string) ([]byte, error)
+	// Models and Efforts are what can be chosen, besides the tool's own
+	// default. A model's full name works too.
+	Models() []Choice
+	Efforts() []Choice
+	// Ask sends q and returns the answer: JSON that follows q.Schema.
+	Ask(ctx context.Context, q Question) ([]byte, error)
+}
+
+// Choice is a model or an effort, with a few words about it.
+type Choice struct{ ID, Note string }
+
+// Question is what a tool is asked, and how. An empty Model or Effort is
+// the tool's own default.
+type Question struct {
+	Instructions, Request, Schema string
+	Model, Effort                 string
 }
 
 // Claude is Claude Code, the claude command, with the account it is signed
 // in to.
 type Claude struct {
-	// Model is the model to ask, such as "sonnet"; empty is Claude Code's
-	// own default.
-	Model string
 	// command replaces "claude", for tests.
 	command string
 }
 
 func (c Claude) Name() string    { return "Claude" }
 func (c Claude) Company() string { return "Anthropic" }
+
+// Models are Claude Code's names for the newest model of each kind.
+func (c Claude) Models() []Choice {
+	return []Choice{{"opus", "for harder plans"}, {"sonnet", "faster, and uses less of your plan"},
+		{"haiku", "the fastest"}, {"fable", "may need usage credits"}}
+}
+
+func (c Claude) Efforts() []Choice {
+	return []Choice{{"low", "the quickest answers"}, {"medium", ""}, {"high", ""}, {"xhigh", ""}, {"max", "the most thought, and the longest wait"}}
+}
 
 func (c Claude) path() (string, error) {
 	name := c.command
@@ -59,25 +79,28 @@ func (c Claude) Ready() error {
 // tools, no MCP servers, no settings, hooks or CLAUDE.md of the user's, and
 // it keeps no session. The tasks go through standard input, because other
 // users of the computer can see a command's arguments.
-func (c Claude) args(instructions, schema string) []string {
+func (c Claude) args(q Question) []string {
 	args := []string{
 		"--print",
 		"--output-format", "json",
-		"--json-schema", schema,
-		"--system-prompt", instructions,
+		"--json-schema", q.Schema,
+		"--system-prompt", q.Instructions,
 		"--tools", "",
 		"--restricted",
 		"--strict-mcp-config",
 		"--disable-slash-commands",
 		"--no-session-persistence",
 	}
-	if c.Model != "" {
-		args = append(args, "--model", c.Model)
+	if q.Model != "" {
+		args = append(args, "--model", q.Model)
+	}
+	if q.Effort != "" {
+		args = append(args, "--effort", q.Effort)
 	}
 	return args
 }
 
-func (c Claude) Ask(ctx context.Context, instructions, request, schema string) ([]byte, error) {
+func (c Claude) Ask(ctx context.Context, q Question) ([]byte, error) {
 	path, err := c.path()
 	if err != nil {
 		return nil, c.Ready()
@@ -89,10 +112,10 @@ func (c Claude) Ask(ctx context.Context, instructions, request, schema string) (
 	}
 	defer os.RemoveAll(dir)
 
-	cmd := exec.CommandContext(ctx, path, c.args(instructions, schema)...)
+	cmd := exec.CommandContext(ctx, path, c.args(q)...)
 	cmd.Dir = dir
 	cmd.Env = withoutOpenTodo(os.Environ())
-	cmd.Stdin = strings.NewReader(request)
+	cmd.Stdin = strings.NewReader(q.Request)
 	cmd.WaitDelay = 2 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
