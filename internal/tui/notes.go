@@ -13,6 +13,8 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
+const notesPlaceholder = "notes for this task"
+
 // newNotesEditor is the editor N opens: a few lines that grow with the notes.
 // enter saves, like every other prompt, so a new line is shift+enter where
 // the terminal tells it from enter, and alt+enter or ctrl+j anywhere else.
@@ -21,7 +23,7 @@ func newNotesEditor() textarea.Model {
 	ta := textarea.New()
 	ta.Prompt = "  "
 	ta.ShowLineNumbers = false
-	ta.Placeholder = "notes for this task"
+	ta.Placeholder = notesPlaceholder
 	ta.DynamicHeight, ta.MinHeight, ta.MaxHeight = true, 3, 8
 	ta.MaxContentHeight = 2000 // long notes scroll; they aren't cut at MaxHeight
 	ta.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("ctrl+j", "alt+enter", "shift+enter"))
@@ -35,6 +37,7 @@ func (m *Model) openNotes(t api.Task) tea.Cmd {
 		return m.flash("The notes of "+quote(t)+" can't be read here, so they can't be edited", true)
 	}
 	m.target, m.mode, m.preview = t, modeNotes, nil
+	m.notes.Placeholder = notesPlaceholder // asking Claude writes here too
 	m.notes.SetValue(t.Description)
 	m.ensureVisible()
 	return m.notes.Focus()

@@ -28,48 +28,61 @@ type editPlan struct {
 	project *string             // the project to move to ("" for the Inbox), nil to stay
 	changes []string            // what changes, for the message
 	notes   []string            // what was typed that editing leaves alone
+	day     string              // the change of a new date or time, for a plan's
 }
 
 func (p editPlan) empty() bool {
 	return p.title == "" && len(p.patch) == 0 && len(p.labels) == 0 && p.project == nil
 }
 
+// set has the field written as v, with old to put back, and says so.
+func (p *editPlan) set(field string, v, old any, change string) {
+	p.patch[field], p.unpatch[field] = v, old
+	p.changes = append(p.changes, change)
+}
+
+// setDue reschedules t as w asks, a series with its deadline and start.
+func (p *editPlan) setDue(t api.Task, w agenda.When, snap *store.Snapshot, today time.Time) error {
+	due := dueFor(t, w, today)
+	if t.Due != nil && *t.Due == due {
+		return nil
+	}
+	day := agenda.DayTitle(due.Date, today)
+	if i := strings.Index(day, " · "); i > 0 {
+		day = day[:i]
+	}
+	if t.IsSeries() && t.Due != nil {
+		if snap != nil {
+			if why := agenda.SeriesDateTaken(snap.Tasks, t, due.Date); why != "" {
+				return errors.New(seriesDateRefusal(t, day, why))
+			}
+		}
+		shiftSeries(t, due.Date, p.patch, p.unpatch)
+	}
+	var old any // nil: no date, after undo too
+	if t.Due != nil {
+		old = *t.Due
+	}
+	if due.Time != "" {
+		day += " at " + due.Time
+	}
+	p.set("due", due, old, day)
+	return nil
+}
+
 // planEdit works out what draft, a parsed line, changes in t. A line with no
 // title left (only `tomorrow p1`, say) keeps the title.
 func planEdit(t api.Task, d store.Draft, snap *store.Snapshot, today time.Time) (editPlan, error) {
 	p := editPlan{patch: map[string]any{}, unpatch: map[string]any{}}
-	set := func(field string, v, old any, change string) {
-		p.patch[field], p.unpatch[field] = v, old
-		p.changes = append(p.changes, change)
-	}
+	set := p.set
 	f := d.Fields
 
 	if title := strings.TrimSpace(d.Title); title != "" && title != t.Title {
 		p.title = title
 	}
 	if f.Due != nil {
-		due := dueFor(t, agenda.When{Date: f.Due.Date, Time: f.Due.Time}, today)
-		if t.Due == nil || *t.Due != due {
-			day := agenda.DayTitle(due.Date, today)
-			if i := strings.Index(day, " · "); i > 0 {
-				day = day[:i]
-			}
-			if t.IsSeries() && t.Due != nil {
-				if snap != nil {
-					if why := agenda.SeriesDateTaken(snap.Tasks, t, due.Date); why != "" {
-						return p, errors.New(seriesDateRefusal(t, day, why))
-					}
-				}
-				shiftSeries(t, due.Date, p.patch, p.unpatch)
-			}
-			var old any // nil: no date, after undo too
-			if t.Due != nil {
-				old = *t.Due
-			}
-			if due.Time != "" {
-				day += " at " + due.Time
-			}
-			set("due", due, old, day)
+		if err := p.setDue(t, agenda.When{Date: f.Due.Date, Time: f.Due.Time}, snap, today); err != nil {
+			return p, err
 		}
 	}
 	if f.Deadline != nil && *f.Deadline != deadlineOf(t) {
@@ -168,90 +181,96 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 			return actionMsg{ok: "Nothing to change in " + quote(t)}
 		}
 
-		// Each step that is done adds its undo; one entry runs them backward.
-		var undos []func(context.Context) error
-		undo := &undoEntry{desc: "edit of " + quote(t), run: func(ctx context.Context) error {
-			var errs []error
-			for i := len(undos) - 1; i >= 0; i-- {
-				if err := undos[i](ctx); err != nil {
-					errs = append(errs, err)
-				}
-			}
-			return errors.Join(errs...)
-		}}
-		fail := func(err error) actionMsg {
-			err = fmt.Errorf("edit %s: %w", quote(t), err)
-			if len(undos) == 0 {
-				return actionMsg{err: err}
-			}
-			return actionMsg{err: fmt.Errorf("%w (%s undoes the rest)", err, undoKey), keepUndo: undo}
-		}
-
-		if len(plan.labels) > 0 {
-			ids := append([]string{}, t.Labels...) // never nil: null isn't a list of labels
-			for _, l := range plan.labels {
-				id := l.ID
-				if id == "" {
-					created, err := st.CreateLabel(ctx, l.Name)
-					if err != nil {
-						return fail(fmt.Errorf("create label @%s: %w", l.Name, err))
-					}
-					id = created.ID
-				}
-				ids = append(ids, id)
-			}
-			plan.patch["labels"], plan.unpatch["labels"] = ids, append([]string{}, t.Labels...)
-		}
-
-		// The project first: moving into or out of a shared project rewrites
-		// the title in that project's form, and the new title follows.
-		cur := t
-		if plan.project != nil {
-			res, err := st.MoveToProject(ctx, snap, t, *plan.project)
-			if res != nil {
-				undos = append(undos, res.Undo)
-			}
-			if err != nil {
-				return fail(err)
-			}
-			cur.ProjectID = nil
-			if *plan.project != "" {
-				cur.ProjectID = plan.project
-			}
-			if res.Detached {
-				plan.notes = append(plan.notes, "no longer a subtask")
-			}
-		}
-		if len(plan.patch) > 0 {
-			if _, err := st.API.UpdateTask(ctx, t.ID, plan.patch); err != nil {
-				return fail(err)
-			}
-			undos = append(undos, func(ctx context.Context) error {
-				_, err := st.API.UpdateTask(ctx, t.ID, plan.unpatch)
-				return err
-			})
-		}
-		title := t.Title
-		if plan.title != "" {
-			if err := st.Rename(ctx, snap, cur, plan.title); err != nil {
-				return fail(err)
-			}
-			undos = append(undos, func(ctx context.Context) error { return st.Rename(ctx, snap, cur, t.Title) })
-			title = plan.title
-		}
-
-		ok := "Renamed to “" + title + "”"
-		if len(plan.changes) > 0 {
-			ok = "Updated “" + title + "”: " + strings.Join(plan.changes, ", ")
-			if plan.title != "" {
-				ok = "Updated and renamed “" + title + "”: " + strings.Join(plan.changes, ", ")
-			}
-		}
-		if len(plan.notes) > 0 {
-			ok += " (" + strings.Join(plan.notes, "; ") + ")"
-		}
-		return actionMsg{ok: ok, undo: undo}
+		return applyEdit(ctx, st, snap, t, plan, undoKey)
 	})
+}
+
+// applyEdit writes plan to t. One undo puts everything back; undoKey is the
+// key that does it.
+func applyEdit(ctx context.Context, st *store.Store, snap *store.Snapshot, t api.Task, plan editPlan, undoKey string) actionMsg {
+	// Each step that is done adds its undo; one entry runs them backward.
+	var undos []func(context.Context) error
+	undo := &undoEntry{desc: "edit of " + quote(t), run: func(ctx context.Context) error {
+		var errs []error
+		for i := len(undos) - 1; i >= 0; i-- {
+			if err := undos[i](ctx); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
+	}}
+	fail := func(err error) actionMsg {
+		err = fmt.Errorf("edit %s: %w", quote(t), err)
+		if len(undos) == 0 {
+			return actionMsg{err: err}
+		}
+		return actionMsg{err: fmt.Errorf("%w (%s undoes the rest)", err, undoKey), keepUndo: undo}
+	}
+
+	if len(plan.labels) > 0 {
+		ids := append([]string{}, t.Labels...) // never nil: null isn't a list of labels
+		for _, l := range plan.labels {
+			id := l.ID
+			if id == "" {
+				created, err := st.CreateLabel(ctx, l.Name)
+				if err != nil {
+					return fail(fmt.Errorf("create label @%s: %w", l.Name, err))
+				}
+				id = created.ID
+			}
+			ids = append(ids, id)
+		}
+		plan.patch["labels"], plan.unpatch["labels"] = ids, append([]string{}, t.Labels...)
+	}
+
+	// The project first: moving into or out of a shared project rewrites
+	// the title in that project's form, and the new title follows.
+	cur := t
+	if plan.project != nil {
+		res, err := st.MoveToProject(ctx, snap, t, *plan.project)
+		if res != nil {
+			undos = append(undos, res.Undo)
+		}
+		if err != nil {
+			return fail(err)
+		}
+		cur.ProjectID = nil
+		if *plan.project != "" {
+			cur.ProjectID = plan.project
+		}
+		if res.Detached {
+			plan.notes = append(plan.notes, "no longer a subtask")
+		}
+	}
+	if len(plan.patch) > 0 {
+		if _, err := st.API.UpdateTask(ctx, t.ID, plan.patch); err != nil {
+			return fail(err)
+		}
+		undos = append(undos, func(ctx context.Context) error {
+			_, err := st.API.UpdateTask(ctx, t.ID, plan.unpatch)
+			return err
+		})
+	}
+	title := t.Title
+	if plan.title != "" {
+		if err := st.Rename(ctx, snap, cur, plan.title); err != nil {
+			return fail(err)
+		}
+		undos = append(undos, func(ctx context.Context) error { return st.Rename(ctx, snap, cur, t.Title) })
+		title = plan.title
+	}
+
+	ok := "Renamed to “" + title + "”"
+	if len(plan.changes) > 0 {
+		ok = "Updated “" + title + "”: " + strings.Join(plan.changes, ", ")
+		if plan.title != "" {
+			ok = "Updated and renamed “" + title + "”: " + strings.Join(plan.changes, ", ")
+		}
+	}
+	if len(plan.notes) > 0 {
+		ok += " (" + strings.Join(plan.notes, "; ") + ")"
+	}
+	return actionMsg{ok: ok, undo: undo}
 }
 
 // parseEditLocal reads an edited line with the local parser. Quick-add keeps

@@ -68,6 +68,31 @@ func settingRows() []setting {
 			},
 			open: func(m *Model) tea.Cmd { return m.toggleSelfUpdate() },
 		},
+		{
+			name: "Ask Claude",
+			value: func(m Model) string {
+				if m.ask.on {
+					return "on" + sDim.Render("  "+keyName(m.keys.Ask)+" sends it your open tasks")
+				}
+				return "off"
+			},
+			open: func(m *Model) tea.Cmd {
+				if m.ask.on {
+					return m.setAsk(false)
+				}
+				return m.openAsk() // which asks first
+			},
+		},
+		{
+			name:  "Claude model",
+			value: func(m Model) string { return askChoice(m.ask.model) },
+			open:  func(m *Model) tea.Cmd { return m.openAskPicker(modePickModel) },
+		},
+		{
+			name:  "Claude effort",
+			value: func(m Model) string { return askChoice(m.ask.effort) },
+			open:  func(m *Model) tea.Cmd { return m.openAskPicker(modePickEffort) },
+		},
 	}
 }
 
@@ -187,6 +212,9 @@ func (m Model) renderSettings(w int) string {
 			row = m.highlight([]string{row}, true, min(w, 72))[0]
 		}
 		lines = append(lines, row)
+	}
+	if m.status != "" && m.statusErr { // why a setting couldn't change, or be saved
+		lines = append(lines, sErr.Render("✗  ")+m.status)
 	}
 	return strings.Join(lines, "\n")
 }

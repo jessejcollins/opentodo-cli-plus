@@ -65,6 +65,7 @@ var shortcuts = []shortcut{
 	{"next_list", "next list", func(k *keyMap) *key.Binding { return &k.NextView }},
 	{"previous_list", "previous list", func(k *keyMap) *key.Binding { return &k.PrevView }},
 	{"search", "search", func(k *keyMap) *key.Binding { return &k.Search }},
+	{"ask", "ask Claude", func(k *keyMap) *key.Binding { return &k.Ask }},
 	{"details", "details", func(k *keyMap) *key.Binding { return &k.Details }},
 	{"compact", "compact view", func(k *keyMap) *key.Binding { return &k.Compact }},
 	{"refresh", "refresh", func(k *keyMap) *key.Binding { return &k.Refresh }},

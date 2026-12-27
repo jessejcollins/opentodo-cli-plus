@@ -42,6 +42,8 @@ type keyMap struct {
 	Search, CloseSearch                     key.Binding
 	CloseView                               key.Binding
 	Settings                                key.Binding
+	// Ask is I, as for OpenTodo's own assistant (see ask.go).
+	Ask key.Binding
 
 	// With other keys chosen (see customKeyMap): the key whose color the
 	// first key of a changed shortcut has, and whether marking a range up
@@ -132,6 +134,7 @@ func newKeyMap() keyMap {
 		CloseView:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close view")),
 		// , as well as g s; GoSettings shows both.
 		Settings: key.NewBinding(key.WithKeys(","), key.WithHelp(",", "settings")),
+		Ask:      key.NewBinding(key.WithKeys("I"), key.WithHelp("I", "ask Claude…")),
 		// Q asks first. ctrl+c doesn't quit: it is too easy to press by habit.
 		Quit: key.NewBinding(key.WithKeys("Q"), key.WithHelp("Q", "quit")),
 	}
@@ -229,6 +232,7 @@ func (m Model) activeKeys() keyMap {
 	k.Undo.SetEnabled(len(m.undo) > 0)
 	k.Redo.SetEnabled(len(m.redo) > 0)
 	k.Mark.SetEnabled(ok)
+	k.Ask.SetEnabled(m.opt.Assistant != nil)
 	marking := len(m.marks.on) > 0
 	k.Unmark.SetEnabled(marking)
 	k.CloseSearch.SetEnabled(m.searchOn && !marking)
@@ -291,7 +295,7 @@ func (m Model) markedKeys(k *keyMap) {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Today, k.Tomorrow, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks}
+	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Today, k.Tomorrow, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks, k.Ask}
 }
 
 type helpSection struct {
@@ -316,6 +320,6 @@ func (k keyMap) fullHelp() []helpSection {
 		{"Task", []key.Binding{k.Complete, k.Today, k.Tomorrow, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo, k.Redo}},
 		{"Move around", append([]key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}, marks...)},
-		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Ask, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
 	}
 }

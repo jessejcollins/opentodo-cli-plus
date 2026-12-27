@@ -34,6 +34,7 @@ type Server struct {
 	labels   []map[string]any
 	views    []map[string]any
 	sections []map[string]any
+	notes    []map[string]any
 	noViews  bool
 	old      bool
 	record   *e2ee.KeyRecord
@@ -197,6 +198,28 @@ func (s *Server) Task(id string) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// Notes returns the text of every note, by title, in plaintext.
+func (s *Server) Notes() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]string{}
+	for _, n := range s.notes {
+		id := n["id"].(string)
+		out[s.plain("note", id, "title", n["title"])] = s.plain("note", id, "description", n["description"])
+	}
+	return out
+}
+
+// AddNote stores a note, as the app would, and returns its id.
+func (s *Server) AddNote(title, text string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.id("n")
+	s.notes = append(s.notes, map[string]any{"id": id, "title": s.seal("note", id, "title", title),
+		"description": s.seal("note", id, "description", text), "body_version": "1", "created_at": s.now(), "deleted_at": nil})
+	return id
 }
 
 // Tasks returns a copy of every task, deleted ones too, with its title and
@@ -440,6 +463,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		fail(w, 404, "not_found", "no such label")
+	case path == "/notes" && r.Method == http.MethodGet:
+		writeJSON(w, 200, map[string]any{"notes": s.notes})
+	case parts[0] == "notes" && r.Method != http.MethodGet && s.scope != "full":
+		fail(w, 403, "insufficient_scope", "this token can't write")
+	case path == "/notes" && r.Method == http.MethodPost:
+		n := map[string]any{"id": s.id("n"), "title": body["title"], "description": body["description"],
+			"body_version": "1", "created_at": s.now(), "deleted_at": nil}
+		s.notes = append(s.notes, n)
+		writeJSON(w, 201, n)
+	case len(parts) == 2 && parts[0] == "notes" && r.Method == http.MethodPatch:
+		for _, n := range s.notes {
+			if n["id"] != parts[1] {
+				continue
+			}
+			if v := strings.Trim(r.Header.Get("If-Match"), `"`); v != "" && v != n["body_version"] {
+				fail(w, 409, "body_changed", "the note changed after it was read: read it again and retry")
+				return
+			}
+			maps.Copy(n, body)
+			n["body_version"] = s.id("v")
+			writeJSON(w, 200, n)
+			return
+		}
+		fail(w, 404, "not_found", "no such note")
 	case path == "/reminders":
 		writeJSON(w, 201, map[string]any{"id": s.id("r")})
 	case path == "/quick-add/parse":

@@ -45,6 +45,17 @@ self_update = true
 # circle. The settings (press ,) turn it on and off too.
 accessibility = false
 
+# Asking Claude (the I key) sends your open tasks' titles, dates, projects and
+# labels to Anthropic, unencrypted, through the claude command. "off" is the
+# default; otclip asks the first time and writes this line for you.
+# assistant = "claude"
+
+# The model to ask, such as "sonnet", and how much it thinks: "low", "medium",
+# "high", "xhigh" or "max". Without them, Claude Code's own defaults. The
+# settings (press ,) change them too.
+# assistant_model = "sonnet"
+# assistant_effort = "high"
+
 # Other keys for otclip's shortcuts: one key, a list of them, or [] for none.
 # The settings (press ,) write these too; the README lists the names. This
 # table goes last, below the settings above.

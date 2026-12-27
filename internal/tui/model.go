@@ -17,6 +17,7 @@ import (
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -61,6 +62,13 @@ type Options struct {
 	// SaveKeys keeps the keys chosen for a shortcut in the settings screen;
 	// nil keys are its own again. A nil SaveKeys keeps them for this run.
 	SaveKeys func(name string, keys []string) error
+	// Assistant is the AI tool that I asks; nil turns that off. AssistantOn
+	// says the user has agreed before to send it the tasks.
+	Assistant   assist.Tool
+	AssistantOn bool
+	// AssistantModel and AssistantEffort are the ones to ask with; empty is
+	// the tool's own default.
+	AssistantModel, AssistantEffort string
 	// EffectTime is how long a changed task's row shows the change at least
 	// (a completion, a deletion) before the list is drawn again; a move shows
 	// it for 5/3 as long. Zero redraws as soon as the server has answered.
@@ -107,8 +115,17 @@ const (
 	modeDeadline
 	modeSettings
 	modePickTheme
-	modeGo       // g was pressed: the next key says where to go
-	modePriority // p was pressed: the next key says which priority
+	modePickModel    // the model that I asks
+	modePickEffort   // and how much it thinks
+	modeAskConsent   // I, the first time: whether to send the tasks at all
+	modePrompts      // the favorite prompts
+	modeDeletePrompt // whether to delete the one selected
+	modePrompt       // a prompt being written
+	modePromptName   // what to call it
+	modeAsking       // waiting for the answer
+	modePlan         // the changes suggested
+	modeGo           // g was pressed: the next key says where to go
+	modePriority     // p was pressed: the next key says which priority
 	modeConfirmQuit
 	modeShortcuts
 	modeShortcutKey // the next key pressed becomes a shortcut's
@@ -226,6 +243,7 @@ type Model struct {
 	pending      map[string]pendingRow
 	frame        int // advances with the spinner: row effects move with it
 
+	ask   askState // see ask.go
 	marks marks
 	batch *batch // while forEach collects the changes to several tasks
 
@@ -306,6 +324,7 @@ func New(opt Options) Model {
 		accessible: opt.Accessibility,
 		selfUpdate: !opt.NoSelfUpdate,
 	}
+	m.ask.on, m.ask.model, m.ask.effort = opt.AssistantOn, opt.AssistantModel, opt.AssistantEffort
 	if opt.CheckUpdate != nil {
 		m.updateChecked = opt.Now() // Init's check
 	}
@@ -607,6 +626,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case datesAheadMsg:
 		return m, m.gotDatesAhead(msg)
 
+	case promptsMsg:
+		return m.gotPrompts(msg)
+
+	case answerMsg:
+		return m.gotAnswer(msg)
+
 	case updateMsg:
 		if msg.version == m.newVersion {
 			return m, nil // nothing new
@@ -647,9 +672,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateNormal(msg)
 	}
 
-	if m.mode == modeNotes { // a paste, or the cursor's blink
+	if m.mode == modeNotes || m.mode == modePrompt { // a paste, or the cursor's blink
 		var cmd tea.Cmd
 		m.notes, cmd = m.notes.Update(msg)
+		m.ensureVisible()
 		return m, cmd
 	}
 	if m.mode != modeNormal {
@@ -714,6 +740,8 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSearch()
 	case key.Matches(msg, k.Settings):
 		return m, m.openSettings()
+	case key.Matches(msg, k.Ask):
+		return m, m.openAsk()
 	case key.Matches(msg, k.Back):
 		m.closeSubtasks(1)
 		return m, nil
@@ -991,6 +1019,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.flash(canceled, false)
 	}
+	if m.mode >= modeAskConsent && m.mode <= modePlan {
+		return m.updateAsk(msg)
+	}
 	if m.mode == modeConfirmDelete {
 		ts := m.targets
 		m.endInput()
@@ -1016,6 +1047,9 @@ func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeSettings {
 		return m.updateSettings(msg)
+	}
+	if m.mode == modePickModel || m.mode == modePickEffort {
+		return m.updateAskPicker(msg)
 	}
 	if m.mode == modePickTheme {
 		return m.updateThemePicker(msg)

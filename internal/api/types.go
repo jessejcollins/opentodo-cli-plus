@@ -140,6 +140,17 @@ type Label struct {
 	Deleted  *int64  `json:"deleted_at"`
 }
 
+// Note is a page of writing that isn't a task.
+type Note struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"` // Markdown
+	ProjectID   *string `json:"project_id"`
+	BodyVersion string  `json:"body_version"`
+	CreatedAt   int64   `json:"created_at"`
+	Deleted     *int64  `json:"deleted_at"`
+}
+
 // Me is the subset of GET /api/v1/me this client reads.
 type Me struct {
 	User struct {

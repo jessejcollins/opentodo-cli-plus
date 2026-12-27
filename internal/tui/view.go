@@ -635,6 +635,8 @@ func (m Model) renderFooter(w int) string {
 	rule := sRule.Render(strings.Repeat("─", w))
 	var top, bottom string
 	switch m.mode {
+	case modeAskConsent, modePrompts, modeDeletePrompt, modePrompt, modePromptName, modeAsking, modePlan:
+		top, bottom = m.renderAsk(w)
 	case modeAdd, modeAddSubtask:
 		top = sPrompt.Render("+ New task  ") + m.input.View()
 		hint := keyHint("enter", "add") + "   " + keyHint("esc", "cancel")
@@ -799,6 +801,12 @@ func (m Model) renderFooter(w int) string {
 		bottom = keyHint("esc", "cancel") + sDim.Render("    any other key becomes the shortcut")
 		if m.shortKey != "" {
 			bottom = keyHint("enter", "use it") + "   " + keyHint("esc", "cancel") + sDim.Render("    or press another key")
+		}
+	case modePickModel, modePickEffort:
+		top = m.renderAskPicker(w)
+		bottom = keyHint("enter", "use it") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "back")
+		if m.mode == modePickModel {
+			bottom += sDim.Render("    or type a model's full name")
 		}
 	case modePickTheme:
 		top = m.renderThemePicker(w)

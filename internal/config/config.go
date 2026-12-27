@@ -60,6 +60,16 @@ type Config struct {
 	// Accessibility shows in words what otclip shows by color alone: a
 	// task's priority, as p1 to p4. The settings screen writes it.
 	Accessibility bool `toml:"accessibility,omitempty"`
+	// Assistant is the AI tool that otclip may send the open tasks to:
+	// "claude", or "off" (the default). otclip writes it once you agree.
+	Assistant string `toml:"assistant,omitempty"`
+	// AssistantModel is the model to ask, such as "sonnet"; the default is
+	// the tool's own.
+	AssistantModel string `toml:"assistant_model,omitempty"`
+	// AssistantEffort is how much the model thinks: low, medium, high,
+	// xhigh or max; the default is the tool's own. The settings screen
+	// writes both.
+	AssistantEffort string `toml:"assistant_effort,omitempty"`
 	// Keys is the shortcuts given other keys, by name: edit = "f5". The
 	// settings screen writes them.
 	Keys map[string]KeyList `toml:"keys,omitempty"`
@@ -78,6 +88,9 @@ type Resolved struct {
 	SelfUpdate      bool
 	Theme           string // as written; the interface knows the themes
 	Accessibility   bool
+	Assistant       bool // the user agreed to send their tasks to Claude
+	AssistantModel  string
+	AssistantEffort string
 	// Keys is the shortcuts' keys as written; the interface knows them too.
 	Keys     map[string][]string
 	Warnings []string
@@ -224,6 +237,22 @@ func Load(path string) (*Resolved, error) {
 	case "auto", "server", "local":
 	default:
 		return nil, fmt.Errorf("%s: quick_add must be auto, server or local", path)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Assistant)) {
+	case "", "off":
+	case "claude":
+		r.Assistant = true
+	default:
+		return nil, fmt.Errorf("%s: assistant must be claude or off", path)
+	}
+	// It becomes an argument of the tool, so it can't look like an option.
+	if r.AssistantModel = strings.TrimSpace(c.AssistantModel); strings.HasPrefix(r.AssistantModel, "-") {
+		return nil, fmt.Errorf("%s: assistant_model must be a model's name", path)
+	}
+	switch r.AssistantEffort = strings.ToLower(strings.TrimSpace(c.AssistantEffort)); r.AssistantEffort {
+	case "", "low", "medium", "high", "xhigh", "max":
+	default:
+		return nil, fmt.Errorf("%s: assistant_effort must be low, medium, high, xhigh or max", path)
 	}
 	r.UpdateCheck = c.UpdateCheck == nil || *c.UpdateCheck
 	r.SelfUpdate = c.SelfUpdate == nil || *c.SelfUpdate
