@@ -152,7 +152,7 @@ down new tasks, all without reaching for the mouse.
 ### What you need
 
 - **An OpenTodo server and an account on it.** otclip is developed against
-  OpenTodo v1.26.
+  OpenTodo v1.31.
 - **An API token** for that account. [Getting started](#connect-to-your-opentodo)
   shows you how to create one.
 - **A terminal with Unicode symbols and color.** Nearly every modern
@@ -755,17 +755,15 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   overdue task can always go to tomorrow with `t`, and `s` moves any task to
   any day.
 - `K` skips this occurrence. Skips don't count toward "for N times".
-- For now, `c` and `K` ask before they move an overdue task that repeats
-  every day to a day later than it should. OpenTodo counts "today" by its
-  server's date, not yours, and a server running in UTC is already on
-  tomorrow in your evening ([OpenTodo issue
+- With an OpenTodo server older than v1.27, `c` and `K` ask before they move
+  an overdue task that repeats every day to a day later than it should. Those
+  servers count "today" by their own date, not yours, and a server running in
+  UTC is already on tomorrow in your evening ([OpenTodo issue
   #3501](https://github.com/OpenTodoApp/OpenTodo/issues/3501)). `y`
   completes or skips it anyway. Any other key cancels, and otclip says which
   of `T` or `t` puts the task where it belongs: instead of the skip, or
-  after completing it. Setting `TZ` to your time zone on the OpenTodo server
-  (such as `TZ=Europe/Berlin`) fixes the dates, and then nothing asks. otclip
-  checks with OpenTodo each time, so once OpenTodo counts in your time zone,
-  the question stops by itself.
+  after completing it. Updating OpenTodo fixes the dates, and then nothing
+  asks.
 - `R` stops the repeat. The task stays, on the date and time it has now, and
   becomes a one-time task. The occurrences you already completed stay in
   Completed. To change the rule instead of removing it, press `F2` and type a
