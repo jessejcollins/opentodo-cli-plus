@@ -152,6 +152,19 @@ func TestAskNeedsConsent(t *testing.T) {
 	if h.model().mode != modeNormal || !strings.Contains(h.screen(), "isn't installed") {
 		t.Errorf("without the command:\n%s", h.screen())
 	}
+	// The settings say so too, and it stays off.
+	h.send(clearStatusMsg{seq: h.model().statusSeq})
+	h.key(",")
+	for _, r := range settingRows() {
+		if r.name == "Ask Claude" {
+			break
+		}
+		h.key("down")
+	}
+	h.key("enter")
+	if h.model().mode != modeSettings || h.model().ask.on || !strings.Contains(h.screen(), "isn't installed") {
+		t.Errorf("without the command, in the settings:\n%s", h.screen())
+	}
 }
 
 // Another key for asking opens the prompts, and closes them too.

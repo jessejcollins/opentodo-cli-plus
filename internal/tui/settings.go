@@ -203,6 +203,9 @@ func (m Model) renderSettings(w int) string {
 		}
 		lines = append(lines, row)
 	}
+	if m.status != "" && m.statusErr { // why a setting couldn't change, or be saved
+		lines = append(lines, sErr.Render("✗  ")+m.status)
+	}
 	return strings.Join(lines, "\n")
 }
 

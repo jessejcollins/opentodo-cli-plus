@@ -932,7 +932,8 @@ differently. A single `ctrl+z` undoes everything that was made.
 **What you need**: [Claude Code](https://claude.com/claude-code), the
 `claude` command, installed and signed in on this computer. otclip runs it
 for you, and each question counts toward your Claude plan or API usage like
-any other.
+any other. Without the command, `I` only says that Claude Code isn't
+installed and nothing is sent; the rest of otclip works as always.
 
 **What Claude can change**: a task's date, time, deadline, estimate,
 priority, energy, project, labels and This Evening. It can't add, complete,

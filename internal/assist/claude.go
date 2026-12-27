@@ -50,7 +50,7 @@ func (c Claude) path() (string, error) {
 
 func (c Claude) Ready() error {
 	if _, err := c.path(); err != nil {
-		return errors.New("Claude Code isn't installed here: otclip runs its claude command (see claude.com/claude-code)")
+		return errors.New("Claude Code isn't installed here: get it at claude.com/claude-code")
 	}
 	return nil
 }

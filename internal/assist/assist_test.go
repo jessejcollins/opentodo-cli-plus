@@ -159,6 +159,10 @@ func TestClaudeFailures(t *testing.T) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
 	}
+	// With the ✗ before it, it fits a terminal of 80 columns.
+	if err := (Claude{command: "otclip-no-such-command"}).Ready(); err != nil && len(err.Error()) > 70 {
+		t.Errorf("too long for the bottom line: %q", err)
+	}
 	if err := (Claude{command: "otclip-no-such-command"}).Ready(); err == nil || !strings.Contains(err.Error(), "isn't installed") {
 		t.Errorf("a missing command: %v", err)
 	}
