@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
@@ -111,6 +112,7 @@ func newDemo(o demoOptions) (*demo, error) {
 		Version:         version,
 		Theme:           o.theme,
 		EffectTime:      effectTime,
+		Assistant:       assist.Claude{},
 		// No update check and nowhere to save a setting: the demo keeps to
 		// itself.
 	}

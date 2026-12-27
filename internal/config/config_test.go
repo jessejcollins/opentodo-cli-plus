@@ -301,3 +301,18 @@ func TestTokenCommandNeedsAPrivateConfig(t *testing.T) {
 		t.Fatalf("a world-writable config ran token_command: %v", err)
 	}
 }
+
+func TestAssistant(t *testing.T) {
+	t.Setenv(EnvToken, "ot_x")
+	const base = "server = \"https://todo.example.com\"\n"
+	for line, want := range map[string]bool{"": false, `assistant = "off"`: false, `assistant = "Claude"`: true} {
+		if c, err := Load(write(t, base+line+"\n", 0o600)); err != nil || c.Assistant != want {
+			t.Errorf("%q: %+v, %v", line, c, err)
+		}
+	}
+	for _, line := range []string{`assistant = "other"`, `assistant_model = "--dangerous"`} {
+		if _, err := Load(write(t, base+line+"\n", 0o600)); err == nil {
+			t.Errorf("%q was accepted", line)
+		}
+	}
+}

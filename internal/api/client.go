@@ -103,6 +103,12 @@ func IsUnauthorized(err error) bool {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	return c.doIf(ctx, method, path, "", body, out)
+}
+
+// doIf is do, with an If-Match header when version isn't empty: the server
+// then refuses to write over a text that changed since.
+func (c *Client) doIf(ctx context.Context, method, path, version string, body, out any) error {
 	var rdr io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -117,6 +123,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
+	if version != "" {
+		req.Header.Set("If-Match", `"`+version+`"`)
+	}
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}
@@ -238,6 +247,27 @@ func (c *Client) Labels(ctx context.Context) ([]Label, error) {
 		Labels []Label `json:"labels"`
 	}
 	return out.Labels, c.do(ctx, http.MethodGet, "/labels", nil, &out)
+}
+
+// Notes lists the account's standalone notes.
+func (c *Client) Notes(ctx context.Context) ([]Note, error) {
+	var out struct {
+		Notes []Note `json:"notes"`
+	}
+	return out.Notes, c.do(ctx, http.MethodGet, "/notes", nil, &out)
+}
+
+// CreateNote creates a note from a POST /notes body (title, description).
+func (c *Client) CreateNote(ctx context.Context, body map[string]any) (*Note, error) {
+	var n Note
+	return &n, c.do(ctx, http.MethodPost, "/notes", body, &n)
+}
+
+// UpdateNote applies a partial update to a note. With a version, the note's
+// BodyVersion as it was read, the write is refused (body_changed) when the
+// text changed since.
+func (c *Client) UpdateNote(ctx context.Context, id, version string, fields map[string]any) error {
+	return c.doIf(ctx, http.MethodPatch, "/notes/"+url.PathEscape(id), version, fields, nil)
 }
 
 // CreateLabel creates a label from a POST /labels body (name, color). An

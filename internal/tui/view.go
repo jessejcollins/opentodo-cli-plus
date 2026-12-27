@@ -635,6 +635,8 @@ func (m Model) renderFooter(w int) string {
 	rule := sRule.Render(strings.Repeat("─", w))
 	var top, bottom string
 	switch m.mode {
+	case modeAskConsent, modePrompts, modeDeletePrompt, modePrompt, modePromptName, modeAsking, modePlan:
+		top, bottom = m.renderAsk(w)
 	case modeAdd, modeAddSubtask:
 		top = sPrompt.Render("+ New task  ") + m.input.View()
 		hint := keyHint("enter", "add") + "   " + keyHint("esc", "cancel")

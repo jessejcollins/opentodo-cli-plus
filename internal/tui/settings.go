@@ -68,6 +68,21 @@ func settingRows() []setting {
 			},
 			open: func(m *Model) tea.Cmd { return m.toggleSelfUpdate() },
 		},
+		{
+			name: "Ask Claude",
+			value: func(m Model) string {
+				if m.ask.on {
+					return "on" + sDim.Render("  "+keyName(m.keys.Ask)+" sends it your open tasks")
+				}
+				return "off"
+			},
+			open: func(m *Model) tea.Cmd {
+				if m.ask.on {
+					return m.setAsk(false)
+				}
+				return m.openAsk() // which asks first
+			},
+		},
 	}
 }
 

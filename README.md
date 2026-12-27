@@ -34,6 +34,9 @@ down new tasks, all without reaching for the mouse.
   **undone** with `ctrl+z`, and redone with `ctrl+y`.
 - **Several tasks at once**: mark them with `x`, and the next key works on
   them all.
+- **Ask Claude** to plan for you with `I`: "fill the gaps in my afternoon".
+  You see every change before it's made, and can save the prompts you use
+  daily.
 
 **Capture in seconds**
 
@@ -57,7 +60,10 @@ down new tasks, all without reaching for the mouse.
 **Private by design**
 
 - **End-to-end encryption** is fully supported. otclip decrypts and encrypts
-  on your computer and never sends your task content in plaintext.
+  on your computer and never sends your server your task content in
+  plaintext.
+- **Nothing goes to an AI** unless you turn on [asking Claude](#asking-claude)
+  yourself.
 - **Your token stays yours**: read it from your password manager, an
   environment variable or a private file.
 
@@ -117,6 +123,7 @@ down new tasks, all without reaching for the mouse.
   - [Today's focus](#todays-focus)
   - [Subtasks](#subtasks)
   - [Several tasks at once](#several-tasks-at-once)
+  - [Asking Claude](#asking-claude)
   - [Searching](#searching)
   - [Saved views](#saved-views)
   - [Built-in views](#built-in-views)
@@ -307,6 +314,8 @@ Every key works, so go ahead and try anything.
 
 - **Nothing is saved.** The demo reads no config file, contacts no server,
   and forgets your changes when you quit. Your own OpenTodo is never touched.
+  The one exception is [asking Claude](#asking-claude): if you turn that on,
+  the made-up tasks go to your real Claude account.
 - The header shows `demo` where your server's name would be.
 - What you change in the settings (`,`) lasts until you quit.
 
@@ -535,6 +544,7 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | Key             | What it does                                        |
 | --------------- | --------------------------------------------------- |
 | `ctrl+r`        | refresh now (otclip also refreshes every 2 minutes) |
+| `I`             | [ask Claude](#asking-claude) to plan your tasks     |
 | `g s` or `,`    | [settings](#settings-and-themes): theme, shortcuts… |
 | `?`             | show every key, and otclip's version                |
 | `Q`             | quit; asks first: `Q` again, `enter` or `y` quits   |
@@ -893,6 +903,87 @@ work on one task at a time. In the [Trash](#more-lists), `r` restores every
 marked task. If some of the changes fail, otclip says how many and why, and
 `ctrl+z` undoes the others.
 
+### Asking Claude
+
+Press `I`, say what you want in your own words, and Claude suggests changes
+to your tasks:
+
+```text
+Fill the gaps in my day between noon and 5pm, with only the tasks that
+don't repeat. Start with the ones that already have a time today. Two tasks
+at the same time is fine, three is not.
+```
+
+The answer is a list of changes to check, each with what it was, what it
+would become and often why:
+
+```text
+✦ Your afternoon is full from noon, around the dentist at 14:00.
+
+ ┃ ✓ Send the invoice to the printers  yesterday → today 12:00  Overdue
+   ✓ Review the launch checklist       no time → 13:00          Before the dentist
+   ○ Water the tomatoes                no time → 15:00          ↻ repeats
+```
+
+`space` (or `x`) leaves a change out or puts it back, `enter` makes the ones
+marked `✓`, and `esc` makes none. `e` goes back to the prompt to ask
+differently. A single `ctrl+z` undoes everything that was made.
+
+**What you need**: [Claude Code](https://claude.com/claude-code), the
+`claude` command, installed and signed in on this computer. otclip runs it
+for you, and each question counts toward your Claude plan or API usage like
+any other.
+
+**What Claude can change**: a task's date, time, deadline, estimate,
+priority, energy, project, labels and This Evening. It can't add, complete,
+delete or rename tasks. Changes to [repeating tasks](#repeating-tasks) start
+unchecked whatever the prompt said, because a new date or time moves the
+whole series.
+
+**Which tasks it sees**: all your open tasks, up to 400 (the earliest dates
+first). To ask about only a few, [mark them](#several-tasks-at-once) first.
+
+**Writing a prompt**: `enter` asks. For a new line, press `shift+enter`
+(`alt+enter` in terminals that can't tell it from `enter`), or paste several
+lines at once. While Claude works, `esc` stops it and keeps your text.
+
+#### Favorite prompts
+
+`ctrl+s` while writing a prompt, or `s` on the list of changes, saves it
+under a name. `I` then lists your favorites: `enter` asks one right away, `e`
+opens it to change first, and `delete` removes it. `n` writes a new one.
+
+They're kept in a note called **otclip prompts** in OpenTodo, so you have
+them on every computer, and can also edit them in OpenTodo: each heading is a
+prompt's name, with the prompt under it. On an encrypted account the note is
+encrypted like any other. Saving needs a **Full** token.
+
+#### What is sent, and to whom
+
+Asking Claude is off until you turn it on: the first `I` explains this and
+asks. From then on, each question sends **Anthropic**, through your own
+Claude account:
+
+- your prompt, the date and time, and the name of the list on screen;
+- the titles of your open tasks, with their dates, repeats, estimates,
+  deadlines, priorities, energy, projects, labels and focus;
+- the names of your projects and labels.
+
+It never sends your notes, your server's address, your API token or your
+keys, and nothing is sent except when you ask.
+
+On an **end-to-end encrypted** account, this is the one place where otclip
+lets task titles leave your computer unencrypted. Your OpenTodo server still
+only sees ciphertext, but Anthropic sees what you send it.
+
+Claude only gets that text, and can only answer with suggestions. It runs
+without tools, files or connectors, so it can't reach your computer or your
+OpenTodo, even if a task's title (in a shared project, say) tells it to.
+
+To turn it off again, choose **Ask Claude** in the
+[settings](#settings-and-themes). To use a particular model, set
+`assistant_model` in the [config file](#configuration).
+
 ### Searching
 
 Press `/` (or `ctrl+k`) and start typing part of a task's name. The list
@@ -1224,6 +1315,11 @@ change it with `enter`, and close with `esc`. A change applies at once and
 is saved to your [config file](#configuration), keeping the file's other
 lines and comments.
 
+#### Ask Claude
+
+**Ask Claude** turns [asking Claude](#asking-claude) on or off with `enter`.
+It's also `assistant` in the config file.
+
 #### Accessibility
 
 A task's priority is normally a circle in a color. With **Accessibility** on,
@@ -1290,8 +1386,8 @@ in the settings screen, your terminal keeps it. The shortcuts' names:
 `add_subtask`, `edit`, `notes`, `estimate`, `deadline`, `energy`, `duplicate`,
 `delete`, `undo`, `redo`, `down`, `up`, `top`, `bottom`, `page_down`,
 `page_up`, `subtasks`, `back`, `mark`, `mark_down`, `mark_up`, `mark_all`,
-`next_list`, `previous_list`, `search`, `details`, `compact`, `refresh`,
-`settings`, `help`, `quit`.
+`next_list`, `previous_list`, `search`, `ask`, `details`, `compact`,
+`refresh`, `settings`, `help`, `quit`.
 
 #### Theme
 
@@ -1440,6 +1536,8 @@ options:
 | `self_update`      | `true`   | offer to [install a newer otclip](#self-update); `false` only says so |
 | `theme`            | none     | a [theme](#theme), such as `"tokyo-night"`                            |
 | `accessibility`    | `false`  | `true` shows [priorities as `p1` to `p4`](#accessibility)             |
+| `assistant`        | `"off"`  | `"claude"` lets `I` [send your open tasks to Claude](#asking-claude)  |
+| `assistant_model`  | none     | the Claude model to ask, e.g. `"sonnet"`; none is Claude Code's own   |
 | `[keys]`           | none     | a table of [your own shortcuts](#custom-shortcuts), last in the file  |
 
 Environment variables win over the file:
@@ -1518,6 +1616,8 @@ Your passphrase is never stored or sent anywhere. If you've lost it, use
   [Adding tasks](#adding-tasks)).
 - Tasks in projects someone else shares with you stay in plaintext, as in
   OpenTodo.
+- If you turn on [asking Claude](#asking-claude), the titles of your open
+  tasks go to Anthropic unencrypted each time you ask.
 
 ### Locking and changes
 
@@ -1565,6 +1665,9 @@ unlocked or stale, and whether a newer otclip is out.
 | `today's focus was changed on another device …`   | another device changed it at the same moment: press `ctrl+r` and try again     |
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
+| `Claude Code isn't installed here`                | install [Claude Code](https://claude.com/claude-code), and check that `claude` runs in the same terminal |
+| `Claude answered: …` about signing in or limits   | run `claude` in a terminal and follow what it says                             |
+| `this Claude Code is too old for otclip`          | run `claude update`                                                            |
 | `Couldn't load your saved views`                  | your server may be older than saved views; your tasks still load              |
 | `… is readable by others; run: chmod 600 …`       | run the `chmod` shown: the file holds your token or key                        |
 | `… is plain http: your API token is sent unencrypted` | use an `https://` address; plain http is only safe to a server on this computer |
@@ -1597,6 +1700,7 @@ go run ./cmd/otclip
 | `internal/filter`     | OpenTodo's filter language, for the queries of saved views      |
 | `internal/quickadd`   | the built-in quick-add parser                                   |
 | `internal/tui`        | the Bubble Tea interface                                        |
+| `internal/assist`     | asks Claude Code for a plan, and checks its answer              |
 | `internal/safetext`   | removes control characters from the server's text               |
 | `internal/config`     | the config file, environment variables and token sources        |
 | `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |

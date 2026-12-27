@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/safetext"
@@ -232,6 +233,8 @@ func runTUI(cfgPath string) error {
 		Keys:            cfg.Keys,
 		SaveKeys:        func(name string, keys []string) error { return config.SetKeys(cfg.Path, name, keys) },
 		EffectTime:      effectTime,
+		Assistant:       assist.Claude{Model: cfg.AssistantModel},
+		AssistantOn:     cfg.Assistant,
 	})
 	final, err := tea.NewProgram(m).Run()
 	if err != nil {
