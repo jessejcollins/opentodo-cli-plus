@@ -33,6 +33,43 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// OpenTodo has no rule for a date: it repeats every year from the due date.
+func TestParseEveryDate(t *testing.T) {
+	cases := []struct{ in, title, rule, date, time string }{
+		{"Test the smoke alarms every 1/1", "Test the smoke alarms", "every year", "2027-01-01", ""},
+		{"Test the smoke alarms every 01-01", "Test the smoke alarms", "every year", "2027-01-01", ""},
+		{"Test the smoke alarms every jan 1", "Test the smoke alarms", "every year", "2027-01-01", ""},
+		{"Test the smoke alarms every 1st January", "Test the smoke alarms", "every year", "2027-01-01", ""},
+		{"File taxes 9am every Apr. 15th", "File taxes", "every year", "2027-04-15", "09:00"},
+		{"Renew every 12/5", "Renew", "every year", "2026-12-05", ""}, // today counts
+		{"Renew every sept 3 for 3 times", "Renew", "every year for 3 times", "2027-09-03", ""},
+		{"Renew every 1/1 until 2030-01-01", "Renew", "every year until 2030-01-01", "2027-01-01", ""},
+		// The rule's date is the due date; another stays, as a second one.
+		{"Renew tomorrow every 1/1", "Renew tomorrow", "every year", "2027-01-01", ""},
+		{"Renew 1/1 every year", "Renew", "every year", "2027-01-01", ""},
+		// Everything else goes to OpenTodo as typed.
+		{"Renew every 13/45", "Renew", "every 13/45", "", ""},
+		{"Renew every feb 30", "Renew", "every feb 30", "", ""},
+		{"Renew every 1st, 15th", "Renew", "every 1st, 15th", "", ""},
+		{"Renew every 2 weeks", "Renew", "every 2 weeks", "", ""},
+		{"Renew every mon, wed", "Renew", "every mon, wed", "", ""},
+		{"Renew every last sunday of march", "Renew", "every last sunday of march", "", ""},
+	}
+	for _, c := range cases {
+		r := Parse(c.in, now, projects, labels)
+		rule, date, clock := "", "", ""
+		if r.Fields.Recurrence != nil {
+			rule = *r.Fields.Recurrence
+		}
+		if r.Fields.Due != nil {
+			date, clock = r.Fields.Due.Date, r.Fields.Due.Time
+		}
+		if r.Title != c.title || rule != c.rule || date != c.date || clock != c.time {
+			t.Errorf("Parse(%q) = %q, %q, due %q %q", c.in, r.Title, rule, date, clock)
+		}
+	}
+}
+
 func TestParseKeepsTitleWords(t *testing.T) {
 	cases := map[string]string{
 		"Review today's notes":          "Review today's notes",

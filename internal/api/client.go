@@ -86,6 +86,9 @@ type Error struct {
 func (e *Error) Error() string {
 	// The message is the server's: keep it to one plain line.
 	msg, code := safetext.Line(e.Message), safetext.Line(e.Code)
+	if _, why, ok := strings.Cut(msg, "invalid recurrence rule: "); ok {
+		return "OpenTodo doesn't know this repeat rule: " + why
+	}
 	switch {
 	case msg != "" && code != "":
 		return fmt.Sprintf("%s (%s, HTTP %d)", msg, code, e.Status)
