@@ -1146,7 +1146,7 @@ func (m *Model) schedulePreview() tea.Cmd {
 	if !m.opt.ServerQuickAdd {
 		p := m.localPreview(line)
 		if m.mode == modeEdit {
-			p = parseEditLocal(m.snap, line, m.today())
+			p = parseEditLocal(m.snap, m.target, line, m.today())
 		}
 		m.preview = &p
 		return nil

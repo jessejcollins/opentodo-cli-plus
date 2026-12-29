@@ -220,3 +220,55 @@ func TestWrapError(t *testing.T) {
 		}
 	}
 }
+
+// With the title cleared, a date and more change the task and never rename it.
+func TestEditWithoutATitleKeepsIt(t *testing.T) {
+	h := newHarness(t, true) // today is Wednesday, Dec 2
+	id := h.serverTask("Pay rent")["id"].(string)
+	edit := func(line string) map[string]any {
+		h.t.Helper()
+		_, before := h.srv.TaskByTitle("Pay rent")
+		if before == nil || before["id"] != id {
+			t.Fatalf("before %q: Pay rent is gone", line)
+		}
+		h.selectTask("Pay rent")
+		h.key("f2")
+		h.clearInput()
+		h.key(line)
+		if s := h.screen(); !strings.Contains(s, "→ Pay rent") {
+			t.Errorf("%q: preview:\n%s", line, s)
+		}
+		h.key("enter")
+		return h.serverTask("Pay rent")
+	}
+	if got := edit("1/1 every year"); dueDate(got) != "2027-01-01" || got["recurrence"] != "every year" {
+		t.Errorf("1/1 every year: %v", got)
+	}
+	h.key("ctrl+z")
+	if got := edit("by fri"); got["deadline"] != "2026-12-04" {
+		t.Errorf("by fri: %v", got)
+	}
+	if got := edit("fri p2"); dueDate(got) != "2026-12-04" || got["priority"] != float64(2) {
+		t.Errorf("fri p2: %v", got)
+	}
+}
+
+func TestEditTitleThatIsADate(t *testing.T) {
+	// Quotes make a date the new title.
+	h := newHarness(t, true)
+	due := dueDate(h.serverTask("Buy milk"))
+	h.selectTask("Buy milk")
+	h.key("f2")
+	h.clearInput()
+	h.key(`"Friday" p2`, "enter")
+	got := h.serverTask("Friday")
+	if got["priority"] != float64(2) || dueDate(got) != due {
+		t.Fatalf("renamed: %v", got)
+	}
+	// It is still the title when more is typed after it.
+	h.selectTask("Friday")
+	h.key("f2", " p3", "enter")
+	if got := h.serverTask("Friday"); got["priority"] != float64(3) || dueDate(got) != due {
+		t.Errorf("p3 after the title: %v", got)
+	}
+}

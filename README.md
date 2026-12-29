@@ -730,7 +730,9 @@ Buy milk tomorrow p1 @errands #Home
 - **The same suggestions** as when adding appear under the line for `@`,
   `#` and `~` words.
 - **Only changing the date or priority?** Clear the title and type just
-  `fri`, `p2` or `#Work`: the title stays as it was.
+  `fri`, `p2`, `#Work` or several of them, such as `fri p2`: the title stays
+  as it was. To rename a task to such a word, put it in double quotes:
+  `"Friday"`.
 - Words that aren't quick-add stay in the title, as when adding: `Fix bug
   #123` keeps `#123` if you have no project of that name.
 

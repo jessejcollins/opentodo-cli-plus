@@ -171,7 +171,7 @@ func (m *Model) editTask(t api.Task, line string, pv *previewState) tea.Cmd {
 		case server:
 			parsed = parseServer(ctx, st, snap, line, now)
 		default:
-			parsed = parseEditLocal(snap, line, now)
+			parsed = parseEditLocal(snap, t, line, now)
 		}
 		plan, err := planEdit(t, parsed.draft, snap, now)
 		if err != nil {
@@ -273,16 +273,18 @@ func applyEdit(ctx context.Context, st *store.Store, snap *store.Snapshot, t api
 	return actionMsg{ok: ok, undo: undo}
 }
 
-// parseEditLocal reads an edited line with the local parser. Quick-add keeps
-// a line that is only a date ("fri") as the title of a new task; when editing,
-// it is the date, and the title stays.
-func parseEditLocal(snap *store.Snapshot, line string, now time.Time) previewState {
+// parseEditLocal reads t's edited line with the local parser. Quick-add keeps
+// a first word that is a date ("fri p2", "1/1 every year") as the title of a
+// new task; when editing, it is the date, and the title stays. A task whose
+// title is such a word ("Friday") keeps it: "Friday p2" only sets p2.
+func parseEditLocal(snap *store.Snapshot, t api.Task, line string, now time.Time) previewState {
 	p := parseLocal(snap, line, now)
-	if len(p.chips) == 0 {
-		if q := parseLocal(snap, "· "+line, now); q.draft.Title == "·" && len(q.chips) > 0 {
-			q.line, q.draft.Title = line, ""
-			return q
-		}
+	if p.draft.Title == t.Title {
+		return p
+	}
+	if q := parseLocal(snap, "· "+line, now); q.draft.Title == "·" && len(q.chips) > 0 {
+		q.line, q.draft.Title = line, ""
+		return q
 	}
 	return p
 }
@@ -304,7 +306,7 @@ func (m *Model) editEffect(t api.Task, line string, pv *previewState) (effect, s
 	case pv != nil && pv.line == line && pv.err == nil:
 		d = pv.draft
 	case !m.opt.ServerQuickAdd:
-		d = parseEditLocal(m.snap, line, m.today()).draft
+		d = parseEditLocal(m.snap, t, line, m.today()).draft
 	default:
 		return effEdit, "✎"
 	}
