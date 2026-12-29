@@ -686,6 +686,7 @@ line to the server would reveal the title. The built-in parser understands:
 | `#Home/Docs`                                                               | the sub-project *Docs* of *Home*                                        |
 | `@label`                                                                   | a label, created if it doesn't exist                                    |
 | `every …`                                                                  | a repeat rule, to the end of the line                                   |
+| `every 1/1` `every jan 1`                                                  | every year on that date, starting with the next one                     |
 | `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title                                       |
 | `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                                                |
 | `by fri` `deadline 12-24`, after the date and time                         | the [deadline](#deadlines)                                              |
@@ -721,7 +722,8 @@ Buy milk tomorrow p1 @errands #Home
   and a [repeating task](#repeating-tasks) moves as a whole.
 - **`by fri`** sets the [deadline](#deadlines), **`p1`…`p4`** the priority,
   **`~deep`** the [energy](#energy), **`+30m`** the [estimate](#estimates),
-  and **`every …`** the repeat rule.
+  and **`every …`** the repeat rule. `every 1/1` or `every jan 1` repeats
+  the task every year on that date, and moves it to the next one.
 - **`#project`** moves the task and its subtasks, as the `m` key does.
 - **`@label`** *adds* a label and keeps the ones the task has. Use `L` to
   take one off.

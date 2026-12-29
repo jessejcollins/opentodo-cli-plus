@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -510,6 +511,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"tasks": out})
 	case path == "/tasks" && r.Method == http.MethodPost:
 		delete(body, "id")
+		if !checkRule(w, body) {
+			return
+		}
 		if p, ok := body["parent_id"].(string); ok && p != "" {
 			parent, ok := s.tasks[p]
 			switch {
@@ -557,6 +561,9 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 		if state := s.dateTaken(t, body["due"]); state != "" {
 			fail(w, 409, "series_date_taken", "task.due: the occurrence of that date "+state+
 				", so this recurring task cannot move there; choose another date")
+			return
+		}
+		if !checkRule(w, body) {
 			return
 		}
 		if c, ok := body["completed_at"]; ok && c != nil && t["recurrence"] != nil && t["completed_at"] == nil {
@@ -654,6 +661,23 @@ func (s *Server) dateTaken(t map[string]any, due any) string {
 	return ""
 }
 
+// ruleStartRe matches the word after "every" in the rules OpenTodo knows: a
+// number or ordinal, last, a unit or a weekday.
+var ruleStartRe = regexp.MustCompile(`^every (\d+(st|nd|rd|th)?|first|second|third|fourth|last|` +
+	`(day|week|month|year|weekday)s?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*)(,| |$)`)
+
+// checkRule refuses a repeat rule OpenTodo doesn't know, in its words, and
+// reports whether body can be saved.
+func checkRule(w http.ResponseWriter, body map[string]any) bool {
+	rule, _ := body["recurrence"].(string)
+	if rule == "" || ruleStartRe.MatchString(rule) {
+		return true
+	}
+	word, _, _ := strings.Cut(strings.TrimPrefix(rule, "every "), " ")
+	fail(w, 400, "invalid_input", fmt.Sprintf("invalid op: task.recurrence invalid recurrence rule: unknown pattern %q", word))
+	return false
+}
+
 // record0 creates the occurrence record of series t on date.
 func (s *Server) record0(t map[string]any, date string) map[string]any {
 	id := s.id("t")
@@ -681,6 +705,8 @@ func following(rule any, d time.Time) time.Time {
 	switch {
 	case r == "every week":
 		return d.AddDate(0, 0, 7)
+	case r == "every year":
+		return d.AddDate(1, 0, 0)
 	case r == "every weekday":
 		d = d.AddDate(0, 0, 1)
 		for d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {

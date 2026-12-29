@@ -872,7 +872,7 @@ func (m Model) renderFooter(w int) string {
 	default:
 		switch {
 		case m.status != "" && m.statusErr:
-			top = sErr.Render("✗  ") + m.status
+			top = sErr.Render("✗  ") + wrapError(m.status, w-3)
 		case m.status != "":
 			top = sOK.Render("✓  ") + m.status
 		}
@@ -888,6 +888,20 @@ func (m Model) renderFooter(w int) string {
 		lines[i] = ansi.Truncate(lines[i], w, "")
 	}
 	return rule + "\n" + strings.Join(lines, "\n") + "\n\n" + bottom
+}
+
+// maxErrorLines is how much of the screen an error may take.
+const maxErrorLines = 3
+
+// wrapError breaks an error that is wider than w into lines, as its end often
+// says what went wrong. The lines after the first are indented under it.
+func wrapError(msg string, w int) string {
+	lines := strings.Split(ansi.Wrap(msg, max(w, 1), ""), "\n")
+	if len(lines) > maxErrorLines {
+		lines = lines[:maxErrorLines]
+		lines[maxErrorLines-1] = ansi.Truncate(lines[maxErrorLines-1]+" …", max(w, 1), "…")
+	}
+	return strings.Join(lines, "\n   ")
 }
 
 // shortKeys shortens the keys of a binding's help, for the bar: ^K for ctrl+k.

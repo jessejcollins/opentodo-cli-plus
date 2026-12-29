@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -149,5 +150,73 @@ func TestEditMovesARepeatingTaskAsAWhole(t *testing.T) {
 	got := h.serverTask("Water the plants")
 	if got["due"].(map[string]any)["date"] != "2026-12-04" || got["recurrence"] != "every day" {
 		t.Fatalf("series: %v", got)
+	}
+}
+
+func TestEditRepeatsEveryYearOnADate(t *testing.T) {
+	h := newHarness(t, true) // today is Wednesday, Dec 2
+	h.selectTask("Pay rent")
+	old := h.serverTask("Pay rent")["due"]
+	h.key("f2", " every 1/1")
+	if s := h.screen(); !strings.Contains(s, "every year") || !strings.Contains(s, "Jan 1") {
+		t.Errorf("preview:\n%s", s)
+	}
+	h.key("enter")
+	got := h.serverTask("Pay rent")
+	due, _ := got["due"].(map[string]any)
+	if got["recurrence"] != "every year" || due == nil || due["date"] != "2027-01-01" {
+		t.Fatalf("on the server: %v", got)
+	}
+	h.key("ctrl+z")
+	if got := h.serverTask("Pay rent"); got["recurrence"] != nil || !reflect.DeepEqual(got["due"], old) {
+		t.Errorf("after undo: %v", got)
+	}
+
+	// The rule alone, with the title cleared, does the same.
+	h.selectTask("Pay rent")
+	h.key("f2")
+	h.clearInput()
+	h.key("every jan 1", "enter")
+	if got := h.serverTask("Pay rent"); got["recurrence"] != "every year" {
+		t.Errorf("the rule alone: %v", got)
+	}
+}
+
+func TestEditSaysWhichRuleIsUnknown(t *testing.T) {
+	h := newHarness(t, true)
+	h.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	h.selectTask("Pay rent")
+	h.key("f2", " every full moon", "enter")
+	s := h.screen()
+	// Too wide for one line, and all of it is there.
+	if got := strings.Join(strings.Fields(s), " "); !strings.Contains(got, `OpenTodo doesn't know this repeat rule: unknown pattern "full"`) {
+		t.Errorf("error:\n%s", s)
+	}
+	if n := len(strings.Split(s, "\n")); n > 30 {
+		t.Errorf("the screen is %d lines", n)
+	}
+	if got := h.serverTask("Pay rent")["recurrence"]; got != nil {
+		t.Errorf("recurrence %v", got)
+	}
+}
+
+func TestWrapError(t *testing.T) {
+	if got := wrapError("short", 20); got != "short" {
+		t.Errorf("%q", got)
+	}
+	if got := wrapError("one two three four", 10); got != "one two\n   three four" {
+		t.Errorf("%q", got)
+	}
+	got := strings.Split(wrapError(strings.Repeat("word ", 30), 12), "\n")
+	if len(got) != maxErrorLines || !strings.HasSuffix(got[2], "…") {
+		t.Errorf("%q", got)
+	}
+	for i, l := range got {
+		if i > 0 {
+			l = strings.TrimPrefix(l, "   ")
+		}
+		if len([]rune(l)) > 12 {
+			t.Errorf("line %d is too wide: %q", i, l)
+		}
 	}
 }
