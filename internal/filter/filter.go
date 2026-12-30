@@ -367,7 +367,7 @@ func (p *parser) parseTerm() (node, error) {
 		return keywordTerm{"open"}, nil
 	case "overdue", "today", "tomorrow", "subtask", "someday", "deferred", "evening", "morning", "afternoon",
 		"blocked", "unblocked", "habit", "recurring", "origin", "energy", "notes", "sector", "carried",
-		"assigned", "unassigned":
+		"assigned", "unassigned", "area":
 		return keywordTerm{w}, nil
 	case "available":
 		return p.unsupported("available tasks"), nil

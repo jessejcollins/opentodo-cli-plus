@@ -125,11 +125,16 @@ type Project struct {
 	Deleted  *int64  `json:"deleted_at"`
 	Position float64 `json:"position"`
 	ParentID *string `json:"parent_id"` // the project this is a sub-project of
+	FlowMode string  `json:"flow_mode"` // how its tasks go: FlowArea is all that matters here
 	// OwnerID and Role are set on projects shared with you (as the export
 	// documents); they are empty for your own.
 	OwnerID string `json:"owner_id"`
 	Role    string `json:"role"`
 }
+
+// FlowArea is the FlowMode of an area: a project that is an ongoing list and
+// is never finished.
+const FlowArea = "area"
 
 // Label is a tag on tasks.
 type Label struct {
@@ -168,7 +173,7 @@ type Me struct {
 	} `json:"encryption"`
 	DayParts bool `json:"day_parts"`
 	// KeepOpenSubtasks is true when completing a task leaves its open
-	// subtasks open (Settings → General → Tasks → Complete subtasks with parent).
+	// subtasks open (Settings → Tasks → Complete subtasks with parent).
 	KeepOpenSubtasks bool `json:"keep_open_subtasks"`
 	// ClosedList carries today's focus as stored: the day it was picked on and
 	// up to three comma-separated task ids (ids only, never content).

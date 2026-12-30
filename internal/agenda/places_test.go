@@ -18,6 +18,7 @@ func TestAnytimeAndSomeday(t *testing.T) {
 		task("dated", "2026-12-06", nil),
 		task("deadline", "", func(t *api.Task) { t.Deadline = ptr("2026-12-20") }),
 		task("deferred", "", func(t *api.Task) { t.Start = ptr("2026-12-20") }),
+		task("this-week", "", func(t *api.Task) { t.Sector = ptr("2026-W49") }),
 		task("parked", "", func(t *api.Task) { t.Start = ptr("someday") }),
 		task("parked-theirs", "", func(t *api.Task) { t.Start = ptr("someday"); t.AssigneeID = ptr("sam") }),
 		task("done", "", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
@@ -32,6 +33,41 @@ func TestAnytimeAndSomeday(t *testing.T) {
 	gs = Someday(tasks, projects, "me")
 	if len(gs) != 1 || !slices.Equal(ids(gs[0]), []string{"parked"}) {
 		t.Errorf("someday = %+v", gs)
+	}
+}
+
+// A subtask with no date of its own isn't in Anytime while an open task above
+// it is planned or blocked.
+func TestAnytimeSubtasksFollowTheirParent(t *testing.T) {
+	under := func(parent string) func(*api.Task) { return func(t *api.Task) { t.ParentID = ptr(parent) } }
+	for name, c := range map[string]struct {
+		parent func(*api.Task)
+		want   []string
+	}{
+		"undated":   {nil, []string{"blocker", "child", "grandchild", "parent"}},
+		"due":       {func(t *api.Task) { t.Due = &api.Due{Date: "2026-12-06"} }, []string{"blocker"}},
+		"deadline":  {func(t *api.Task) { t.Deadline = ptr("2026-12-20") }, []string{"blocker"}},
+		"started":   {func(t *api.Task) { t.Start = ptr("2026-11-01") }, []string{"blocker"}},
+		"someday":   {func(t *api.Task) { t.Start = ptr("someday") }, []string{"blocker"}},
+		"sector":    {func(t *api.Task) { t.Sector = ptr("2026-W50") }, []string{"blocker"}},
+		"blocked":   {func(t *api.Task) { t.BlockedBy = []string{"blocker"} }, []string{"blocker", "parent"}},
+		"unblocked": {func(t *api.Task) { t.BlockedBy = []string{"finished", "gone"} }, []string{"blocker", "child", "grandchild", "parent"}},
+		"theirs":    {func(t *api.Task) { t.AssigneeID = ptr("sam") }, []string{"blocker", "child", "grandchild"}},
+		"completed": {func(t *api.Task) { t.Due, t.CompletedAt = &api.Due{Date: "2026-12-06"}, ptr(int64(1)) }, []string{"blocker", "child", "grandchild"}},
+		"in a loop": {func(t *api.Task) { t.ParentID = ptr("grandchild") }, []string{"blocker", "child", "grandchild", "parent"}},
+	} {
+		tasks := []api.Task{
+			task("parent", "", c.parent), task("child", "", under("parent")), task("grandchild", "", under("child")),
+			task("blocker", "", nil), task("finished", "", func(t *api.Task) { t.CompletedAt = ptr(int64(1)) }),
+		}
+		var got []string
+		for _, g := range Anytime(tasks, nil, "me") {
+			got = append(got, ids(g)...)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: anytime = %v, want %v", name, got, c.want)
+		}
 	}
 }
 

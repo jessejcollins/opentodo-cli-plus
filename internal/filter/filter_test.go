@@ -136,8 +136,8 @@ func env() *Env {
 			"follow": {ID: "follow", Name: "follow up"}, "ex": {ID: "ex", Name: "gone", Deleted: ptr(int64(1))},
 		},
 		Projects: map[string]api.Project{
-			"work": {ID: "work", Name: "Work"}, "client": {ID: "client", Name: "Client A", ParentID: ptr("work")},
-			"home": {ID: "home", Name: "Home"}, "old": {ID: "old", Name: "Old", Archived: true},
+			"work": {ID: "work", Name: "Work"}, "client": {ID: "client", Name: "Client A", ParentID: ptr("work"), FlowMode: "sequential"},
+			"home": {ID: "home", Name: "Home", FlowMode: "area"}, "old": {ID: "old", Name: "Old", Archived: true},
 		},
 		Sections: map[string]api.Section{
 			"review": {ID: "review", Name: "In review", ProjectID: "client"},
@@ -205,6 +205,9 @@ func TestMatch(t *testing.T) {
 		`#"Client A"`:                       "invoice",
 		`!#Work & !##Home`:                  "call invoice milk",
 		`no project`:                        "call milk",
+		`area`:                              "garden paint",
+		`!area`:                             "call invoice milk report",
+		`AREA & completed`:                  "done",
 		`no labels`:                         "garden invoice paint",
 		`subtask`:                           "paint",
 		`overdue`:                           "invoice",

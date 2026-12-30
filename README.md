@@ -156,7 +156,7 @@ down new tasks, all without reaching for the mouse.
 ### What you need
 
 - **An OpenTodo server and an account on it.** otclip is developed against
-  OpenTodo v1.31.
+  OpenTodo v1.33.
 - **An API token** for that account. [Getting started](#connect-to-your-opentodo)
   shows you how to create one.
 - **A terminal with Unicode symbols and color.** Nearly every modern
@@ -609,7 +609,7 @@ list, and every task key works.
 
 | Keys  | List          | What it shows                                                      |
 | ----- | ------------- | ------------------------------------------------------------------ |
-| `g n` | **Anytime**   | open tasks with no due date, no deadline and no start, by project  |
+| `g n` | **Anytime**   | open tasks with no date, deadline, start or sector, by project     |
 | `g o` | **Someday**   | the tasks you've [parked](#someday), by project                    |
 | `g c` | **Completed** | what you finished, newest first, by day; `c` reopens a task        |
 | `g x` | **Trash**     | deleted tasks, the most recently deleted first                     |
@@ -630,6 +630,11 @@ list, and every task key works.
   wins; a typed `@label` is added to the list's own.
 - Anytime and Someday leave out tasks assigned to someone else, as OpenTodo
   does.
+- **Subtasks in Anytime**: one with no date of its own is left out while a
+  task above it has a date, a deadline, a start or a time sector, or is
+  blocked by another task. You find it under that task, as in OpenTodo.
+- Completed leaves out what you skipped, and tasks closed with **Won't do** in
+  OpenTodo.
 - **In the Trash**, `r` restores the selected task, with the subtasks that
   were deleted along with it, and `ctrl+z` puts them back in the Trash.
   Nothing else changes a deleted task, and otclip never deletes anything for
@@ -935,12 +940,13 @@ otclip handles subtasks the way OpenTodo does.
   ignored, and otclip tells you), and it has no date unless you type one.
 - **Completing**: `c` on a task also completes its open subtasks, at every
   depth, unless you've turned off **Complete subtasks with parent** in
-  OpenTodo (**Settings → General → Tasks**). `ctrl+z` reopens them all. A
-  repeating task moves to its next date and leaves its subtasks alone, unless
-  they [reopen](#reopening-subtasks).
+  OpenTodo (**Settings → Tasks → Completing tasks**). `ctrl+z` reopens them
+  all. A repeating task moves to its next date and leaves its subtasks alone,
+  unless they [reopen](#reopening-subtasks).
 - **The last one**: completing a task's last open subtask offers to complete
   the parent too. Press `enter` to complete it, or any other key to keep it
-  open.
+  open. otclip always asks, even with **Complete parent after subtasks**
+  turned on in OpenTodo.
 - **Kept subtasks**: with **Complete subtasks with parent** turned off, a
   completed task's open subtasks are *kept*. Like OpenTodo, otclip leaves them
   out of its lists and counts, but they still show in the parent's progress.
@@ -1156,8 +1162,8 @@ section you no longer have, a note above the tasks says so
   marked in the list and explains why instead of showing tasks, so you never
   see results that differ from OpenTodo's.
 - `this week` starts on Monday, OpenTodo's default. If you chose another
-  first day of the week in OpenTodo (Settings → Language and region → Date
-  and time), set [`week_start`](#configuration) to match.
+  first day of the week in OpenTodo (Settings → Account → Language and region
+  → Date and time), set [`week_start`](#configuration) to match.
 
 </details>
 
