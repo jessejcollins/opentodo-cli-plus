@@ -1,322 +1,122 @@
-// Package e2ee implements OpenTodo's end-to-end encryption on the client, as
-// specified in OpenTodo's docs/e2ee.md:
+// Package e2ee is OpenTodo's end-to-end encryption: it reads and writes
+// encrypted values, unlocks the account key with the passphrase or the
+// recovery key, and keeps that key on this computer.
 //
-//   - The account key is 32 random bytes (AES-256-GCM), stored on the server
-//     only wrapped (AES-KW, RFC 3394) under a passphrase key (PBKDF2-HMAC-
-//     SHA-256 over the NFC-normalized passphrase) and under a recovery key
-//     (HKDF-SHA-256 of 32 random bytes).
-//   - A content value is "enc:v1:" + base64url(nonce‖ciphertext‖tag) with
-//     additional data entity\0id\0field, or "enc:v2:" + base64url(stamp(8)‖
-//     nonce‖ciphertext‖tag) with additional data
-//     "opentodo/e2ee/v2"\0entity\0id\0field\0‖stamp.
-//
-// The passphrase, recovery key and account key never leave this machine.
+// The encrypted values and the key record come from the server, which isn't
+// trusted: either may be damaged or made up.
 package e2ee
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hkdf"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base32"
 	"encoding/base64"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
-
-	"golang.org/x/text/unicode/norm"
+	"unicode/utf8"
 )
+
+// KeySize is the length of an account key, in bytes.
+const KeySize = 32
 
 const (
-	// KeySize is the account key's size in bytes (AES-256).
-	KeySize = 32
+	prefixV1 = "enc:v1:"
+	prefixV2 = "enc:v2:"
 
-	prefixV1  = "enc:v1:"
-	prefixV2  = "enc:v2:"
-	nonceSize = 12
-	tagSize   = 16
+	// contextV2 begins the additional data of a v2 value.
+	contextV2 = "opentodo/e2ee/v2"
+	// stampSize is the length of the time a v2 value begins with, in bytes.
 	stampSize = 8
-
-	kdfPBKDF2SHA256 = 1
-	minIterations   = 600_000
-	maxIterations   = 10_000_000
-	recoveryInfo    = "opentodo/e2ee/recovery-kek/v1"
 )
 
-// Errors callers may want to tell apart.
 var (
-	ErrDecrypt       = errors.New("cannot decrypt this value")
-	ErrWrongSecret   = errors.New("the passphrase or recovery key is not correct")
-	ErrRecoveryKey   = errors.New("this is not a valid recovery key; check for typos")
-	ErrNotCiphertext = errors.New("not an encrypted value")
+	// ErrNotCiphertext is what Open returns for a value that isn't encrypted,
+	// or not in a format this version of otclip knows.
+	ErrNotCiphertext = errors.New("this is not an encrypted value")
+	// ErrDecrypt is what Open returns for an encrypted value it can't read.
+	ErrDecrypt = errors.New("this value could not be decrypted: it is damaged, belongs to something else, or was encrypted with another key")
 )
 
-var b64 = base64.RawURLEncoding
+// b64 is how OpenTodo writes bytes as text. It is strict so that the same
+// bytes are never accepted in two spellings.
+var b64 = base64.RawURLEncoding.Strict()
 
-// IsCiphertext reports whether s is an encrypted content value.
+// IsCiphertext reports whether s says it is an encrypted value. Whether it can
+// be decrypted is for Open to find out.
 func IsCiphertext(s string) bool {
 	return strings.HasPrefix(s, prefixV1) || strings.HasPrefix(s, prefixV2)
 }
 
-// KeyRecord is the server's wrapped-key record (GET /api/v1/encryption/keys).
-type KeyRecord struct {
-	Version             int    `json:"version"`
-	KDF                 int    `json:"kdf"`
-	Salt                string `json:"salt"`
-	Iterations          int    `json:"iterations"`
-	WrappedByPassphrase string `json:"wrappedByPassphrase"`
-	WrappedByRecovery   string `json:"wrappedByRecovery"`
-	CreatedAt           int64  `json:"createdAt"`
-	UpdatedAt           int64  `json:"updatedAt"`
-}
-
-// UnlockWithPassphrase unwraps the account key with the account passphrase.
-// The record's derivation parameters are checked first, so a hostile server
-// can neither weaken the derivation nor make it hang.
-func UnlockWithPassphrase(rec KeyRecord, passphrase string) ([]byte, error) {
-	return unlockWithPassphrase(rec, passphrase, minIterations)
-}
-
-func unlockWithPassphrase(rec KeyRecord, passphrase string, minIter int) ([]byte, error) {
-	if rec.KDF != kdfPBKDF2SHA256 {
-		return nil, fmt.Errorf("unsupported key derivation %d; update otclip", rec.KDF)
-	}
-	if rec.Iterations < minIter || rec.Iterations > maxIterations {
-		return nil, fmt.Errorf("the key record's iteration count (%d) is outside the accepted range; ask the server operator to check the server", rec.Iterations)
-	}
-	salt, err := b64.DecodeString(rec.Salt)
-	if err != nil {
-		return nil, errors.New("the key record's salt is malformed")
-	}
-	wrapped, err := b64.DecodeString(rec.WrappedByPassphrase)
-	if err != nil {
-		return nil, ErrWrongSecret
-	}
-	kek, err := pbkdf2.Key(sha256.New, norm.NFC.String(passphrase), salt, rec.Iterations, KeySize)
-	if err != nil {
-		return nil, err
-	}
-	return unwrap(kek, wrapped)
-}
-
-// UnlockWithRecoveryKey unwraps the account key with the recovery key text
-// (56 base32 characters, usually in groups of four).
-func UnlockWithRecoveryKey(rec KeyRecord, text string) ([]byte, error) {
-	if rec.KDF != kdfPBKDF2SHA256 {
-		return nil, fmt.Errorf("unsupported key derivation %d; update otclip", rec.KDF)
-	}
-	raw, err := ParseRecoveryKey(text)
-	if err != nil {
-		return nil, err
-	}
-	kek, err := hkdf.Key(sha256.New, raw, make([]byte, 32), recoveryInfo, KeySize)
-	if err != nil {
-		return nil, err
-	}
-	wrapped, err := b64.DecodeString(rec.WrappedByRecovery)
-	if err != nil {
-		return nil, ErrWrongSecret
-	}
-	return unwrap(kek, wrapped)
-}
-
-var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
-
-// ParseRecoveryKey reads a typed recovery key: case, spaces and dashes are
-// ignored, and 0, 1, 8 are read as O, I, B. The last four characters are a
-// checksum: the first four base32 characters of SHA-256(key).
-func ParseRecoveryKey(text string) ([]byte, error) {
-	var sb strings.Builder
-	for _, r := range strings.ToUpper(text) {
-		switch r {
-		case ' ', '\t', '\r', '\n', '-':
-		case '0':
-			sb.WriteRune('O')
-		case '1':
-			sb.WriteRune('I')
-		case '8':
-			sb.WriteRune('B')
-		default:
-			sb.WriteRune(r)
-		}
-	}
-	s := sb.String()
-	if len(s) != 56 {
-		return nil, ErrRecoveryKey
-	}
-	raw, err := b32.DecodeString(s[:52])
-	if err != nil || len(raw) < KeySize {
-		return nil, ErrRecoveryKey
-	}
-	raw = raw[:KeySize]
-	if b32.EncodeToString(raw) != s[:52] {
-		return nil, ErrRecoveryKey
-	}
-	sum := sha256.Sum256(raw)
-	if b32.EncodeToString(sum[:3])[:4] != s[52:] {
-		return nil, ErrRecoveryKey
-	}
-	return raw, nil
-}
-
-// Open decrypts a v1 or v2 content value stored in entity/id/field.
-func Open(key []byte, entity, id, field, value string) (string, error) {
-	g, err := newGCM(key)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case strings.HasPrefix(value, prefixV1):
-		body, err := b64.DecodeString(value[len(prefixV1):])
-		if err != nil || len(body) < nonceSize+tagSize {
-			return "", ErrDecrypt
-		}
-		pt, err := g.Open(nil, body[:nonceSize], body[nonceSize:], aadV1(entity, id, field))
-		if err != nil {
-			return "", ErrDecrypt
-		}
-		return string(pt), nil
-	case strings.HasPrefix(value, prefixV2):
-		body, err := b64.DecodeString(value[len(prefixV2):])
-		if err != nil || len(body) < stampSize+nonceSize+tagSize {
-			return "", ErrDecrypt
-		}
-		stamp := body[:stampSize]
-		nonce := body[stampSize : stampSize+nonceSize]
-		pt, err := g.Open(nil, nonce, body[stampSize+nonceSize:], aadV2(entity, id, field, stamp))
-		if err != nil {
-			return "", ErrDecrypt
-		}
-		return string(pt), nil
-	}
-	return "", ErrNotCiphertext
-}
-
-// Seal encrypts plaintext for entity/id/field as a v1 value, the format
-// OpenTodo's apps write.
+// Seal encrypts plaintext for one field of one record, such as the "title" of
+// the "task" with this id. It can only be opened as that field of that record.
 func Seal(key []byte, entity, id, field, plaintext string) (string, error) {
-	nonce := make([]byte, nonceSize)
-	if _, err := rand.Read(nonce); err != nil {
-		return "", err
+	if !utf8.ValidString(plaintext) {
+		// Open would refuse it, so writing it would lose the text.
+		return "", errors.New("this text can't be encrypted because it isn't valid UTF-8")
 	}
-	return sealV1(key, nonce, entity, id, field, plaintext)
-}
-
-func sealV1(key, nonce []byte, entity, id, field, plaintext string) (string, error) {
-	g, err := newGCM(key)
+	aead, err := newAEAD(key)
 	if err != nil {
 		return "", err
 	}
-	out := g.Seal(append([]byte(nil), nonce...), nonce, []byte(plaintext), aadV1(entity, id, field))
-	return prefixV1 + b64.EncodeToString(out), nil
+	sealed := aead.Seal(nil, nil, []byte(plaintext), []byte(place(entity, id, field)))
+	return prefixV1 + b64.EncodeToString(sealed), nil
 }
 
-func aadV1(entity, id, field string) []byte {
-	return []byte(entity + "\x00" + id + "\x00" + field)
+// Open decrypts a value that was encrypted for this field of this record. The
+// error is ErrNotCiphertext when IsCiphertext is false for value, and
+// ErrDecrypt when it is true but the value can't be read.
+func Open(key []byte, entity, id, field, value string) (string, error) {
+	aead, err := newAEAD(key)
+	if err != nil {
+		return "", err
+	}
+	if !IsCiphertext(value) {
+		return "", ErrNotCiphertext
+	}
+	format, encoded := value[:len(prefixV1)], value[len(prefixV1):] // both prefixes have this length
+	sealed, err := b64.DecodeString(encoded)
+	if err != nil {
+		return "", ErrDecrypt
+	}
+	additional := place(entity, id, field)
+	if format == prefixV2 {
+		if len(sealed) < stampSize {
+			return "", ErrDecrypt
+		}
+		stamp := string(sealed[:stampSize])
+		sealed = sealed[stampSize:]
+		additional = contextV2 + "\x00" + additional + "\x00" + stamp
+	}
+	plaintext, err := aead.Open(nil, nil, sealed, []byte(additional))
+	if err != nil || !utf8.Valid(plaintext) {
+		return "", ErrDecrypt
+	}
+	return string(plaintext), nil
 }
 
-func aadV2(entity, id, field string, stamp []byte) []byte {
-	return append([]byte("opentodo/e2ee/v2\x00"+entity+"\x00"+id+"\x00"+field+"\x00"), stamp...)
+// place names the field a value belongs to. It is authenticated with the
+// value, so that the server can't swap two values without Open noticing.
+func place(entity, id, field string) string {
+	return entity + "\x00" + id + "\x00" + field
 }
 
-func newGCM(key []byte) (cipher.AEAD, error) {
-	if len(key) != KeySize {
-		return nil, fmt.Errorf("account key must be %d bytes", KeySize)
+// newAEAD returns the cipher for values. It puts a new random nonce before
+// each ciphertext, and takes it from there to decrypt.
+func newAEAD(key []byte) (cipher.AEAD, error) {
+	if err := checkKeySize(key); err != nil {
+		return nil, err
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	return cipher.NewGCM(block)
+	return cipher.NewGCMWithRandomNonce(block)
 }
 
-// kwIV is RFC 3394's default initial value.
-var kwIV = [8]byte{0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6}
-
-// wrap is AES Key Wrap (RFC 3394 §2.2.1).
-func wrap(kek, key []byte) ([]byte, error) {
-	if len(key)%8 != 0 || len(key) < 16 {
-		return nil, errors.New("key wrap: key data must be a multiple of 8 bytes, at least 16")
+// checkKeySize refuses the shorter keys that AES would accept too.
+func checkKeySize(key []byte) error {
+	if len(key) != KeySize {
+		return fmt.Errorf("an account key has %d bytes, not %d", KeySize, len(key))
 	}
-	block, err := aes.NewCipher(kek)
-	if err != nil {
-		return nil, err
-	}
-	n := len(key) / 8
-	a := kwIV
-	r := make([]byte, len(key))
-	copy(r, key)
-	var buf [16]byte
-	for j := 0; j <= 5; j++ {
-		for i := 1; i <= n; i++ {
-			copy(buf[:8], a[:])
-			copy(buf[8:], r[(i-1)*8:i*8])
-			block.Encrypt(buf[:], buf[:])
-			t := uint64(n*j + i)
-			binary.BigEndian.PutUint64(a[:], binary.BigEndian.Uint64(buf[:8])^t)
-			copy(r[(i-1)*8:i*8], buf[8:])
-		}
-	}
-	return append(a[:], r...), nil
-}
-
-// unwrap is AES Key Unwrap (RFC 3394 §2.2.2); a wrong KEK fails the IV check.
-func unwrap(kek, wrapped []byte) ([]byte, error) {
-	if len(wrapped)%8 != 0 || len(wrapped) < 24 {
-		return nil, ErrWrongSecret
-	}
-	block, err := aes.NewCipher(kek)
-	if err != nil {
-		return nil, err
-	}
-	n := len(wrapped)/8 - 1
-	var a [8]byte
-	copy(a[:], wrapped[:8])
-	r := make([]byte, n*8)
-	copy(r, wrapped[8:])
-	var buf [16]byte
-	for j := 5; j >= 0; j-- {
-		for i := n; i >= 1; i-- {
-			t := uint64(n*j + i)
-			binary.BigEndian.PutUint64(buf[:8], binary.BigEndian.Uint64(a[:])^t)
-			copy(buf[8:], r[(i-1)*8:i*8])
-			block.Decrypt(buf[:], buf[:])
-			copy(a[:], buf[:8])
-			copy(r[(i-1)*8:i*8], buf[8:])
-		}
-	}
-	if subtle.ConstantTimeCompare(a[:], kwIV[:]) != 1 {
-		return nil, ErrWrongSecret
-	}
-	if len(r) != KeySize {
-		return nil, ErrWrongSecret
-	}
-	return r, nil
-}
-
-// NewPassphraseRecord wraps accountKey under passphrase, as a device does when
-// it turns encryption on. otclip never creates records on a real server; this
-// exists for tests and the fake server.
-func NewPassphraseRecord(passphrase string, accountKey []byte, iterations int) (KeyRecord, error) {
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return KeyRecord{}, err
-	}
-	kek, err := pbkdf2.Key(sha256.New, norm.NFC.String(passphrase), salt, iterations, KeySize)
-	if err != nil {
-		return KeyRecord{}, err
-	}
-	wrapped, err := wrap(kek, accountKey)
-	if err != nil {
-		return KeyRecord{}, err
-	}
-	return KeyRecord{
-		Version: 1, KDF: kdfPBKDF2SHA256, Salt: b64.EncodeToString(salt), Iterations: iterations,
-		WrappedByPassphrase: b64.EncodeToString(wrapped),
-		WrappedByRecovery:   b64.EncodeToString(wrapped), // not a real recovery wrap
-	}, nil
+	return nil
 }
