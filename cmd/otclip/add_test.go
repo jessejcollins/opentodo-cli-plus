@@ -30,7 +30,7 @@ func TestAddTasks(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		srv, st := fakeStore(t, encrypted)
 		var out bytes.Buffer
-		lines := []string{"Call mom tomorrow 4pm p1 #Home @errands", "Look into a standing desk", "Water the garden today"}
+		lines := []string{"Call mom tomorrow 4pm p1 #Home @errands", "Look into a standing desk", "Water the garden today", "Staff meeting every friday 8am"}
 		if err := addTasks(st, lines, false, testNow, &out); err != nil {
 			t.Fatalf("encrypted=%v: %v", encrypted, err)
 		}
@@ -38,6 +38,7 @@ func TestAddTasks(t *testing.T) {
 			"Added “Call mom” · Tomorrow · Thu Dec 3 at 16:00 · #Home",
 			"Added “Look into a standing desk” · the Inbox",
 			"Added “Water the garden” · Today · Wed Dec 2",
+			"Added “Staff meeting” · Fri Dec 4 at 08:00",
 		} {
 			if !strings.Contains(out.String(), want+"\n") {
 				t.Errorf("encrypted=%v: output lacks %q:\n%s", encrypted, want, out.String())

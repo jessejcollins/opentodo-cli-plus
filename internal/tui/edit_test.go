@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 )
 
 // clearInput empties the prompt.
@@ -270,5 +273,105 @@ func TestEditTitleThatIsADate(t *testing.T) {
 	h.key("f2", " p3", "enter")
 	if got := h.serverTask("Friday"); got["priority"] != float64(3) || dueDate(got) != due {
 		t.Errorf("p3 after the title: %v", got)
+	}
+}
+
+// A time after a rule is the task's time, not a part of the rule. Without a
+// typed date, the rule says when the task is due.
+func TestQuickAddRepeatsAtATime(t *testing.T) {
+	h := newHarness(t, true) // today is Wednesday, Dec 2
+	h.key("q", "Staff meeting every friday 8am")
+	if s := h.screen(); !strings.Contains(s, "→ Staff meeting ") || !strings.Contains(s, " every friday ") || !strings.Contains(s, "Dec 4 08:00") {
+		t.Errorf("preview:\n%s", s)
+	}
+	h.key("enter")
+	got := h.serverTask("Staff meeting")
+	if due, _ := got["due"].(map[string]any); got["recurrence"] != "every friday" || due["date"] != "2026-12-04" || due["time"] != "08:00" {
+		t.Fatalf("created %v\n%s", got, h.screen())
+	}
+	h.key("gu")
+	h.key("q", "Lunch every mon", "enter")
+	if got := h.serverTask("Lunch"); dueDate(got) != "2026-12-07" {
+		t.Errorf("added in Upcoming: %v", got)
+	}
+}
+
+// A task that gets a rule keeps its date if the rule falls on it, and moves
+// to the rule's next one if not.
+func TestEditRuleFitsTheDate(t *testing.T) { // now is Wednesday, Dec 2, 10:00
+	for _, c := range []struct{ date, time, typed, want string }{
+		{"2026-12-02", "", "every wednesday", ""}, // "": the date and time stay
+		{"2026-12-02", "", "every 2 days", ""},
+		{"2026-12-02", "", "every friday", "2026-12-04"},
+		{"2026-12-02", "", "every friday 8am", "2026-12-04 08:00"},
+		{"2026-12-02", "", "every wednesday 8pm", "2026-12-02 20:00"},
+		{"2026-12-02", "", "every wednesday 12/5", "2026-12-05"}, // a typed date wins
+		{"2026-12-02", "", "every wednesday 12/2", "2026-12-02"},
+		{"2026-12-02", "", "every full moon", ""},
+		// Overdue since Monday.
+		{"2026-11-30", "", "every monday", ""},
+		{"2026-11-30", "", "every week", ""},
+		{"2026-11-30", "", "every wednesday", "2026-12-02"},
+		{"2026-11-30", "", "every wednesday 8am", "2026-12-09 08:00"}, // passed today
+		{"2026-11-30", "09:30", "every wednesday", "2026-12-09"},      // the task's own time has
+		{"2026-11-30", "09:30", "every wednesday 8pm", "2026-12-02 20:00"},
+		// Due later: not before that.
+		{"2026-12-12", "", "every friday", "2026-12-18"},
+		{"2026-12-12", "09:30", "every weekday", "2026-12-14"},
+		// Without a date, the rule's first.
+		{"", "", "every wednesday", "2026-12-02"},
+		{"", "", "every wednesday 8am", "2026-12-09 08:00"},
+	} {
+		task := api.Task{Title: "Buy milk"}
+		if c.date != "" {
+			task.Due = &api.Due{Date: c.date, Time: c.time}
+		}
+		for _, line := range []string{"Buy milk " + c.typed, c.typed} { // with the title, and cleared
+			p := parseEditLocal(nil, task, line, now)
+			got, chips := "", 0
+			if due := p.draft.Fields.Due; due != nil {
+				got = strings.TrimSpace(due.Date + " " + due.Time)
+			}
+			for _, chip := range p.chips {
+				if chip.Kind == "due" {
+					chips++
+					if !strings.HasPrefix(chip.Text, agenda.DayTitle(p.draft.Fields.Due.Date, now)) {
+						t.Errorf("%+v: chip %q", c, chip.Text)
+					}
+				}
+			}
+			if got != c.want || chips != min(len(got), 1) {
+				t.Errorf("due %s %s, %q: moves to %q (%d dates in the preview), want %q", c.date, c.time, line, got, chips, c.want)
+			}
+		}
+	}
+
+	h := newHarness(t, true)
+	h.selectTask("Standup notes") // every weekday at 09:30
+	h.key("f2", " every friday")
+	if s := h.screen(); !strings.Contains(s, "Fri Dec 4 ") || !strings.Contains(s, " every friday ") {
+		t.Errorf("preview:\n%s", s)
+	}
+	h.key("enter")
+	got := h.serverTask("Standup notes")
+	if due, _ := got["due"].(map[string]any); got["recurrence"] != "every friday" || due["date"] != "2026-12-04" || due["time"] != "09:30" {
+		t.Errorf("on the server: %v", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "Updated “Standup notes”: Fri Dec 4 at 09:30, every friday") {
+		t.Errorf("confirmation:\n%s", s)
+	}
+	h.key("ctrl+z")
+	got = h.serverTask("Standup notes")
+	if due, _ := got["due"].(map[string]any); got["recurrence"] != "every weekday" || due["date"] != "2026-12-02" || due["time"] != "09:30" {
+		t.Errorf("after undo: %v", got)
+	}
+
+	h.selectTask("Buy milk") // due today
+	h.key("f2", " every wed", "enter")
+	if got := h.serverTask("Buy milk"); got["recurrence"] != "every wednesday" || dueDate(got) != "2026-12-02" {
+		t.Errorf("on the server: %v", got)
+	}
+	if s := h.screen(); !strings.Contains(s, "Updated “Buy milk”: every wednesday") {
+		t.Errorf("confirmation:\n%s", s)
 	}
 }

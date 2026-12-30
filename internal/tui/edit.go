@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/quickadd"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -279,14 +281,46 @@ func applyEdit(ctx context.Context, st *store.Store, snap *store.Snapshot, t api
 // title is such a word ("Friday") keeps it: "Friday p2" only sets p2.
 func parseEditLocal(snap *store.Snapshot, t api.Task, line string, now time.Time) previewState {
 	p := parseLocal(snap, line, now)
-	if p.draft.Title == t.Title {
-		return p
+	if p.draft.Title != t.Title {
+		if q := parseLocal(snap, "· "+line, now); q.draft.Title == "·" && len(q.chips) > 0 {
+			q.line, q.draft.Title = line, ""
+			p = q
+		}
 	}
-	if q := parseLocal(snap, "· "+line, now); q.draft.Title == "·" && len(q.chips) > 0 {
-		q.line, q.draft.Title = line, ""
-		return q
+	if p.ruleDate && t.Due != nil {
+		p.fitRule(*t.Due, now)
 	}
 	return p
+}
+
+// fitRule puts a task due on old on a date of the repeat rule typed for it: the
+// one it has, if the rule falls on it, or else the first from that day or
+// from today on, whichever is later.
+func (p *previewState) fitRule(old api.Due, now time.Time) {
+	f := &p.draft.Fields
+	day, err := time.Parse(time.DateOnly, old.Date)
+	if err != nil {
+		return
+	}
+	clock := f.Due.Time // typed, or "" to keep the task's
+	date := quickadd.FirstDate(*f.Recurrence, day)
+	if today := now.Format(time.DateOnly); date != old.Date && old.Date <= today {
+		from := now
+		if c := cmp.Or(clock, old.Time); c != "" && c < now.Format("15:04") {
+			from = now.AddDate(0, 0, 1)
+		}
+		date = quickadd.FirstDate(*f.Recurrence, from)
+	}
+	isDue := func(c api.QuickAddChip) bool { return c.Kind == "due" }
+	if date == old.Date && clock == "" {
+		f.Due = nil
+		p.chips = slices.DeleteFunc(p.chips, isDue)
+		return
+	}
+	f.Due = &api.Due{Date: date, Time: clock}
+	if i := slices.IndexFunc(p.chips, isDue); i >= 0 {
+		p.chips[i] = quickadd.DueChip(*f.Due, now)
+	}
 }
 
 // orNull is *p, or nil (JSON null) when p is nil or empty.

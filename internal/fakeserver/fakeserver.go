@@ -19,6 +19,7 @@ import (
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/quickadd"
 )
 
 // Token is the bearer token the fake server accepts.
@@ -683,16 +684,33 @@ func (s *Server) dateTaken(t map[string]any, due any) string {
 var ruleStartRe = regexp.MustCompile(`^every (\d+(st|nd|rd|th)?|first|second|third|fourth|last|` +
 	`(day|week|month|year|weekday)s?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*)(,| |$)`)
 
+// ruleWordRe matches the words that can be in a rule, in any order: enough to
+// refuse a time, a label or a word of the title after one.
+var ruleWordRe = regexp.MustCompile(`^(\d+(st|nd|rd|th)?|\d{4}-\d\d-\d\d|first|second|third|fourth|last|` +
+	`(day|week|month|year|weekday|time)s?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*|` +
+	`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|on|the|of|and|for|until|after|completion),?$`)
+
 // checkRule refuses a repeat rule OpenTodo doesn't know, in its words, and
 // reports whether body can be saved.
 func checkRule(w http.ResponseWriter, body map[string]any) bool {
 	rule, _ := body["recurrence"].(string)
-	if rule == "" || ruleStartRe.MatchString(rule) {
+	if rule == "" {
 		return true
 	}
-	word, _, _ := strings.Cut(strings.TrimPrefix(rule, "every "), " ")
-	fail(w, 400, "invalid_input", fmt.Sprintf("invalid op: task.recurrence invalid recurrence rule: unknown pattern %q", word))
-	return false
+	refuse := func(what, word string) bool {
+		fail(w, 400, "invalid_input", fmt.Sprintf("invalid op: task.recurrence invalid recurrence rule: %s %q", what, word))
+		return false
+	}
+	if !ruleStartRe.MatchString(rule) {
+		word, _, _ := strings.Cut(strings.TrimPrefix(rule, "every "), " ")
+		return refuse("unknown pattern", word)
+	}
+	for _, word := range strings.Fields(rule)[1:] {
+		if !ruleWordRe.MatchString(word) {
+			return refuse("unexpected", word)
+		}
+	}
+	return true
 }
 
 // record0 creates the occurrence record of series t on date.
@@ -724,16 +742,14 @@ func following(rule any, d time.Time) time.Time {
 		return d.AddDate(0, 0, 7)
 	case r == "every year":
 		return d.AddDate(1, 0, 0)
-	case r == "every weekday":
-		d = d.AddDate(0, 0, 1)
-		for d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
-			d = d.AddDate(0, 0, 1)
-		}
-		return d
 	case func() bool { _, err := fmt.Sscanf(r, "every %d days", &n); return err == nil && n > 0 }():
 		return d.AddDate(0, 0, n)
 	}
-	return d.AddDate(0, 0, 1)
+	d = d.AddDate(0, 0, 1)
+	if first, err := time.Parse(time.DateOnly, quickadd.FirstDate(r, d)); err == nil {
+		return first // "every weekday", "every friday"
+	}
+	return d
 }
 
 func (s *Server) advance(t map[string]any) {
