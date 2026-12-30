@@ -699,7 +699,7 @@ func parseLocal(snap *store.Snapshot, line string, now time.Time) previewState {
 		projects, labels = snap.ProjectNames, snap.LabelNames
 	}
 	r := quickadd.Parse(line, now, projects, labels)
-	return previewState{line: line, draft: store.Draft{Title: r.Title, Fields: r.Fields}, chips: r.Chips}
+	return previewState{line: line, draft: store.Draft{Title: r.Title, Fields: r.Fields}, chips: r.Chips, ruleDate: r.RuleDate}
 }
 
 func parseServer(ctx context.Context, st *store.Store, snap *store.Snapshot, line string, now time.Time) previewState {

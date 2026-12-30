@@ -169,6 +169,8 @@ type previewState struct {
 	draft store.Draft
 	chips []api.QuickAddChip
 	err   error
+	// ruleDate is true when the due date is the repeat rule's, not typed.
+	ruleDate bool
 }
 
 // Model is the Bubble Tea model.

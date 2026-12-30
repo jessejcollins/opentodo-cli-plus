@@ -12,7 +12,10 @@
 //	  - @label            a label (created when it does not exist)
 //	  - ~deep ~medium ~low the energy the task asks for, or any start of it (~d)
 //	  - +30 +30m +2h +1h30 45min 2h   an estimate (+3d and +2w are dates)
-//	  - every …           a recurrence rule, to the end of the line (the server validates it)
+//	  - every …           a repeat rule. A time right after it is the due time, and
+//	                      without a date the task is due on the rule's first one.
+//	                      One that isn't in OpenTodo's grammar runs to the end of
+//	                      the line, and the server says what is wrong with it
 //	  - every 1/1, every jan 1   every year on that date, the next one first
 //	  - "quoted words"    kept in the title as typed, without the quotes
 //	  - trailing date and time: today, tomorrow, mon…sun, +3d, +2w, 12-24,
@@ -46,6 +49,9 @@ type Result struct {
 	Title  string
 	Fields api.QuickAddFields
 	Chips  []api.QuickAddChip // for the preview; Start/End are not set
+	// RuleDate is true when no date was typed, and Fields.Due has the first
+	// one of the repeat rule.
+	RuleDate bool
 }
 
 var prioRe = regexp.MustCompile(`^(?i)p([1-4])$`)
@@ -62,7 +68,48 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	words := tokenize(line)
 	keep := make([]string, 0, len(words))
 	evening := false
-	var yearly string // the first date of "every 1/1"
+	ruleAt, rule, ruleLen := findRule(words, now)
+	var date, clock, deadline string
+
+	// closeLine takes the date, the time and the deadline from the end of the
+	// words kept so far. It runs at the end of the line and at its repeat rule,
+	// as "every" ends a line's words too: "Pay rent fri 5pm every month p1".
+	closeLine := func() {
+		// "by" or "deadline" and a date. A deadline has no time, so "by fri
+		// 5pm" is left to be read as a due date below.
+		if len(keep) > 2 && deadline == "" {
+			if d, n, ok := parseTrailingDate(keep, now); ok && len(keep) > n+1 {
+				if w := strings.ToLower(keep[len(keep)-n-1]); w == "by" || w == "deadline" {
+					deadline, keep = d, keep[:len(keep)-n-1]
+				}
+			}
+		}
+		// The date and the time, in either order, with optional "at"/"on".
+		// The date of "every 1/1" is the due date: another one stays in the
+		// title.
+		timed := false
+		for len(keep) > 1 {
+			if clock == "" {
+				if c, ok := agenda.ParseClock(keep[len(keep)-1]); ok {
+					clock, timed = c, true
+					keep = trimFiller(keep[:len(keep)-1], "at")
+					continue
+				}
+			}
+			if date == "" && !rule.yearly {
+				if d, n, ok := parseTrailingDate(keep, now); ok {
+					date = d
+					keep = trimFiller(keep[:len(keep)-n], "on")
+					continue
+				}
+			}
+			break
+		}
+		if timed {
+			// "Call back by 5pm" is due at 17:00.
+			keep = trimFiller(keep, "by")
+		}
+	}
 
 	for i := 0; i < len(words); i++ {
 		w := words[i]
@@ -71,14 +118,25 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		switch {
 		case strings.HasPrefix(w, quoted):
 			keep = append(keep, w)
-		case lw == "every" && i+1 < len(words):
-			rule := strings.ReplaceAll(strings.Join(words[i:], " "), quoted, "")
-			if d, n := yearlyDate(words[i+1:], now); n > 0 {
-				yearly = d
-				rule = strings.TrimSpace("every year " + strings.ReplaceAll(strings.Join(words[i+1+n:], " "), quoted, ""))
+		case i == ruleAt:
+			closeLine()
+			i += ruleLen - 1
+			// "every wednesday 8am", "every wednesday at 8am"
+			next := i + 1
+			if next+1 < len(words) && strings.EqualFold(words[next], "at") {
+				next++
 			}
-			r.Fields.Recurrence = &rule
-			r.Chips = append(r.Chips, chip("recurrence", rule))
+			if clock == "" && next < len(words) {
+				if c, ok := agenda.ParseClock(trimPunct(words[next])); ok {
+					clock, i = c, next
+				}
+			}
+			r.Fields.Recurrence = &rule.text
+			r.Chips = append(r.Chips, chip("recurrence", rule.text))
+		case lw == "every" && ruleAt < 0 && i+1 < len(words):
+			text := strings.ReplaceAll(strings.Join(words[i:], " "), quoted, "")
+			r.Fields.Recurrence = &text
+			r.Chips = append(r.Chips, chip("recurrence", text))
 			i = len(words)
 		case lw == "tonight" || lw == "this" && i+1 < len(words) && strings.ToLower(words[i+1]) == "evening":
 			if lw == "this" {
@@ -116,41 +174,16 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		}
 	}
 
-	// A deadline closes the line: "by" or "deadline" and a date. It has no
-	// time, so "by fri 5pm" is left to be read as a due date below.
-	var deadline string
-	if len(keep) > 2 {
-		if d, n, ok := parseTrailingDate(keep, now); ok && len(keep) > n+1 {
-			if w := strings.ToLower(keep[len(keep)-n-1]); w == "by" || w == "deadline" {
-				deadline, keep = d, keep[:len(keep)-n-1]
-			}
+	closeLine()
+	// The rule's first date: today counts, unless its time has passed.
+	first := func() string {
+		if clock != "" && clock < now.Format("15:04") {
+			return rule.first(now.AddDate(0, 0, 1))
 		}
+		return rule.first(now)
 	}
-
-	// Trailing date and time, in either order, with optional "at"/"on".
-	// The date of "every 1/1" is the due date: another one stays in the title.
-	date, clock := yearly, ""
-	for len(keep) > 1 {
-		last := keep[len(keep)-1]
-		if clock == "" {
-			if c, ok := agenda.ParseClock(last); ok {
-				clock = c
-				keep = trimFiller(keep[:len(keep)-1], "at")
-				continue
-			}
-		}
-		if date == "" {
-			if d, n, ok := parseTrailingDate(keep, now); ok {
-				date = d
-				keep = trimFiller(keep[:len(keep)-n], "on")
-				continue
-			}
-		}
-		break
-	}
-	if clock != "" {
-		// "Call back by 5pm" is due at 17:00.
-		keep = trimFiller(keep, "by")
+	if rule.yearly {
+		date = first()
 	}
 	if evening {
 		// This evening is today's, whatever the time.
@@ -159,6 +192,9 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 		}
 		t := true
 		r.Fields.Evening = &t
+	}
+	if ruleAt >= 0 && date == "" {
+		date, r.RuleDate = first(), true
 	}
 	if clock != "" && date == "" {
 		date = now.Format(time.DateOnly)
@@ -173,11 +209,7 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	}
 	if date != "" {
 		r.Fields.Due = &api.Due{Date: date, Time: clock}
-		label := agenda.DayTitle(date, now)
-		if clock != "" {
-			label += " " + clock
-		}
-		r.Chips = append([]api.QuickAddChip{chip("due", label)}, r.Chips...)
+		r.Chips = append([]api.QuickAddChip{DueChip(*r.Fields.Due, now)}, r.Chips...)
 	}
 	r.Title = strings.ReplaceAll(strings.Join(keep, " "), quoted, "")
 	return r
@@ -239,6 +271,11 @@ func FoldProject(s string) string {
 	}, s)
 }
 
+// DueChip shows a due date and its time in the preview.
+func DueChip(due api.Due, now time.Time) api.QuickAddChip {
+	return chip("due", strings.TrimSpace(agenda.DayTitle(due.Date, now)+" "+due.Time))
+}
+
 func chip(kind, text string) api.QuickAddChip { return api.QuickAddChip{Kind: kind, Text: text} }
 
 func trimFiller(words []string, filler string) []string {
@@ -269,9 +306,22 @@ var (
 	monthDayRe   = regexp.MustCompile(`^(\d{1,2})(?:st|nd|rd|th)?$`)
 )
 
-// yearlyDate reads the date after "every" in "every 1/1", "every jan 1" or
-// "every 1st january": the next such day, and how many words it takes, or 0.
-// OpenTodo has no rule for a date. It repeats "every year" from the due date.
+// findRule finds the line's repeat rule: where it starts, or -1, and how many
+// words it takes. An "every" that starts no rule is passed over.
+func findRule(words []string, now time.Time) (at int, r repeat, n int) {
+	for i, w := range words {
+		if !strings.EqualFold(w, "every") {
+			continue
+		}
+		if r, n := readRepeat(words[i:], now); n > 0 {
+			return i, r, n
+		}
+	}
+	return -1, repeat{}, 0
+}
+
+// yearlyDate reads a date without its year, as in "every 1/1", "every jan 1"
+// or "every 1st january": the next such day, and how many words it takes, or 0.
 func yearlyDate(words []string, now time.Time) (string, int) {
 	first := trimPunct(words[0])
 	if numericDayRe.MatchString(first) {

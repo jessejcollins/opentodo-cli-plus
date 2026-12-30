@@ -696,7 +696,7 @@ line to the server would reveal the title. The built-in parser understands:
 | `#project`                                                                 | an existing project: its name, or the start of one (`#trav`)            |
 | `#Home/Docs`                                                               | the sub-project *Docs* of *Home*                                        |
 | `@label`                                                                   | a label, created if it doesn't exist                                    |
-| `every …`                                                                  | a repeat rule, to the end of the line                                   |
+| `every week` `every wednesday 8am` `every mon, fri`                        | a [repeat rule](#repeat-rules), and a time after it                     |
 | `every 1/1` `every jan 1`                                                  | every year on that date, starting with the next one                     |
 | `today` `tomorrow` `mon`…`sun` `next fri` `+3d` `+2w` `12-24` `2026-12-24` | the date, at the end of the title                                       |
 | `4pm` `4:30pm` `16:30`, optionally after `at`                              | the time                                                                |
@@ -716,6 +716,19 @@ As in OpenTodo:
 To choose a parser yourself, set `quick_add` to `"server"` or `"local"` in
 the [configuration](#configuration).
 
+#### Repeat rules
+
+The built-in parser reads OpenTodo's rules: `every day`, `every 2 weeks`,
+`every weekday`, `every mon, wed and fri`, `every 15th`, `every last day`,
+`every 2nd tuesday`, `every last sunday of march` and `every 3 days after
+completion`. They can end with `for 5 times` or `until 12/31`.
+
+- A time after the rule, or before it, is the task's time: `Staff meeting
+  every wednesday 8am`. A priority, `#project` and the rest can follow too.
+- Without a date, the task is due on the rule's first date: today if the rule
+  falls on it, unless the time you typed has passed. A date you type wins:
+  `Staff meeting every wednesday 12/16`.
+
 ### Editing a task
 
 `F2` opens the selected task's title for editing, and reads the line the
@@ -734,7 +747,10 @@ Buy milk tomorrow p1 @errands #Home
 - **`by fri`** sets the [deadline](#deadlines), **`p1`…`p4`** the priority,
   **`~deep`** the [energy](#energy), **`+30m`** the [estimate](#estimates),
   and **`every …`** the repeat rule. `every 1/1` or `every jan 1` repeats
-  the task every year on that date, and moves it to the next one.
+  the task every year on that date, and moves it to the next one. With another
+  rule, the task keeps its date if the rule falls on it, and moves to the
+  rule's next date if not. (Your server's own parser always moves it to the
+  rule's first date.) `every wednesday 8am` sets the time too.
 - **`#project`** moves the task and its subtasks, as the `m` key does.
 - **`@label`** *adds* a label and keeps the ones the task has. Use `L` to
   take one off.
@@ -782,7 +798,7 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
 - `R` stops the repeat. The task stays, on the date and time it has now, and
   becomes a one-time task. The occurrences you already completed stay in
   Completed. To change the rule instead of removing it, press `F2` and type a
-  new one after the title, such as `every friday`.
+  new one after the title, such as `every friday` or `every friday 8am`.
 - `o` makes the [subtasks reopen](#reopening-subtasks) each time the task
   repeats.
 - `ctrl+z` after completing reopens the occurrence; after a skip, it moves the

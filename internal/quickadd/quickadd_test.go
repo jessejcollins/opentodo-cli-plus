@@ -47,13 +47,14 @@ func TestParseEveryDate(t *testing.T) {
 		// The rule's date is the due date; another stays, as a second one.
 		{"Renew tomorrow every 1/1", "Renew tomorrow", "every year", "2027-01-01", ""},
 		{"Renew 1/1 every year", "Renew", "every year", "2027-01-01", ""},
-		// Everything else goes to OpenTodo as typed.
+		// These are no dates: OpenTodo says what is wrong with them.
 		{"Renew every 13/45", "Renew", "every 13/45", "", ""},
 		{"Renew every feb 30", "Renew", "every feb 30", "", ""},
-		{"Renew every 1st, 15th", "Renew", "every 1st, 15th", "", ""},
-		{"Renew every 2 weeks", "Renew", "every 2 weeks", "", ""},
-		{"Renew every mon, wed", "Renew", "every mon, wed", "", ""},
-		{"Renew every last sunday of march", "Renew", "every last sunday of march", "", ""},
+		// Other rules start on their first date.
+		{"Renew every 1st, 15th", "Renew", "every 1st, 15th", "2026-12-15", ""},
+		{"Renew every 2 weeks", "Renew", "every 2 weeks", "2026-12-05", ""},
+		{"Renew every mon, wed", "Renew", "every monday, wednesday", "2026-12-07", ""},
+		{"Renew every last sunday of march", "Renew", "every last sunday of march", "2027-03-28", ""},
 	}
 	for _, c := range cases {
 		r := Parse(c.in, now, projects, labels)
