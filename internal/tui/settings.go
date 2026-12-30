@@ -55,6 +55,11 @@ func settingRows() []setting {
 			open: func(m *Model) tea.Cmd { return m.openShortcuts() },
 		},
 		{
+			name:  "Focus timer",
+			value: func(m Model) string { return m.timerSummary() },
+			open:  func(m *Model) tea.Cmd { return m.openTimerSettings() },
+		},
+		{
 			name: "Self-update",
 			value: func(m Model) string {
 				v := "on" + sDim.Render("  offer to install a new release")

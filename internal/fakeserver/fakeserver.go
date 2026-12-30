@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +47,14 @@ type Server struct {
 	// through sync with last-writer-wins on (ts, device).
 	review  map[string]register
 	seenOps map[string]bool
+	// timer is what else devices write through sync: the preferences of the
+	// focus timer, and the time entries. log is every change, for the devices
+	// that pull; PageOps is how many go in a page (see sync.go).
+	timer     map[string]map[string]anyRegister
+	entryIDs  []string // in the order they were made
+	log       []api.Op
+	PageOps   int
+	noEntries bool
 	// ClockAhead shifts the fake's clock, to test a device's skew handling.
 	ClockAhead time.Duration
 	// Writes holds the body of every POST and PATCH, for tests that check
@@ -56,6 +63,9 @@ type Server struct {
 	// failWrites is how many of the next changes (POST, PATCH, DELETE) fail,
 	// as a server that is down would; see FailWrites.
 	failWrites int
+	// BeforePull, when set, runs before each page of a sync that pulls, for a
+	// server that takes its time.
+	BeforePull func()
 }
 
 // FailWrites makes the next n changes fail with 503, as a server that is
@@ -95,7 +105,7 @@ type register struct {
 
 // New starts a fake server seeded with a realistic week of tasks.
 func New(opt Options) (*Server, error) {
-	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks, noViews: opt.NoViews, old: opt.Old}
+	s := &Server{tasks: map[string]map[string]any{}, review: map[string]register{}, seenOps: map[string]bool{}, timer: map[string]map[string]anyRegister{}, PageOps: 1000, scope: cmp.Or(opt.Scope, "full"), keepOpen: opt.KeepOpenSubtasks, noViews: opt.NoViews, old: opt.Old}
 	if opt.Today.IsZero() {
 		opt.Today = time.Now()
 	}
@@ -411,6 +421,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.Writes = append(s.Writes, r.Method+" "+r.URL.Path+" "+string(b))
 		s.mu.Unlock()
 		body = raw
+		if s.BeforePull != nil && strings.HasSuffix(r.URL.Path, "/sync") && !strings.Contains(string(b), `"push_only"`) {
+			s.BeforePull()
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -431,6 +444,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, me)
 	case path == "/sync" && r.Method == http.MethodPost:
 		s.sync(w, body)
+	case path == "/time-entries/running":
+		writeJSON(w, 200, map[string]any{"entry": s.runningEntry(), "serverTime": s.now()})
+	case path == "/time-entries" && r.Method == http.MethodGet:
+		writeJSON(w, 200, map[string]any{"entries": s.entries(), "serverTime": s.now()})
 	case path == "/encryption/keys":
 		if s.record == nil {
 			fail(w, 409, "encryption_disabled", "no key record")
@@ -864,60 +881,3 @@ func (s *Server) SetFocus(date, ids string, ts int64) {
 }
 
 func (s *Server) now() int64 { return time.Now().Add(s.ClockAhead).UnixMilli() }
-
-// sync is a push-only POST /api/v1/sync that knows the review row's focus
-// fields, with the server's checks that matter to a client: scope, device ids,
-// duplicates, clock skew and last-writer-wins.
-func (s *Server) sync(w http.ResponseWriter, body map[string]any) {
-	if s.scope != "full" {
-		fail(w, 403, "insufficient_scope", "this token can't write")
-		return
-	}
-	var req api.SyncRequest
-	b, _ := json.Marshal(body)
-	if err := json.Unmarshal(b, &req); err != nil || req.Device == "" {
-		fail(w, 400, "bad_request", "device is required")
-		return
-	}
-	for _, p := range []string{"server", "agent:", "caldav:", "public:"} {
-		if strings.HasPrefix(req.Device, p) {
-			fail(w, 400, "invalid_op", "reserved device")
-			return
-		}
-	}
-	now := s.now()
-	res := map[string]any{"applied": 0, "duplicates": 0, "rejected": []api.SyncRejection{}, "cursor": len(s.seenOps),
-		"serverTime": now, "hasMore": false, "ops": []any{}}
-	var rejected []api.SyncRejection
-	applied, dups := 0, 0
-	for _, op := range req.Ops {
-		if s.seenOps[op.ID] {
-			dups++
-			continue
-		}
-		if op.Entity != "review" || op.EntityID != "me" || (op.Field != "focus" && op.Field != "focus_date") {
-			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "invalid_op"})
-			continue
-		}
-		if op.TS > now+5*60*1000 && slices.Contains(req.Features, "clock_skew") {
-			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "clock_skew"})
-			continue
-		}
-		var v string
-		if json.Unmarshal(op.Value, &v) != nil {
-			rejected = append(rejected, api.SyncRejection{ID: op.ID, Reason: "invalid_op"})
-			continue
-		}
-		s.seenOps[op.ID] = true
-		applied++
-		cur := s.review[op.Field]
-		if op.TS > cur.ts || (op.TS == cur.ts && op.Device > cur.device) {
-			s.review[op.Field] = register{v, op.TS, op.Device}
-		}
-	}
-	res["applied"], res["duplicates"] = applied, dups
-	if rejected != nil {
-		res["rejected"] = rejected
-	}
-	writeJSON(w, 200, res)
-}

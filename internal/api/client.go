@@ -196,11 +196,29 @@ func (c *Client) Me(ctx context.Context) (*Me, error) {
 	return &me, c.do(ctx, http.MethodGet, "/me", nil, &me)
 }
 
-// Sync sends one push-only exchange: the server applies ops and returns no
-// changes (docs/sync.md, "Push-only devices"). It needs a full-access token.
+// Sync sends one exchange: the server applies ops and, unless the request says
+// push_only, returns the changes after its cursor (docs/sync.md). It needs a
+// full-access token.
 func (c *Client) Sync(ctx context.Context, req SyncRequest) (*SyncResponse, error) {
 	var out SyncResponse
 	return &out, c.do(ctx, http.MethodPost, "/sync", req, &out)
+}
+
+// RunningEntry is the user's own running time entry, or nil.
+func (c *Client) RunningEntry(ctx context.Context) (*TimeEntry, error) {
+	var out struct {
+		Entry *TimeEntry `json:"entry"`
+	}
+	return out.Entry, c.do(ctx, http.MethodGet, "/time-entries/running", nil, &out)
+}
+
+// TimeEntries lists the newest time entries the user can read, other members'
+// in shared projects included.
+func (c *Client) TimeEntries(ctx context.Context, limit int) ([]TimeEntry, error) {
+	var out struct {
+		Entries []TimeEntry `json:"entries"`
+	}
+	return out.Entries, c.do(ctx, http.MethodGet, fmt.Sprintf("/time-entries?limit=%d", limit), nil, &out)
 }
 
 // Tasks lists every task the account can see (open and completed, not deleted).

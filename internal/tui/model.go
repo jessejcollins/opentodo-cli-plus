@@ -18,6 +18,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/agenda"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/session"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -69,6 +70,9 @@ type Options struct {
 	// AssistantModel and AssistantEffort are the ones to ask with; empty is
 	// the tool's own default.
 	AssistantModel, AssistantEffort string
+	// Session is the focus session that F starts and OpenTodo's apps share;
+	// nil turns the focus timer off.
+	Session *session.Session
 	// EffectTime is how long a changed task's row shows the change at least
 	// (a completion, a deletion) before the list is drawn again; a move shows
 	// it for 5/3 as long. Zero redraws as soon as the server has answered.
@@ -131,6 +135,10 @@ const (
 	modeShortcutKey // the next key pressed becomes a shortcut's
 	modeConfirmUpdate
 	modeConfirmTooFar // c or K would put a task a day too far (see tooFar)
+	modeTimer         // the Focus screen (see timer.go)
+	modeTimerLength   // how long a Countdown takes
+	modeTimerSettings
+	modeTimerValue // one of its settings being typed
 )
 
 type lineKind int
@@ -244,6 +252,7 @@ type Model struct {
 	frame        int // advances with the spinner: row effects move with it
 
 	ask   askState // see ask.go
+	timer timerState
 	marks marks
 	batch *batch // while forEach collects the changes to several tasks
 
@@ -337,6 +346,9 @@ func New(opt Options) Model {
 		opt.Warnings = append(opt.Warnings, "no theme named “"+opt.Theme+"”: press "+keyName(m.keys.Settings)+" to choose one")
 	}
 	m.setTheme(th)
+	m.timer.last = m.timerSession()
+	m.timer.reading = opt.Session != nil && opt.Session.Reading() // Init goes on with it
+	m.timer.loadRev = m.timer.last.Rev
 	if len(opt.Warnings) > 0 {
 		m.status, m.statusErr = strings.Join(opt.Warnings, " · "), true
 	}
@@ -378,7 +390,13 @@ type (
 
 // Init starts the first load (New already counted it in loadGen).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadCmd(m.st, m.loadGen, false), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor, m.checkUpdate())
+	cmds := []tea.Cmd{loadCmd(m.st, m.loadGen, false), m.spin.Tick, m.refreshTick(), tea.RequestBackgroundColor, m.checkUpdate(), m.timerTick()}
+	if s := m.opt.Session; s != nil && s.Known() {
+		cmds = append(cmds, m.timerSync())
+	} else if m.timer.reading {
+		cmds = append(cmds, m.readTimerCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 // checkUpdate asks, in the background, whether a newer otclip is out. A
@@ -451,6 +469,7 @@ func (m Model) updateNotice(withCurrent bool) string {
 func (m *Model) load() tea.Cmd {
 	m.loading = true
 	m.loadGen++
+	m.timer.loadRev = m.timerSession().Rev
 	return loadCmd(m.st, m.loadGen, m.viewOn && m.viewID == placeTrash)
 }
 
@@ -522,7 +541,30 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(msg)
 		m.frame++
+		return m, tea.Batch(cmd, m.watchTimer())
+
+	case timerMsg:
+		return m.gotTimer(msg)
+
+	case timerReadMsg:
+		return m.gotTimerRead(msg)
+
+	case timerEndedMsg:
+		m.timer.ending = false
+		if msg.err != nil {
+			m.timer.failed = msg.err.Error()
+		}
+		cmd := m.watchTimer()
+		if m.timer.open {
+			cmd = tea.Batch(cmd, m.timerSync()) // for the time worked
+		}
 		return m, cmd
+
+	case timerPollMsg:
+		return m, m.pollTimer()
+
+	case timerRingMsg:
+		return m, m.ring()
 
 	case effectDoneMsg:
 		if m.inflight > 0 {
@@ -557,6 +599,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.snap.DecryptErrors > 0 {
 			cmd = m.flash(plural(msg.snap.DecryptErrors, "value")+" could not be decrypted: run `otclip unlock` again if your passphrase changed", true)
+		}
+		if gone := m.timerTaskGone(); gone != nil {
+			cmd = tea.Batch(cmd, gone)
 		}
 		if m.reloadQueued && m.inflight == 0 {
 			m.reloadQueued = false
@@ -659,13 +704,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case refreshTickMsg:
 		var cmd tea.Cmd
-		if m.inflight == 0 && m.mode == modeNormal && !m.loading {
+		if m.inflight == 0 && (m.mode == modeNormal || m.mode == modeTimer) && !m.loading {
 			cmd = m.load()
 		}
 		return m, tea.Batch(cmd, m.refreshTick())
 
 	case tea.KeyPressMsg:
 		m.wantSel = "" // the user has moved on
+		m.timer.rings = 0
 		if m.mode != modeNormal {
 			return m.updateInput(msg)
 		}
@@ -847,19 +893,19 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if _, busy := m.pending[t.ID]; busy && !several {
 		return m, m.flash("Still saving “"+t.Title+"”…", false)
 	}
-	if t.DeletedAt != nil && key.Matches(msg, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.MoveTo, k.Edit, k.Notes,
+	if t.DeletedAt != nil && key.Matches(msg, k.Timer, k.Subtasks, k.Complete, k.Tomorrow, k.Today, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.MoveTo, k.Edit, k.Notes,
 		k.Estimate, k.Deadline, k.Focus, k.Evening, k.Someday, k.Duplicate, k.AddSubtask, k.Project, k.Labels, k.Energy, k.Priority, k.SetPriority, k.Delete) {
 		if several {
 			return m, m.flash("These are in the Trash: r restores them", false)
 		}
 		return m, m.flash(quote(t)+" is in the Trash: r restores it", false)
 	}
-	if several && key.Matches(msg, k.Edit, k.Notes, k.AddSubtask, k.Duplicate) {
+	if several && key.Matches(msg, k.Timer, k.Edit, k.Notes, k.AddSubtask, k.Duplicate) {
 		return m, m.flash("That key works on one task at a time: esc takes the marks off", false)
 	}
 	// What is done can be reopened, but not planned.
 	open := slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return t.CompletedAt != nil })
-	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Someday) {
+	if key.Matches(msg, k.Tomorrow, k.Today, k.MoveTo, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Someday, k.Timer) {
 		if len(open) == 0 {
 			if several {
 				return m, m.flash("These are done; "+keyName(k.Complete)+" reopens them", false)
@@ -917,6 +963,8 @@ func (m Model) updateTasks(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startInput(modeDeadline, "", "fri, tomorrow, +3, 12-24, 2026-12-24… or none")
 	case key.Matches(msg, k.Focus):
 		return m, m.toggleFocus(ts)
+	case key.Matches(msg, k.Timer):
+		return m, m.startTimer(t)
 	case key.Matches(msg, k.Evening):
 		// Several go in, unless they are all in it already.
 		on, done := true, "Put %s in This Evening"
@@ -981,6 +1029,9 @@ func (m *Model) startInput(md mode, value, placeholder string) tea.Cmd {
 
 func (m *Model) endInput() {
 	m.mode = modeNormal
+	if m.timer.open {
+		m.mode = modeTimer
+	}
 	m.preview = nil
 	m.previewSeq++
 	m.input.Blur()
@@ -989,6 +1040,16 @@ func (m *Model) endInput() {
 }
 
 func (m Model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch m.mode {
+	case modeTimer:
+		return m.updateTimer(msg)
+	case modeTimerLength:
+		return m.updateTimerLength(msg)
+	case modeTimerSettings:
+		return m.updateTimerSettings(msg)
+	case modeTimerValue:
+		return m.updateTimerValue(msg)
+	}
 	if m.mode == modeGo {
 		return m.updateGo(msg)
 	}
@@ -1205,8 +1266,13 @@ func (m *Model) goTop() {
 // has more places to go, and g c there must not complete a task here.
 func (m Model) updateGo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.endInput()
+	if m.timer.open && key.Matches(msg, append(m.keys.goPlaces(), m.keys.Go)...) {
+		m.closeTimer() // to where it goes
+	}
 	switch k := m.keys; {
 	case msg.String() == "esc" || msg.String() == "ctrl+c":
+	case key.Matches(msg, k.GoTimer) && m.opt.Session != nil:
+		return m, m.openTimer("")
 	case key.Matches(msg, k.Go):
 		m.goTop()
 	case key.Matches(msg, k.GoInbox):

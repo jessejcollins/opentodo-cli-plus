@@ -19,6 +19,9 @@ import (
 func (m Model) View() tea.View {
 	header, details, footer := m.chrome()
 	parts := []string{header, m.renderList(m.listHeight())}
+	if m.timer.open && m.snap != nil {
+		parts[1] = m.renderTimer(m.innerWidth(), m.listHeight())
+	}
 	if details != "" {
 		parts = append(parts, details)
 	}
@@ -35,6 +38,9 @@ func (m Model) View() tea.View {
 	if sv, ok := m.currentView(); ok {
 		v.WindowTitle = fmt.Sprintf("otclip · %s (%d)", sv.Name, max(m.viewCount, 0))
 	}
+	if st := m.timerSession(); st.Underway() {
+		v.WindowTitle = runClock(st, m.opt.Session.Now()) + " · otclip"
+	}
 	return v
 }
 
@@ -42,7 +48,7 @@ func (m Model) View() tea.View {
 func (m Model) chrome() (header, details, footer string) {
 	w := m.innerWidth()
 	header = m.renderHeader(w)
-	if m.details {
+	if m.details && !m.timer.open {
 		if t, ok := m.selected(); ok {
 			details = m.renderDetails(t, w)
 		}
@@ -116,7 +122,7 @@ func (m Model) renderHeader(w int) string {
 		if m.snap != nil {
 			count = " " + sCount.Render(fmt.Sprint(m.counts[v]))
 		}
-		if v == m.view && !m.searchOn && !m.viewOn && len(m.sub) == 0 {
+		if v == m.view && !m.searchOn && !m.viewOn && len(m.sub) == 0 && !m.timer.open {
 			left += sTabActive.Render(v.String()) + count + "    "
 		} else {
 			left += sTab.Render(v.String()) + count + "    "
@@ -124,7 +130,7 @@ func (m Model) renderHeader(w int) string {
 	}
 	if m.searchOn {
 		st := sTabActive
-		if len(m.sub) > 0 {
+		if len(m.sub) > 0 || m.timer.open {
 			st = sTab
 		}
 		left += st.Render("Search")
@@ -135,7 +141,7 @@ func (m Model) renderHeader(w int) string {
 	}
 	if v, ok := m.currentView(); ok {
 		st := sTabActive
-		if len(m.sub) > 0 {
+		if len(m.sub) > 0 || m.timer.open {
 			st = sTab
 		}
 		left += st.Render(ansi.Truncate(v.Name, 28, "…"))
@@ -147,7 +153,7 @@ func (m Model) renderHeader(w int) string {
 	// The subtask view: the way in, one step per →.
 	for i, lv := range m.sub {
 		st := sTab
-		if i == len(m.sub)-1 {
+		if i == len(m.sub)-1 && !m.timer.open {
 			st = sTabActive
 		}
 		left += sDim.Render("›") + st.Render(ansi.Truncate(m.byID[lv.parentID].Title, 24, "…")) + " "
@@ -155,9 +161,16 @@ func (m Model) renderHeader(w int) string {
 	if len(m.sub) > 0 {
 		left += "   "
 	}
+	if m.timer.open {
+		left += sTabActive.Render("Focus") + "    "
+	}
 	var right []string
-	if m.loading || m.inflight > 0 {
+	if m.loading || m.inflight > 0 || m.timer.busy {
 		right = append(right, m.spin.View())
+	}
+	pill := m.timerPill()
+	if pill != "" {
+		right = append(right, pill)
 	}
 	if m.newVersion != "" {
 		right = append(right, sOK.Render("↑ "+m.newVersion+" available"))
@@ -169,6 +182,9 @@ func (m Model) renderHeader(w int) string {
 		right = append(right, sDim.Render(m.opt.ServerHost))
 	}
 	r := strings.Join(right, sDim.Render("  ·  "))
+	if pill != "" && lipgloss.Width(left)+lipgloss.Width(r) >= w {
+		r = pill // the rest can be missed
+	}
 	line := ansi.Truncate(left, w, "…")
 	if gap := w - lipgloss.Width(left) - lipgloss.Width(r); gap >= 1 {
 		line = left + strings.Repeat(" ", gap) + r
@@ -301,6 +317,9 @@ func (m Model) renderTask(l line, selected bool, w int) []string {
 		when = append(when, sRecur.Render("↻"))
 	case t.IsOccurrenceRecord():
 		when = append(when, sRecur.Render("↻¹")) // one occurrence, on its own
+	}
+	if clock := m.taskClock(t); clock != "" {
+		when = append(when, clock)
 	}
 	if t.Estimate != nil && *t.Estimate > 0 {
 		when = append(when, sDim.Render("◷ "+formatMinutes(*t.Estimate)))
@@ -792,6 +811,15 @@ func (m Model) renderFooter(w int) string {
 	case modeSettings:
 		top = m.renderSettings(w)
 		bottom = keyHint("enter", "change") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "close")
+	case modeTimerLength:
+		top, bottom = m.renderTimerLength()
+	case modeTimerSettings:
+		top = m.renderTimerSettings(w)
+		bottom = keyHint("enter", "change") + "   " + keyHint("↑↓", "choose") + "   " + keyHint("esc", "back") +
+			sDim.Render("    kept in OpenTodo, for all your devices")
+	case modeTimerValue:
+		top = m.renderTimerSettings(w)
+		bottom = keyHint("enter", "save") + "   " + keyHint("esc", "cancel") + "    " + m.timerValueHint()
 	case modeShortcuts:
 		top = m.renderShortcuts(w)
 		bottom = wrapHints([]string{keyHint("enter", "change"), keyHint("+", "add a key"), keyHint("ctrl+r", "its own key again"),
@@ -847,6 +875,9 @@ func (m Model) renderFooter(w int) string {
 		bottom = strings.Join(append(hints, keyHint("esc", "cancel")), "   ")
 	case modeConfirmQuit:
 		top = sPrompt.Render("Quit otclip?")
+		if st := m.timerSession(); st.Underway() {
+			top += sDim.Render("  Your focus session goes on in OpenTodo.")
+		}
 		yes := m.keys.quitYes()
 		for i, k := range yes {
 			yes[i] = keyLabel(k)
@@ -876,7 +907,9 @@ func (m Model) renderFooter(w int) string {
 		case m.status != "":
 			top = sOK.Render("✓  ") + m.status
 		}
-		if m.showHelp {
+		if m.mode == modeTimer {
+			bottom = wrapHints(m.timerHints(), w)
+		} else if m.showHelp {
 			bottom = m.renderFullHelp(w)
 		} else {
 			bottom = m.renderShortHelp(w)

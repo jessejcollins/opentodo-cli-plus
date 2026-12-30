@@ -29,6 +29,9 @@ down new tasks, all without reaching for the mouse.
   overdue tasks first.
 - **Today's focus**: pick up to three tasks with `f`. They head your lists
   here and on every other device, just like in OpenTodo.
+- **A focus timer**: `F` starts a Pomodoro, Flowtime or Countdown session on
+  a task. It's the session that OpenTodo shows on your phone and in the
+  browser, and the time you work is logged on the task.
 - **One key per action**: complete, move to tomorrow or today, skip a repeat,
   move to any day or project, set a priority or delete. Every change can be
   **undone** with `ctrl+z`, and redone with `ctrl+y`.
@@ -121,6 +124,7 @@ down new tasks, all without reaching for the mouse.
   - [Editing a task](#editing-a-task)
   - [Repeating tasks](#repeating-tasks)
   - [Today's focus](#todays-focus)
+  - [Focus timer](#focus-timer)
   - [Subtasks](#subtasks)
   - [Several tasks at once](#several-tasks-at-once)
   - [Asking Claude](#asking-claude)
@@ -486,6 +490,7 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | `g l` / `g P`       | pick a label or a project, and see [its open tasks](#more-lists)   |
 | `g v`               | open a [saved view](#saved-views)                                  |
 | `g V`               | open a [built-in view](#built-in-views)                            |
+| `g F`               | open the [Focus screen](#focus-timer)                              |
 | `g g` / `G`         | first / last task (also `home` / `end`)                            |
 | `ctrl+d` / `ctrl+u` | half a page down / up (also `pgdn` / `pgup`)                       |
 | `tab` / `shift+tab` | next / previous list: Inbox, Today, Upcoming                       |
@@ -507,6 +512,7 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 | `R`             | [stop repeating](#repeating-tasks): the task stays, on its date (repeating tasks only) |
 | `o`             | [reopen the subtasks](#reopening-subtasks) each time it repeats, or stop (repeating tasks with subtasks) |
 | `f`             | add to [today's focus](#todays-focus), or take it out                                |
+| `F`             | start a [focus session](#focus-timer) on it                                          |
 | `E`             | put in [This Evening](#this-evening), or take it out                                 |
 | `n`             | park in [Someday](#someday), or bring it back                                        |
 | `s`             | [schedule](#moving-to-a-date-and-time): a day, a time or both: `fri`, `tomorrow 12pm` |
@@ -818,6 +824,87 @@ otclip doesn't know two of your OpenTodo settings:
 - **Bento.** With Bento, OpenTodo lists the focus by Large, Medium and Small
   slot. otclip lists it in the order the tasks were added. A task added from
   otclip gets a slot by its estimate in the app.
+
+</details>
+
+### Focus timer
+
+Work on one task at a time, with a timer. Press `F` on a task to start a
+session on it. The Focus screen shows the task, its next open subtask, the
+time left, and how long you've worked in focus today. `g F` opens the screen
+without starting anything: on the session that runs, or on the first task of
+[today's focus](#todays-focus).
+
+It's OpenTodo's own Focus, so you have **one session on all your devices**.
+Start it here, and your phone and the browser show the same task and the same
+time left; pause it there, and it's paused here. Each stretch of work becomes
+a time entry on the task. Breaks aren't logged.
+
+| Key             | What it does on the Focus screen                                                       |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `space`         | start, pause or resume; once a session is over, the next step: the break, or a session |
+| `enter` or `c`  | complete the task, and go on to the next one in today's focus                          |
+| `b`             | go on a break without waiting for the end, or come back from one early                 |
+| `n`             | the next task in today's focus                                                         |
+| `s`             | stop the session                                                                       |
+| `+` / `e`       | 5 or 15 more minutes, for ten minutes after a session ends                             |
+| `m`             | change the timer, while no session runs                                                |
+| `,`             | the timer's settings                                                                   |
+| `esc`           | go back to your list; the session goes on                                              |
+
+**The first time**, otclip reads through your account's history to find your
+session and settings. With a long history that takes a few minutes, and the
+screen shows how far it is. It happens once, in the background: go back to
+your list and work on, or quit, and it carries on from there next time.
+
+There are three timers, as in OpenTodo:
+
+- **Pomodoro**: sessions of 25 minutes, with 5 minutes off in between, and 15
+  after the fourth.
+- **Flowtime**: counts up until you stop, also from one task to the next, and
+  then offers a break to match: a minute for each five you worked.
+- **Countdown**: asks how long first, from 5 minutes to 3 hours (`40`,
+  `1h30`), and offers the last length again.
+
+While you're in a list, the time left stays in the header, on the task's row
+and in the window's title. Once the time is up, otclip says so at the bottom,
+and the header keeps saying it for ten minutes.
+
+- **Another task**: `F` on a different task ends the session that runs and
+  starts one there. `ctrl+z` goes back to the first, with its time. Flowtime
+  carries on instead, as one session.
+- **Completing the task** ends its session, wherever you complete it.
+- **Quitting otclip** doesn't end the session: it goes on in OpenTodo, and
+  otclip picks it up when you start it again.
+
+**Settings.** In `,` → **Focus timer** (or `,` on the Focus screen), you can
+change the timer, all the lengths, whether breaks and sessions start by
+themselves, and the sound. They're OpenTodo's settings, so they change on all
+your devices. The sound is your terminal's bell, once (short) or until you
+press a key (long, for ten seconds at most). It starts out off. With otclip
+open on two computers, only the one you used the timer on last rings.
+
+<details>
+<summary>What it needs, and how it's shared</summary>
+
+- The timer needs an API token with **Full** access and OpenTodo 1.20 or
+  later.
+- OpenTodo keeps the session in your synced preferences, which its REST API
+  doesn't return. So otclip reads and writes it through the
+  [sync protocol](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/sync.md),
+  as the app does. That hands out every change in your account, which is why
+  the first time takes a while. otclip keeps only the session and the timer's
+  settings. From then on, it asks only for what's new: every 30 seconds during
+  a session, and otherwise as often as otclip refreshes.
+- With `refresh_interval = "0"`, otclip looks for changes from your other
+  devices only when you open the Focus screen, press a key on it, or start
+  otclip.
+- The session and the time entries hold ids and times, never your task's
+  title or notes.
+- Without a connection, a session that runs still counts down and ends on
+  time, but you can't start or pause one.
+- OpenTodo's background noise, break reminder and phone notifications stay in
+  its apps.
 
 </details>
 
@@ -1318,6 +1405,12 @@ change it with `enter`, and close with `esc`. A change applies at once and
 is saved to your [config file](#configuration), keeping the file's other
 lines and comments.
 
+#### Focus timer
+
+**Focus timer** opens the settings of the [focus timer](#focus-timer). They're
+kept in OpenTodo, not in the config file. `enter` changes a setting, or asks
+for a number.
+
 #### Ask Claude
 
 **Ask Claude** turns [asking Claude](#asking-claude) on or off with `enter`.
@@ -1401,8 +1494,8 @@ in the settings screen, your terminal keeps it. The shortcuts' names:
 `add_subtask`, `edit`, `notes`, `estimate`, `deadline`, `energy`, `duplicate`,
 `delete`, `undo`, `redo`, `down`, `up`, `top`, `bottom`, `page_down`,
 `page_up`, `subtasks`, `back`, `mark`, `mark_down`, `mark_up`, `mark_all`,
-`next_list`, `previous_list`, `search`, `ask`, `details`, `compact`,
-`refresh`, `settings`, `help`, `quit`.
+`next_list`, `previous_list`, `search`, `focus_timer`, `ask`, `details`,
+`compact`, `refresh`, `settings`, `help`, `quit`.
 
 #### Theme
 
@@ -1570,8 +1663,10 @@ readable only by you:
 - `keys/` holds your account key, on an encrypted account (see
   [End-to-end encryption](#end-to-end-encryption)).
 - `devices/` holds this computer's device id and clock, for changes that go
-  through OpenTodo's sync protocol ([today's focus](#todays-focus)). They
-  aren't secrets; deleting the file just makes otclip count as a new device.
+  through OpenTodo's sync protocol ([today's focus](#todays-focus) and the
+  [focus timer](#focus-timer)). A second file, ending in `.timer.json`, holds
+  the timer's session and settings as last read. They aren't secrets;
+  deleting the files just makes otclip count as a new device.
 
 ### Where your token comes from
 
@@ -1679,6 +1774,9 @@ unlocked or stale, and whether a newer otclip is out.
 | changes fail with `insufficient_scope`            | the token is read-only: create a **Full** token                                |
 | `changing today's focus needs … Full access`      | the token is read-only or limited: create a **Full** token for the account     |
 | `today's focus was changed on another device …`   | another device changed it at the same moment: press `ctrl+r` and try again     |
+| `the focus timer needs …`                         | create a **Full** token for the whole account, or update your OpenTodo server  |
+| `… time isn't being logged`                       | OpenTodo refused the time entry; the timer itself runs as usual                |
+| `the session changed on another device`           | nothing: the screen now shows the session as it is, so press your key again if you still want to |
 | `this account uses end-to-end encryption`         | run `otclip unlock` in a terminal                                              |
 | `… could not be decrypted`, or `[Cannot decrypt]` | encryption was reset elsewhere: run `otclip lock`, then `otclip unlock`        |
 | `Claude Code isn't installed here`                | install [Claude Code](https://claude.com/claude-code), and check that `claude` runs in the same terminal |
@@ -1719,7 +1817,9 @@ go run ./cmd/otclip
 | `internal/assist`     | asks Claude Code for a plan, and checks its answer              |
 | `internal/safetext`   | removes control characters from the server's text               |
 | `internal/config`     | the config file, environment variables and token sources        |
-| `internal/pushsync`   | writes through OpenTodo's sync protocol (today's focus)         |
+| `internal/timer`      | the focus timer's rules, as in OpenTodo's app                   |
+| `internal/session`    | the focus session: shared with other devices, and logged        |
+| `internal/pushsync`   | OpenTodo's sync protocol, for today's focus and the focus timer |
 | `internal/update`     | asks GitHub for a newer release, downloads and installs it      |
 | `internal/fakeserver` | an in-memory OpenTodo for the tests and the demo                |
 | `tools/winicon`       | makes the Windows programs' icon from `docs/icon.svg`           |

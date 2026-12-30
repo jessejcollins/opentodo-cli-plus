@@ -87,6 +87,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 
 	st, snap, now := m.st, m.snap, m.today()
 	undoKey := keyName(m.keys.Undo)
+	endSession := m.timerDone(leaving)
 	cmd := m.run(t.ID, effDone, "✓ done", func(ctx context.Context) actionMsg {
 		for _, saved := range first {
 			select {
@@ -114,7 +115,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		if res.Reopened > 0 {
 			ok += " · " + plural(res.Reopened, "subtask") + " open again"
 		}
-		return actionMsg{ok: ok, undo: undo}
+		return actionMsg{ok: ok + endSession(ctx), undo: undo}
 	})
 	if askParent && m.batch == nil {
 		m.target = parent

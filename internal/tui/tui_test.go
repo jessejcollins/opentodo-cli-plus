@@ -17,6 +17,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
+	"github.com/jessejcollins/opentodo-cli-plus/internal/session"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -55,7 +56,12 @@ func newHarnessWith(t *testing.T, encrypted bool, opt fakeserver.Options, ui Opt
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Device, err = pushsync.Open(c, filepath.Join(t.TempDir(), "device.json"), srv.URL); err != nil {
+	device := filepath.Join(t.TempDir(), "device.json")
+	if st.Device, err = pushsync.Open(c, device, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	st.Device.SetClock(func() int64 { return time.Now().Add(srv.ClockAhead).UnixMilli() }) // see harness.pass
+	if ui.Session, err = session.Open(c, st.Device, device, srv.URL, me.User.ID); err != nil {
 		t.Fatal(err)
 	}
 	ui.Store, ui.Now, ui.UpcomingDays = st, func() time.Time { return now }, 14

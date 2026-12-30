@@ -219,12 +219,33 @@ type SyncRejection struct {
 	Reason string `json:"reason"`
 }
 
-// SyncResponse is the answer to a push-only exchange.
+// SyncResponse is the answer to an exchange.
 type SyncResponse struct {
 	Applied    int             `json:"applied"`
 	Duplicates int             `json:"duplicates"`
 	Rejected   []SyncRejection `json:"rejected"`
 	ServerTime int64           `json:"serverTime"`
+
+	// What a pull returns (see pushsync.Reader): the changes after the
+	// cursor sent, up to the new one. Generation changes when the server is
+	// restored from a backup, and cursors then start over.
+	Ops        []Op   `json:"ops"`
+	Cursor     int64  `json:"cursor"`
+	HasMore    bool   `json:"hasMore"`
+	Generation string `json:"generation"`
+}
+
+// TimeEntry is one stretch of tracked work on a task. EndedAt is nil while it
+// runs, and Focus is set when a focus session wrote it.
+type TimeEntry struct {
+	ID        string `json:"id"`
+	TaskID    string `json:"taskId"`
+	UserID    string `json:"userId"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   *int64 `json:"endedAt"`
+	Focus     *struct {
+		Mode string `json:"mode"`
+	} `json:"focus"`
 }
 
 // QuickAddLabel is a label named in a quick-add line. ID is empty when no
