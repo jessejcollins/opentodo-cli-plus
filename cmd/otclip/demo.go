@@ -13,6 +13,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/assist"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
+	focus "github.com/jessejcollins/opentodo-cli-plus/internal/session"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/tui"
 )
@@ -101,11 +102,17 @@ func newDemo(o demoOptions) (*demo, error) {
 	if err != nil {
 		return fail(err)
 	}
-	if st.Device, err = pushsync.Open(c, pushsync.Path(dir, srv.URL), srv.URL); err != nil {
+	device := pushsync.Path(dir, srv.URL)
+	if st.Device, err = pushsync.Open(c, device, srv.URL); err != nil {
+		return fail(err)
+	}
+	timer, err := focus.Open(c, st.Device, device, srv.URL, me.User.ID)
+	if err != nil {
 		return fail(err)
 	}
 	d.opt = tui.Options{
 		Store:           st,
+		Session:         timer,
 		ServerHost:      "demo",
 		UpcomingDays:    14,
 		RefreshInterval: 2 * time.Minute,

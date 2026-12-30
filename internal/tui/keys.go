@@ -18,7 +18,7 @@ type keyMap struct {
 	// only label what can follow it.
 	Go, GoInbox, GoToday, GoUpcoming, GoViews, GoSettings            key.Binding
 	GoAnytime, GoSomeday, GoCompleted, GoLabels, GoProjects, GoTrash key.Binding
-	GoBuiltIn                                                        key.Binding
+	GoBuiltIn, GoTimer                                               key.Binding
 	// Restore is r in the Trash.
 	Restore key.Binding
 
@@ -44,6 +44,9 @@ type keyMap struct {
 	Settings                                key.Binding
 	// Ask is I, as for OpenTodo's own assistant (see ask.go).
 	Ask key.Binding
+	// Timer is F, which starts a focus session on a task; g F goes to the
+	// one that runs, as in OpenTodo (see timer.go).
+	Timer key.Binding
 
 	// With other keys chosen (see customKeyMap): the key whose color the
 	// first key of a changed shortcut has, and whether marking a range up
@@ -80,6 +83,7 @@ func newKeyMap() keyMap {
 		GoTrash:     key.NewBinding(key.WithKeys("x"), key.WithHelp("gx", "Trash")),
 		GoViews:     key.NewBinding(key.WithKeys("v"), key.WithHelp("gv", "saved views")),
 		GoBuiltIn:   key.NewBinding(key.WithKeys("V"), key.WithHelp("gV", "built-in views")),
+		GoTimer:     key.NewBinding(key.WithKeys("F"), key.WithHelp("gF", "Focus timer")),
 		Restore:     key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "restore")),
 		GoSettings:  key.NewBinding(key.WithKeys("s"), key.WithHelp("gs ,", "settings")),
 
@@ -135,6 +139,7 @@ func newKeyMap() keyMap {
 		// , as well as g s; GoSettings shows both.
 		Settings: key.NewBinding(key.WithKeys(","), key.WithHelp(",", "settings")),
 		Ask:      key.NewBinding(key.WithKeys("I"), key.WithHelp("I", "ask Claude…")),
+		Timer:    key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "focus timer")),
 		// Q asks first. ctrl+c doesn't quit: it is too easy to press by habit.
 		Quit: key.NewBinding(key.WithKeys("Q"), key.WithHelp("Q", "quit")),
 	}
@@ -173,7 +178,7 @@ func (m Model) activeKeys() keyMap {
 	t, ok := m.selected()
 	for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Project, &k.Labels, &k.Focus, &k.Evening,
 		&k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete, &k.Details,
-		&k.Duplicate, &k.Someday} {
+		&k.Duplicate, &k.Someday, &k.Timer} {
 		b.SetEnabled(ok)
 	}
 	if ok {
@@ -216,7 +221,7 @@ func (m Model) activeKeys() keyMap {
 	// A completed task, in the subtask view or a saved view that lists them.
 	if ok && t.CompletedAt != nil {
 		describe(&k.Complete, "reopen")
-		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday} {
+		for _, b := range []*key.Binding{&k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Focus, &k.Evening, &k.Someday, &k.Timer} {
 			b.SetEnabled(false)
 		}
 	}
@@ -225,7 +230,7 @@ func (m Model) activeKeys() keyMap {
 		// In the Trash, only restoring and the details apply.
 		for _, b := range []*key.Binding{&k.Complete, &k.Tomorrow, &k.Today, &k.Skip, &k.StopRepeat, &k.ReopenSubtasks, &k.MoveTo, &k.Project, &k.Labels, &k.Focus,
 			&k.Evening, &k.AddSubtask, &k.Edit, &k.Notes, &k.Energy, &k.Estimate, &k.Deadline, &k.Priority, &k.SetPriority, &k.Delete,
-			&k.Duplicate, &k.Someday, &k.Subtasks} {
+			&k.Duplicate, &k.Someday, &k.Subtasks, &k.Timer} {
 			b.SetEnabled(false)
 		}
 	}
@@ -233,6 +238,7 @@ func (m Model) activeKeys() keyMap {
 	k.Redo.SetEnabled(len(m.redo) > 0)
 	k.Mark.SetEnabled(ok)
 	k.Ask.SetEnabled(m.opt.Assistant != nil)
+	k.Timer.SetEnabled(k.Timer.Enabled() && m.opt.Session != nil)
 	marking := len(m.marks.on) > 0
 	k.Unmark.SetEnabled(marking)
 	k.CloseSearch.SetEnabled(m.searchOn && !marking)
@@ -257,7 +263,7 @@ func (m Model) markedKeys(k *keyMap) {
 		return // in the Trash, where r restores them
 	}
 	if len(ts) > 1 {
-		for _, b := range []*key.Binding{&k.Edit, &k.Notes, &k.AddSubtask, &k.AddHere, &k.Duplicate} {
+		for _, b := range []*key.Binding{&k.Edit, &k.Notes, &k.AddSubtask, &k.AddHere, &k.Duplicate, &k.Timer} {
 			b.SetEnabled(false)
 		}
 	}
@@ -295,7 +301,7 @@ func (m Model) markedKeys(k *keyMap) {
 
 // shortHelp is the bottom bar, most useful first.
 func (k keyMap) shortHelp() []key.Binding {
-	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Today, k.Tomorrow, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks, k.Ask}
+	return []key.Binding{k.Unmark, k.CloseSearch, k.CloseView, k.Back, k.Restore, k.Complete, k.AddHere, k.Today, k.Tomorrow, k.Skip, k.Subtasks, k.New, k.Undo, k.Redo, k.Focus, k.Evening, k.Search, k.Mark, k.Timer, k.GoViews, k.NextView, k.MoveTo, k.Project, k.Labels, k.Notes, k.Estimate, k.Energy, k.Deadline, k.StopRepeat, k.ReopenSubtasks, k.Ask}
 }
 
 type helpSection struct {
@@ -307,7 +313,7 @@ type helpSection struct {
 // name them. (g s, for the settings, is in the ? list's View column.)
 func (k keyMap) goPlaces() []key.Binding {
 	return []key.Binding{k.GoInbox, k.GoToday, k.GoUpcoming, k.GoAnytime, k.GoSomeday, k.GoCompleted, k.GoTrash,
-		k.GoLabels, k.GoProjects, k.GoViews, k.GoBuiltIn}
+		k.GoLabels, k.GoProjects, k.GoViews, k.GoBuiltIn, k.GoTimer}
 }
 
 // fullHelp is the ? overlay; goPlaces follow it.
@@ -320,6 +326,6 @@ func (k keyMap) fullHelp() []helpSection {
 		{"Task", []key.Binding{k.Complete, k.Today, k.Tomorrow, k.Skip, k.StopRepeat, k.ReopenSubtasks, k.Focus, k.Evening, k.Someday, k.MoveTo, k.Project, k.Labels}},
 		{"Edit", []key.Binding{k.New, k.AddSubtask, k.Edit, k.Notes, k.Estimate, k.Deadline, k.Priority, k.Energy, k.Duplicate, k.Delete, k.Undo, k.Redo}},
 		{"Move around", append([]key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.PageDown, k.PageUp, k.Subtasks, k.Back}, marks...)},
-		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Ask, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
+		{"View", []key.Binding{k.NextView, k.Go, k.Search, k.Timer, k.Ask, k.Details, k.Compact, k.Refresh, k.GoSettings, k.Help, k.Quit}},
 	}
 }

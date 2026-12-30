@@ -216,6 +216,7 @@ func runTUI(cfgPath string) error {
 	}
 	m := tui.New(tui.Options{
 		Store:           st,
+		Session:         s.focus,
 		ServerHost:      host,
 		UpcomingDays:    cfg.UpcomingDays,
 		RefreshInterval: cfg.RefreshInterval,

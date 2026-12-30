@@ -244,7 +244,7 @@ func TestSelfUpdateSetting(t *testing.T) {
 		!strings.Contains(s, "↑ 0.0.6 available") || h.model().mode != modeNormal {
 		t.Fatalf("with Self-update off:\n%s", s)
 	}
-	h.key(",", "down", "down", "down")
+	h.key(",", "down", "down", "down", "down")
 	if s := h.screen(); !strings.Contains(s, "Self-update     off") || !strings.Contains(s, "only say a new release is out") {
 		t.Fatalf("the settings:\n%s", s)
 	}

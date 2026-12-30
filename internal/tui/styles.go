@@ -123,6 +123,7 @@ func applyTheme(t Theme) {
 		"T":     capYellow,
 		"K":     capPink,
 		"f":     capYellow,
+		"F":     capYellow,
 		"s":     capCyan,
 		"#":     capCyan,
 		"m":     capCyan,

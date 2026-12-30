@@ -15,6 +15,7 @@ import (
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
+	focus "github.com/jessejcollins/opentodo-cli-plus/internal/session"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
 
@@ -23,6 +24,8 @@ import (
 type session struct {
 	cfg *config.Resolved
 	st  *store.Store
+	// focus is the focus session that the user's devices share.
+	focus *focus.Session
 	// warnings are for the user to see, where the caller can show them.
 	warnings []string
 }
@@ -68,8 +71,12 @@ func openSession(cfgPath string) (*session, error) {
 		return nil, err
 	}
 	// This installation's device id and clock, for the writes that go through
-	// sync (today's focus).
-	if s.st.Device, err = pushsync.Open(c, pushsync.Path(filepath.Dir(cfg.Path), cfg.Server), cfg.Server); err != nil {
+	// sync (today's focus and the focus timer).
+	device := pushsync.Path(filepath.Dir(cfg.Path), cfg.Server)
+	if s.st.Device, err = pushsync.Open(c, device, cfg.Server); err != nil {
+		return nil, err
+	}
+	if s.focus, err = focus.Open(c, s.st.Device, device, cfg.Server, me.User.ID); err != nil {
 		return nil, err
 	}
 	if api.Insecure(cfg.Server) {
