@@ -34,12 +34,45 @@ func othersTask(t api.Task, meID string) bool {
 	return t.AssigneeID != nil && *t.AssigneeID != "" && *t.AssigneeID != meID
 }
 
-// Anytime is OpenTodo's Anytime: the open tasks with no due date, no
-// deadline and no start, for whenever there is time, grouped by project.
+// planned reports whether t has a day or a period: a due date, a deadline, a
+// start (Someday is one) or a time sector.
+func planned(t api.Task) bool {
+	return t.Due != nil && t.Due.Date != "" || hasText(t.Deadline) || hasText(t.Start) || hasText(t.Sector)
+}
+
+// Anytime is OpenTodo's Anytime: the open tasks that aren't planned, for
+// whenever there is time, grouped by project. A subtask is left out while an
+// open task above it is planned, or waits for another open task: it is found
+// under that task.
 func Anytime(tasks []api.Task, projects map[string]api.Project, meID string) []Group {
+	byID := make(map[string]api.Task, len(tasks))
+	for _, t := range tasks {
+		byID[t.ID] = t
+	}
+	waits := func(t api.Task) bool {
+		return slices.ContainsFunc(t.BlockedBy, func(id string) bool {
+			b, ok := byID[id]
+			return ok && isOpen(b)
+		})
+	}
+	held := func(t api.Task) bool {
+		seen := map[string]bool{t.ID: true}
+		for id := parentOf(t); id != "" && !seen[id]; {
+			seen[id] = true
+			up, ok := byID[id]
+			if !ok {
+				return false
+			}
+			if isOpen(up) && (planned(up) || waits(up)) {
+				return true
+			}
+			id = parentOf(up)
+		}
+		return false
+	}
 	var in []api.Task
 	for _, t := range tasks {
-		if isOpen(t) && (t.Due == nil || t.Due.Date == "") && !hasText(t.Deadline) && !hasText(t.Start) && !othersTask(t, meID) {
+		if isOpen(t) && !planned(t) && !othersTask(t, meID) && !held(t) {
 			in = append(in, t)
 		}
 	}

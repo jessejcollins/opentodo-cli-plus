@@ -990,6 +990,28 @@ func TestSubtaskViewCompleteStaysOnOpenSubtasks(t *testing.T) {
 	}
 }
 
+// A subtask closed as Won't do in OpenTodo is completed and marked skipped.
+// Reopening it clears both, and undo sets both again.
+func TestReopenASubtaskThatWasWontDo(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		id, _ := h.srv.TaskByTitle("Check passport dates")
+		h.srv.SetTaskField(id, "skipped", true)
+		h.key("ctrl+r", "tab")
+		h.selectTask("Plan the trip")
+		h.key("right")
+		h.selectTask("Check passport dates")
+		h.key("c")
+		if s := h.serverTask("Check passport dates"); s["completed_at"] != nil || s["skipped"] != false {
+			t.Errorf("reopened: completed_at %v, skipped %v", s["completed_at"], s["skipped"])
+		}
+		h.key("ctrl+z")
+		if s := h.serverTask("Check passport dates"); s["completed_at"] == nil || s["skipped"] != true {
+			t.Errorf("undone: completed_at %v, skipped %v", s["completed_at"], s["skipped"])
+		}
+	}
+}
+
 func TestSubtaskViewDoneWhileSavingShowsDone(t *testing.T) {
 	h := newHarness(t, false)
 	h.key("tab")

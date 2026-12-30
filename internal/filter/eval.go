@@ -324,6 +324,10 @@ func (n keywordTerm) bind(b *binder) func(*api.Task) bool {
 		return func(t *api.Task) bool { return t.Start == nil || *t.Start == "" }
 	case "no project":
 		return func(t *api.Task) bool { return t.ProjectID == nil || *t.ProjectID == "" }
+	case "area":
+		return func(t *api.Task) bool {
+			return t.ProjectID != nil && env.Projects[*t.ProjectID].FlowMode == api.FlowArea
+		}
 	case "no labels":
 		return func(t *api.Task) bool {
 			for _, id := range t.Labels {

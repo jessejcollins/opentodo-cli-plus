@@ -13,12 +13,13 @@ func TestPlaces(t *testing.T) {
 		h := newHarness(t, encrypted) // today is Wednesday, Dec 2
 		header := func() string { return strings.SplitN(h.screen(), "\n", 3)[1] }
 
-		// Anytime: open tasks with no date, no deadline and no start.
+		// Anytime: open tasks with no date, no deadline and no start. Book
+		// flights has none either, but it is under a task with a date.
 		h.key("gn")
 		if !strings.Contains(header(), "Anytime") {
 			t.Errorf("encrypted=%v: header: %s", encrypted, header())
 		}
-		for title, want := range map[string]bool{"Someday idea": true, "Book flights": true, "Buy milk": false, "Learn the cello": false} {
+		for title, want := range map[string]bool{"Someday idea": true, "Book flights": false, "Buy milk": false, "Learn the cello": false} {
 			if h.listed(title) != want {
 				t.Errorf("encrypted=%v: Anytime lists %s: %v, want %v\n%s", encrypted, title, !want, want, h.screen())
 			}

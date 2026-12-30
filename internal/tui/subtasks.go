@@ -163,15 +163,21 @@ func (m *Model) subtasksFirst(ts []api.Task) []api.Task {
 	return append(first, rest...)
 }
 
-// reopen marks a completed subtask as not done; undo completes it again.
+// reopen marks a completed subtask as not done; undo completes it again. One
+// closed as Won't do in OpenTodo is also marked skipped, and that goes too:
+// an open task with the mark would be missing from every saved view.
 func (m *Model) reopen(t api.Task) tea.Cmd {
-	st, when := m.st, *t.CompletedAt
+	st := m.st
+	open, back := map[string]any{"completed_at": nil}, map[string]any{"completed_at": *t.CompletedAt}
+	if t.Skipped {
+		open["skipped"], back["skipped"] = false, true
+	}
 	return m.run(t.ID, effReopen, "○ reopening", func(ctx context.Context) actionMsg {
-		if _, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"completed_at": nil}); err != nil {
+		if _, err := st.API.UpdateTask(ctx, t.ID, open); err != nil {
 			return actionMsg{err: fmt.Errorf("reopen %s: %w", quote(t), err)}
 		}
 		return actionMsg{ok: "Reopened " + quote(t), undo: &undoEntry{desc: "reopen " + quote(t), run: func(ctx context.Context) error {
-			_, err := st.API.UpdateTask(ctx, t.ID, map[string]any{"completed_at": when})
+			_, err := st.API.UpdateTask(ctx, t.ID, back)
 			return err
 		}}}
 	})
