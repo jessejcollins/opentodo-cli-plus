@@ -23,9 +23,7 @@ package quickadd
 
 import (
 	"fmt"
-	"math"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -69,6 +67,7 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		lw := strings.ToLower(w)
+		energy, estimate := parseEnergy(w), parseEstimate(w)
 		switch {
 		case strings.HasPrefix(w, quoted):
 			keep = append(keep, w)
@@ -91,16 +90,14 @@ func Parse(line string, now time.Time, projects, labels []Name) Result {
 			p, _ := strconv.Atoi(trimPunct(w)[1:])
 			r.Fields.Priority = &p
 			r.Chips = append(r.Chips, chip("priority", fmt.Sprintf("P%d", p)))
-		case energyOf(w) != "":
-			level := energyOf(w)
-			r.Fields.Energy = &level
-			r.Chips = append(r.Chips, chip("energy", "~"+level))
-		case r.Fields.Estimate == nil && durationOf(w) > 0:
-			n := durationOf(w)
-			r.Fields.Estimate = &n
+		case energy != "":
+			r.Fields.Energy = &energy
+			r.Chips = append(r.Chips, chip("energy", "~"+energy))
+		case r.Fields.Estimate == nil && estimate > 0:
+			r.Fields.Estimate = &estimate
 			r.Chips = append(r.Chips, chip("estimate", trimPunct(w)))
 		case r.Fields.ProjectID == nil && len(w) > 1 && w[0] == '#':
-			if p, ok := matchProject(w[1:], projects); ok {
+			if p, ok := findProject(w[1:], projects); ok {
 				r.Fields.ProjectID = &p.ID
 				r.Chips = append(r.Chips, chip("project", "#"+p.Name))
 			} else {
@@ -231,62 +228,6 @@ func tokenize(line string) []string {
 // trimPunct drops a comma or semicolon typed after a token ("@call,").
 func trimPunct(s string) string { return strings.TrimRight(s, ",;") }
 
-// energyOf reads ~deep, ~medium, ~low or any start of them (~d, ~me, ~L),
-// or returns "" (so "~6 people" stays text).
-func energyOf(w string) string {
-	w = strings.ToLower(trimPunct(w))
-	if len(w) < 2 || w[0] != '~' {
-		return ""
-	}
-	for _, level := range []string{"deep", "medium", "low"} {
-		if strings.HasPrefix(level, w[1:]) {
-			return level
-		}
-	}
-	return ""
-}
-
-var (
-	durHRe   = regexp.MustCompile(`^(\d+(?:[.,]\d+)?)h(?:(\d{1,2})(?:m|min)?)?$`)
-	durMRe   = regexp.MustCompile(`^(\d+)(m|min|mins|minutes)$`)
-	durNumRe = regexp.MustCompile(`^\d+$`)
-)
-
-// durationOf reads an estimate in minutes as OpenTodo does, or returns 0:
-// +30 (minutes), +30m, +45min, +2h, +1h30, +1.5h, and without the plus 45min
-// and 2h. +3d and +2w are left to the date.
-func durationOf(w string) int {
-	t := strings.ToLower(trimPunct(w))
-	plus := strings.HasPrefix(t, "+")
-	body := strings.TrimPrefix(t, "+")
-	minutes := -1.0
-	if m := durHRe.FindStringSubmatch(body); m != nil {
-		hours, _ := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
-		mins := 0.0
-		if m[2] != "" {
-			v, _ := strconv.Atoi(m[2])
-			mins = float64(v)
-		}
-		if mins > 59 || !plus && m[2] != "" {
-			return 0
-		}
-		minutes = math.Round(hours*60 + mins)
-	} else if m := durMRe.FindStringSubmatch(body); m != nil {
-		if !plus && m[2] == "m" {
-			return 0 // "30m" alone is too easily something else
-		}
-		v, _ := strconv.Atoi(m[1])
-		minutes = float64(v)
-	} else if plus && durNumRe.MatchString(body) {
-		v, _ := strconv.Atoi(body)
-		minutes = float64(v)
-	}
-	if minutes < 1 || minutes > agenda.MaxEstimate || minutes != math.Trunc(minutes) {
-		return 0
-	}
-	return int(minutes)
-}
-
 // FoldProject folds a project name as OpenTodo compares them: case, spaces,
 // - and _ ignored, so #homegarden and #home-garden both name "Home Garden".
 func FoldProject(s string) string {
@@ -296,94 +237,6 @@ func FoldProject(s string) string {
 		}
 		return unicode.ToLower(c)
 	}, s)
-}
-
-// matchProject finds the project a #token names: an exact name (the
-// shallowest when several share it), otherwise the one project whose name
-// starts with the token. #Parent/Child names each step exactly.
-func matchProject(token string, projects []Name) (Name, bool) {
-	byID := make(map[string]Name, len(projects))
-	for _, p := range projects {
-		byID[p.ID] = p
-	}
-	if strings.Contains(token, "/") {
-		return matchProjectPath(strings.Split(token, "/"), projects, byID)
-	}
-	want := FoldProject(token)
-	if want == "" {
-		return Name{}, false
-	}
-	var exact, prefix []Name
-	for _, p := range projects {
-		f := FoldProject(p.Name)
-		if f == want {
-			exact = append(exact, p)
-		}
-		if strings.HasPrefix(f, want) {
-			prefix = append(prefix, p)
-		}
-	}
-	if len(exact) > 0 {
-		sort.SliceStable(exact, func(i, j int) bool {
-			di, dj := depth(exact[i], byID), depth(exact[j], byID)
-			if di != dj {
-				return di < dj
-			}
-			return exact[i].ID < exact[j].ID
-		})
-		return exact[0], true
-	}
-	if len(prefix) == 1 {
-		return prefix[0], true
-	}
-	return Name{}, false
-}
-
-// matchProjectPath matches #Home/Docs: the last part is the project, and
-// each part before it is the parent of the next, all exact names.
-func matchProjectPath(parts []string, projects []Name, byID map[string]Name) (Name, bool) {
-	for i := range parts {
-		parts[i] = FoldProject(parts[i])
-		if parts[i] == "" {
-			return Name{}, false
-		}
-	}
-	var found []Name
-	for _, p := range projects {
-		cur, ok := p, true
-		for i := len(parts) - 1; i >= 0; i-- {
-			if !ok || FoldProject(cur.Name) != parts[i] {
-				ok = false
-				break
-			}
-			if i > 0 {
-				cur, ok = byID[cur.ParentID]
-			}
-		}
-		if ok {
-			found = append(found, p)
-		}
-	}
-	if len(found) == 1 {
-		return found[0], true
-	}
-	return Name{}, false
-}
-
-// depth is how many parents a project has.
-func depth(p Name, byID map[string]Name) int {
-	n := 0
-	seen := map[string]bool{p.ID: true}
-	for p.ParentID != "" {
-		parent, ok := byID[p.ParentID]
-		if !ok || seen[parent.ID] {
-			break
-		}
-		seen[parent.ID] = true
-		p = parent
-		n++
-	}
-	return n
 }
 
 func chip(kind, text string) api.QuickAddChip { return api.QuickAddChip{Kind: kind, Text: text} }

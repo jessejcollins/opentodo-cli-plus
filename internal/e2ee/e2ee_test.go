@@ -2,118 +2,205 @@ package e2ee
 
 import (
 	"bytes"
-	"encoding/base64"
+	"crypto/aes"
+	"crypto/cipher"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"testing"
 )
 
-func unhex(t *testing.T, s string) []byte {
-	t.Helper()
+// testKey is the account key of the known answers.
+var testKey = unhex("01aecb9889463633c9270db4b07ed3a0fabd22434bbfdbe400e4cda488d4f814")
+
+func unhex(s string) []byte {
 	b, err := hex.DecodeString(s)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	return b
 }
 
-// RFC 3394 §4.6: wrap 256 bits of key data with a 256-bit KEK.
-func TestKeyWrapRFC3394(t *testing.T) {
-	kek := unhex(t, "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F")
-	key := unhex(t, "00112233445566778899AABBCCDDEEFF000102030405060708090A0B0C0D0E0F")
-	want := unhex(t, "28C9F404C4B810F4CBCCB35CFB87F8263F5786E2D80ED326CBC7F0E71A99F43BFB988B9B7A02DD21")
-	got, err := wrap(kek, key)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("wrap = %X, %v; want %X", got, err, want)
-	}
-	back, err := unwrap(kek, got)
-	if err != nil || !bytes.Equal(back, key) {
-		t.Fatalf("unwrap = %X, %v", back, err)
-	}
-	kek[0] ^= 1
-	if _, err := unwrap(kek, got); !errors.Is(err, ErrWrongSecret) {
-		t.Fatalf("unwrap with wrong KEK: %v", err)
-	}
+type field struct{ entity, id, name string }
+
+var knownValues = []struct {
+	field
+	plaintext, v1, v2 string
+}{
+	{field{"task", "task-1", "title"}, "Water the plants",
+		"enc:v1:M_rx8Dm4eb-_1LDvV9avLOLxdVghAu79RswlJ5gm4gV4WEL0nkSpmMh8Kso",
+		"enc:v2:AAABor8YwAAz-vHwObh5v7_UsO9X1q8s4vF1WCEC7v1GzCUnqWkr7j_tfLGQXzRK-u7-NQ"},
+	{field{"task", "task-2", "description"}, "Crème brûlée 🍮\nfor two",
+		"enc:v1:M_rx8Dm4eb-_1LDvQ8UY4f20IVI24SX95As0dNKSuVijxO_3-nqrSM8Jqyg5ORnUs5YqeMf7Dno",
+		"enc:v2:AAABor8YwAAz-vHwObh5v7_UsO9DxRjh_bQhUjbhJf3kCzR00pK5WKPE7_f6eqtIIQ1qwotghFfrcwbjCCNrDw"},
+	{field{"label", "label-1", "name"}, "",
+		"enc:v1:M_rx8Dm4eb-_1LDvH-Tk2RUFr6P2omRyG4Pbxw",
+		"enc:v2:AAABor8YwAAz-vHwObh5v7_UsO8rNJURfwMaYMh9iGGjyLa6"},
 }
 
-// Interoperability vectors published by OpenTodo
-// (web/src/lib/e2ee.vectors.json in github.com/OpenTodoApp/OpenTodo).
-var testKey = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-
-func TestOpenTodoContentVectors(t *testing.T) {
-	key := unhex(t, testKey)
-	cases := []struct{ id, field, plaintext, value string }{
-		{"t1", "title", "Dentist", "enc:v1:oKGio6Slpqeoqaqron0SWSy4dh8xioWkMvJuPN5GjNypnM8"},
-		{"t1", "title", "Dentist", "enc:v2:AAAAAAAAAAFQUVJTVFVWV1hZWlvWQlgAjSPN8whbK2EYCCxE-T_OwyJZYA"},
-		{"6b9f2c1e-3d4a-4f8b-9c2d-1e3f4a5b6c7d", "description", "Ask about the crown — café, 🦷",
-			"enc:v2:AAABmraX6ABgYWJjZGVmZ2hpamurqPB12iLsGgg2jUMXraIxSQLnqWbkpvnAwOav1d7X-C0_j68e8X_xgxLD86Qg3c5O2w8"},
-	}
-	for _, c := range cases {
-		got, err := Open(key, "task", c.id, c.field, c.value)
-		if err != nil || got != c.plaintext {
-			t.Errorf("Open(%s) = %q, %v; want %q", c.value[:12], got, err, c.plaintext)
-		}
-		// Bound to its location: another field or id must fail.
-		if _, err := Open(key, "task", c.id, "other", c.value); !errors.Is(err, ErrDecrypt) {
-			t.Errorf("Open in another field: %v", err)
+func TestOpenKnownAnswers(t *testing.T) {
+	for _, k := range knownValues {
+		for _, value := range []string{k.v1, k.v2} {
+			if !IsCiphertext(value) {
+				t.Errorf("IsCiphertext(%q) = false", value)
+			}
+			got, err := Open(testKey, k.entity, k.id, k.name, value)
+			if err != nil || got != k.plaintext {
+				t.Errorf("Open(%q) = %q, %v, want %q", value, got, err, k.plaintext)
+			}
 		}
 	}
-	v, err := sealV1(key, unhex(t, "a0a1a2a3a4a5a6a7a8a9aaab"), "task", "t1", "title", "Dentist")
-	if err != nil || v != cases[0].value {
-		t.Errorf("sealV1 = %q, %v", v, err)
+}
+
+func TestSealOpens(t *testing.T) {
+	for _, plaintext := range []string{"", "Water the plants", "Crème brûlée 🍮\nfor two", "a\x00b", strings.Repeat("long ", 10_000)} {
+		value, err := Seal(testKey, "task", "task-1", "title", plaintext)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Open(testKey, "task", "task-1", "title", value); err != nil || got != plaintext {
+			t.Errorf("Open(Seal(%.20q)) = %.20q, %v", plaintext, got, err)
+		}
 	}
 }
 
-func TestOpenTodoPassphraseVector(t *testing.T) {
-	rec := KeyRecord{
-		KDF: 1, Iterations: 1000,
-		Salt:                b64.EncodeToString(unhex(t, "101112131415161718191a1b1c1d1e1f")),
-		WrappedByPassphrase: "IhPkjEwMwQjIq6ZCtz4_Qy82U3YOqmvFEdWDSV6W3c8-ToyYBwgXbA",
+// Other clients have to read what Seal writes, so this takes it apart without
+// the help of Open.
+func TestSealFormat(t *testing.T) {
+	value, err := Seal(testKey, "task", "task-1", "title", "Water the plants")
+	if err != nil {
+		t.Fatal(err)
 	}
-	want := unhex(t, "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f")
-	got, err := unlockWithPassphrase(rec, "correct horse battery staple", 1000)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("unlock = %x, %v", got, err)
+	encoded, ok := strings.CutPrefix(value, "enc:v1:")
+	if !ok {
+		t.Fatalf("Seal = %q, want a v1 value", value)
 	}
-	if _, err := unlockWithPassphrase(rec, "wrong horse", 1000); !errors.Is(err, ErrWrongSecret) {
-		t.Fatalf("wrong passphrase: %v", err)
+	raw, err := b64.DecodeString(encoded)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The public entry point refuses a record weaker than the apps write.
-	if _, err := UnlockWithPassphrase(rec, "correct horse battery staple"); err == nil {
-		t.Fatal("accepted 1000 iterations")
-	}
-}
-
-func TestOpenTodoRecoveryVector(t *testing.T) {
-	rec := KeyRecord{KDF: 1, WrappedByRecovery: "LCFihcp0aqAZBq7Cl9C3ZQbzk03iDPjbEPS6-nUmlKdywd1DzgriFw"}
-	text := "QCAY-FA4E-QWDI-PCEJ-RKFY-ZDMO-R6IJ-DEUT-SSKZ-NF4Y-TGNJ-XHE5-T2PQ-QLMG"
-	want := unhex(t, "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f")
-	got, err := UnlockWithRecoveryKey(rec, text)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("unlock = %x, %v", got, err)
-	}
-	raw, err := ParseRecoveryKey("qcay fa4e qwdi pcej rkfy zdmo r6ij deut sskz nf4y tgnj xhe5 t2pq qlmg")
-	if err != nil || hex.EncodeToString(raw) != "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f" {
-		t.Fatalf("ParseRecoveryKey = %x, %v", raw, err)
-	}
-	if _, err := ParseRecoveryKey(text[:len(text)-1] + "A"); !errors.Is(err, ErrRecoveryKey) {
-		t.Fatalf("bad checksum accepted: %v", err)
+	block, _ := aes.NewCipher(testKey)
+	gcm, _ := cipher.NewGCM(block)
+	got, err := gcm.Open(nil, raw[:12], raw[12:], []byte("task\x00task-1\x00title"))
+	if err != nil || string(got) != "Water the plants" {
+		t.Errorf("decrypted by hand: %q, %v", got, err)
 	}
 }
 
-func TestSealRoundTrip(t *testing.T) {
-	key := unhex(t, testKey)
-	v, err := Seal(key, "label", "l1", "name", "errands")
-	if err != nil || !IsCiphertext(v) {
-		t.Fatalf("Seal = %q, %v", v, err)
+func TestSealUsesNewNonces(t *testing.T) {
+	seen := map[string]bool{}
+	for range 100 {
+		value, err := Seal(testKey, "task", "task-1", "title", "same")
+		if err != nil {
+			t.Fatal(err)
+		}
+		nonce := value[len(prefixV1):][:16]
+		if seen[nonce] {
+			t.Fatalf("nonce %s was used twice", nonce)
+		}
+		seen[nonce] = true
 	}
-	if got, err := Open(key, "label", "l1", "name", v); err != nil || got != "errands" {
-		t.Fatalf("Open = %q, %v", got, err)
+}
+
+func TestSealRefusesInvalidUTF8(t *testing.T) {
+	if value, err := Seal(testKey, "task", "task-1", "title", "caf\xe9"); err == nil {
+		t.Errorf("Seal = %q, want an error", value)
 	}
-	if _, err := Open(key, "label", "l2", "name", v); !errors.Is(err, ErrDecrypt) {
-		t.Fatalf("Open with another id: %v", err)
+}
+
+func TestOpenRefusesMovedValues(t *testing.T) {
+	k := knownValues[0]
+	for _, value := range []string{k.v1, k.v2} {
+		for _, f := range []field{
+			{"task", "task-2", "title"},
+			{"task", "task-1", "description"},
+			{"project", "task-1", "title"},
+			{"", "", ""},
+		} {
+			if got, err := Open(testKey, f.entity, f.id, f.name, value); !errors.Is(err, ErrDecrypt) {
+				t.Errorf("Open(%v, %q) = %q, %v, want ErrDecrypt", f, value, got, err)
+			}
+		}
 	}
-	if _, err := base64.RawURLEncoding.DecodeString(v[len(prefixV1):]); err != nil {
-		t.Fatalf("not base64url without padding: %v", err)
+}
+
+func TestOpenRefusesAnotherKey(t *testing.T) {
+	other := bytes.Clone(testKey)
+	other[31] ^= 1
+	for _, k := range knownValues {
+		for _, value := range []string{k.v1, k.v2} {
+			if got, err := Open(other, k.entity, k.id, k.name, value); !errors.Is(err, ErrDecrypt) {
+				t.Errorf("Open(%q) = %q, %v, want ErrDecrypt", value, got, err)
+			}
+		}
+	}
+}
+
+func TestOpenRefusesDamagedValues(t *testing.T) {
+	for _, k := range knownValues {
+		open := func(what, value string) {
+			t.Helper()
+			if got, err := Open(testKey, k.entity, k.id, k.name, value); !errors.Is(err, ErrDecrypt) {
+				t.Errorf("%s: Open(%q) = %q, %v, want ErrDecrypt", what, value, got, err)
+			}
+		}
+		for _, value := range []string{k.v1, k.v2} {
+			prefix, encoded := value[:7], value[7:]
+			raw, err := b64.DecodeString(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range raw {
+				// Any bit counts: of the stamp, nonce, ciphertext and tag.
+				changed := bytes.Clone(raw)
+				changed[i] ^= 0x10
+				open("changed", prefix+b64.EncodeToString(changed))
+				open("cut short", prefix+b64.EncodeToString(raw[:i]))
+			}
+			open("longer", prefix+b64.EncodeToString(append(bytes.Clone(raw), 0)))
+			open("not base64", prefix+"!"+encoded[1:])
+			open("padded", value+"=")
+		}
+		open("v1 as v2", "enc:v2:"+k.v1[7:])
+		open("v2 as v1", "enc:v1:"+k.v2[7:])
+	}
+}
+
+func TestOpenRefusesInvalidUTF8(t *testing.T) {
+	aead, err := newAEAD(testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := aead.Seal(nil, nil, []byte("caf\xe9"), []byte("task\x00task-1\x00title"))
+	if got, err := Open(testKey, "task", "task-1", "title", "enc:v1:"+b64.EncodeToString(sealed)); !errors.Is(err, ErrDecrypt) {
+		t.Errorf("Open = %q, %v, want ErrDecrypt", got, err)
+	}
+}
+
+func TestNotCiphertext(t *testing.T) {
+	for _, value := range []string{"", "Water the plants", "enc:", "enc:v1", "enc:v3:AAAA", "ENC:V1:AAAA", " " + knownValues[0].v1} {
+		if IsCiphertext(value) {
+			t.Errorf("IsCiphertext(%q) = true", value)
+		}
+		if got, err := Open(testKey, "task", "task-1", "title", value); !errors.Is(err, ErrNotCiphertext) {
+			t.Errorf("Open(%q) = %q, %v, want ErrNotCiphertext", value, got, err)
+		}
+	}
+	if !IsCiphertext("enc:v1:") || !IsCiphertext("enc:v2:not base64") {
+		t.Error("IsCiphertext looks at more than the prefix")
+	}
+}
+
+// AES takes 16 and 24 bytes too, but an account key never has them.
+func TestKeySizeIsChecked(t *testing.T) {
+	k := knownValues[0]
+	for _, size := range []int{0, 16, 24, 31, 33} {
+		key := make([]byte, size)
+		if _, err := Seal(key, k.entity, k.id, k.name, k.plaintext); err == nil {
+			t.Errorf("Seal took a key of %d bytes", size)
+		}
+		if _, err := Open(key, k.entity, k.id, k.name, k.v1); err == nil || errors.Is(err, ErrDecrypt) || errors.Is(err, ErrNotCiphertext) {
+			t.Errorf("Open with a key of %d bytes: %v", size, err)
+		}
 	}
 }

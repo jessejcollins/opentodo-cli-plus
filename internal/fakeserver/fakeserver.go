@@ -109,7 +109,7 @@ func New(opt Options) (*Server, error) {
 		if it == 0 {
 			it = 600_000
 		}
-		rec, err := e2ee.NewPassphraseRecord(opt.Passphrase, key, it)
+		rec, err := e2ee.NewKeyRecord(opt.Passphrase, key, it)
 		if err != nil {
 			return nil, err
 		}

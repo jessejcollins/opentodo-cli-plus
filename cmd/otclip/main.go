@@ -200,8 +200,9 @@ func connect(ctx context.Context, cfgPath string) (*config.Resolved, *api.Client
 	return cfg, c, me, nil
 }
 
-func keyPath(cfg *config.Resolved) string {
-	return e2ee.KeyPath(filepath.Dir(cfg.Path), cfg.Server)
+// keyStore is where the account key of the configured server is kept.
+func keyStore(cfg *config.Resolved) e2ee.KeyStore {
+	return e2ee.NewKeyStore(filepath.Dir(cfg.Path), cfg.Server)
 }
 
 func runTUI(cfgPath string) error {
@@ -359,7 +360,7 @@ func runUnlock(cfgPath string, recovery bool) error {
 		return err
 	}
 	if !me.Encryption.Enabled {
-		return errors.New("this account does not use end-to-end encryption; there is nothing to unlock")
+		return errors.New("this account doesn't use end-to-end encryption, so there is nothing to unlock")
 	}
 	_, err = unlock(cfg, c, recovery)
 	return err
@@ -378,10 +379,13 @@ func unlock(cfg *config.Resolved, c *api.Client, recovery bool) ([]byte, error) 
 	if !ok {
 		return nil, errors.New("the server has no encryption key record for this account")
 	}
-	path := keyPath(cfg)
-	if kf, _, _ := e2ee.LoadKey(path); kf != nil && kf.RecordCreatedAt != 0 &&
-		(rec.CreatedAt < kf.RecordCreatedAt || (rec.CreatedAt == kf.RecordCreatedAt && rec.Version < kf.KeyVersion)) {
-		return nil, errors.New("the server sent an older encryption key record than the one stored here; the stored key is kept. Ask the server operator to check the server")
+	keys := keyStore(cfg)
+	stored, err := keys.Load()
+	if err != nil {
+		return nil, err
+	}
+	if stored != nil && stored.NewerThan(rec) {
+		return nil, errors.New("the server sent an older encryption key record than the one your stored key came from: it may have been restored from an old backup, or tampered with. Your stored key was kept; ask the server's operator to check the server")
 	}
 	for attempt := 1; attempt <= 3; attempt++ {
 		var key []byte
@@ -390,7 +394,7 @@ func unlock(cfg *config.Resolved, c *api.Client, recovery bool) ([]byte, error) 
 			if err != nil {
 				return nil, err
 			}
-			key, err = e2ee.UnlockWithRecoveryKey(rec, secret)
+			key, err = rec.Recover(secret)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				continue
@@ -401,7 +405,7 @@ func unlock(cfg *config.Resolved, c *api.Client, recovery bool) ([]byte, error) 
 				return nil, err
 			}
 			fmt.Print("Unlocking… ")
-			key, err = e2ee.UnlockWithPassphrase(rec, secret)
+			key, err = rec.Unlock(secret)
 			fmt.Println()
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
@@ -411,10 +415,10 @@ func unlock(cfg *config.Resolved, c *api.Client, recovery bool) ([]byte, error) 
 				continue
 			}
 		}
-		if err := e2ee.SaveKey(path, cfg.Server, rec, key); err != nil {
+		if err := keys.Save(rec, key); err != nil {
 			return nil, fmt.Errorf("storing the key: %w", err)
 		}
-		fmt.Printf("Unlocked. The account key is stored in %s (readable only by you).\nRun `otclip lock` to remove it.\n", path)
+		fmt.Printf("Unlocked. The account key is stored in %s (readable only by you).\nRun `otclip lock` to remove it.\n", keys.Path())
 		return key, nil
 	}
 	return nil, errors.New("not unlocked")
@@ -439,8 +443,7 @@ func runLock(cfgPath string) error {
 	if server == "" {
 		return errors.New("no server configured")
 	}
-	path := e2ee.KeyPath(filepath.Dir(cfgPath), server)
-	if err := e2ee.RemoveKey(path); err != nil {
+	if err := e2ee.NewKeyStore(filepath.Dir(cfgPath), server).Remove(); err != nil {
 		return err
 	}
 	fmt.Println("Locked: the stored encryption key was removed.")
@@ -463,13 +466,13 @@ func runStatus(cfgPath string) error {
 	fmt.Printf("token:      %s scope\n", me.Auth.Scope)
 	state := "off"
 	if me.Encryption.Enabled {
-		kf, _, err := e2ee.LoadKey(keyPath(cfg))
+		stored, err := keyStore(cfg).Load()
 		switch {
 		case err != nil:
 			state = "on, key file problem: " + err.Error()
-		case kf == nil:
+		case stored == nil:
 			state = "on, locked (run `otclip unlock`)"
-		case kf.KeyVersion != me.Encryption.KeyVersion:
+		case stored.KeyVersion != me.Encryption.KeyVersion:
 			state = "on, stale key (run `otclip unlock`)"
 		default:
 			state = "on, unlocked"

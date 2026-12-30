@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"golang.org/x/term"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/config"
-	"github.com/jessejcollins/opentodo-cli-plus/internal/e2ee"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/pushsync"
 	"github.com/jessejcollins/opentodo-cli-plus/internal/store"
 )
@@ -47,22 +45,24 @@ func openSession(cfgPath string) (*session, error) {
 	s := &session{cfg: cfg}
 	var key []byte
 	if me.Encryption.Enabled {
-		kf, k, err := e2ee.LoadKey(keyPath(cfg))
+		stored, err := keyStore(cfg).Load()
 		if err != nil {
 			return nil, err
 		}
-		if k == nil || strings.TrimRight(kf.Server, "/") != strings.TrimRight(cfg.Server, "/") {
+		if stored == nil {
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
 				return nil, errors.New("this account uses end-to-end encryption: run `otclip unlock` first")
 			}
 			fmt.Println("This account uses end-to-end encryption. Unlock it on this machine to read your tasks.")
-			if k, err = unlock(cfg, c, false); err != nil {
+			if key, err = unlock(cfg, c, false); err != nil {
 				return nil, err
 			}
-		} else if kf.KeyVersion != me.Encryption.KeyVersion {
-			s.warnings = append(s.warnings, "your encryption key record changed since you unlocked; run `otclip unlock` if titles don't decrypt")
+		} else {
+			key = stored.Key
+			if stored.KeyVersion != me.Encryption.KeyVersion {
+				s.warnings = append(s.warnings, "your encryption key record changed since you unlocked; run `otclip unlock` if titles don't decrypt")
+			}
 		}
-		key = k
 	}
 	if s.st, err = store.New(c, me, key); err != nil {
 		return nil, err
