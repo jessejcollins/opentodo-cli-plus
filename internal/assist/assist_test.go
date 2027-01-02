@@ -86,6 +86,10 @@ func TestRead(t *testing.T) {
 		t.Errorf("second change %+v", c)
 	}
 
+	if p, err = r.Read([]byte(`{"summary":"","changes":[{"id":"t1","energy":"minimal"}]}`)); err != nil || len(p.Changes) != 1 || *p.Changes[0].Energy != "minimal" {
+		t.Errorf("minimal energy: %+v, %v", p, err)
+	}
+
 	// What can't be set drops the whole suggestion.
 	for _, bad := range []string{
 		`"due_date":"2026-02-30"`, `"due_date":"tomorrow"`, `"deadline":"soon"`, `"due_time":"1pm"`, `"priority":5`,

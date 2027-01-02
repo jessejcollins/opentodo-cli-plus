@@ -631,6 +631,9 @@ list, and every task key works.
   wins; a typed `@label` is added to the list's own.
 - Anytime and Someday leave out tasks assigned to someone else, as OpenTodo
   does.
+- Anytime also leaves out a project whose **Show in Anytime** is switched off
+  in OpenTodo, such as a shopping list, and its sub-projects. Their tasks
+  stay in the project's own list.
 - **Subtasks in Anytime**: one with no date of its own is left out while a
   task above it has a date, a deadline, a start or a time sector, or is
   blocked by another task. You find it under that task, as in OpenTodo.
@@ -692,7 +695,7 @@ line to the server would reveal the title. The built-in parser understands:
 | You type                                                                   | Meaning                                                                 |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `p1` … `p4`                                                                | priority                                                                |
-| `~deep` `~medium` `~low`, or any start of them (`~d`, `~me`, `~L`)         | the energy the task asks for                                            |
+| `~deep` `~medium` `~low` `~minimal`, or any start of them (`~d`, `~mi`)    | the energy the task asks for                                            |
 | `+30` `+30m` `+45min` `+2h` `+1h30` `+1.5h`, and `45min` `2h`              | the estimate; `+30` is minutes (`+3d` and `+2w` are dates)              |
 | `#project`                                                                 | an existing project: its name, or the start of one (`#trav`)            |
 | `#Home/Docs`                                                               | the sub-project *Docs* of *Home*                                        |
@@ -724,6 +727,8 @@ The built-in parser reads OpenTodo's rules: `every day`, `every 2 weeks`,
 `every 2nd tuesday`, `every last sunday of march` and `every 3 days after
 completion`. They can end with `for 5 times` or `until 12/31`.
 
+- `every 2nd week` is every 2 weeks, and so for days, months and years.
+  `every 2nd`, or `every 2nd day of the month`, is the 2nd of each month.
 - A time after the rule, or before it, is the task's time: `Staff meeting
   every wednesday 8am`. A priority, `#project` and the rest can follow too.
 - Without a date, the task is due on the rule's first date: today if the rule
@@ -1198,7 +1203,7 @@ nothing is added to your OpenTodo account.
 | ------------------------------------- | -------------------------------------------------------------------------- |
 | **Priority 1** to **Priority 3**      | tasks with that priority                                                   |
 | **Priority 4 (no priority)**          | tasks with no priority set                                                 |
-| **Energy: deep**, **medium**, **low** | tasks that ask for that much [energy](#energy)                             |
+| **Energy: deep** to **minimal**       | tasks that ask for that much [energy](#energy)                             |
 | **No energy**                         | tasks with no energy level                                                 |
 | **No due date**                       | tasks with no due date, also those in [Someday](#someday)                  |
 | **No estimate**                       | tasks with no [estimate](#estimates)                                       |
@@ -1362,14 +1367,18 @@ length.
 OpenTodo's energy levels say how much energy a task asks for, so you can
 pick your next task by how much you have left. Press `Y` to set it:
 
-- Choose **Deep**, **Medium**, **Low** or **None** by its letter (`d`, `m`,
-  `l` or `n`), or with `↑` `↓` and `enter`. The task's current level has a
-  tick. `esc` leaves it as it was.
-- The task then shows `↯ deep`, `↯ medium` or `↯ low` under its title.
-  **None** takes the level off.
+- Choose **Deep**, **Medium**, **Low**, **Minimal** or **None** by its letter
+  (`d`, `m`, `l`, `i` or `n`), or with `↑` `↓` and `enter`. The task's current
+  level has a tick. `esc` leaves it as it was.
+- The task then shows its level under its title, such as `↯ deep`. **None**
+  takes the level off.
+- **Minimal** is the level below Low, for days when little else works. In
+  OpenTodo you give it a name of your own (**One more level**, in **Settings →
+  Features**). otclip always calls it minimal. It needs OpenTodo v1.34 or
+  later.
 - `ctrl+z` puts the old level back.
-- **In quick-add**, type `~deep`, `~medium` or `~low` (or just `~d`, `~m` or
-  `~l`).
+- **In quick-add**, type `~deep`, `~medium`, `~low` or `~minimal` (or just
+  `~d`, `~m`, `~l` or `~mi`).
 - A [saved view](#saved-views) can filter by it: `energy: low & today` lists
   today's easy wins.
 

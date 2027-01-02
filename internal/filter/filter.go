@@ -427,8 +427,8 @@ func (p *parser) colonTerm(t token, name, rest string) (node, error) {
 		return originTerm{strings.ToLower(v.text)}, nil
 	case "energy":
 		e := strings.ToLower(v.text)
-		if !ok || (e != "deep" && e != "medium" && e != "low") {
-			return nil, errAt(t.pos, "Energy must be deep, medium or low")
+		if !ok || (e != "deep" && e != "medium" && e != "low" && e != "minimal") {
+			return nil, errAt(t.pos, "Energy must be deep, medium, low or minimal")
 		}
 		return energyTerm{e}, nil
 	case "request":

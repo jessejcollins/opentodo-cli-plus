@@ -45,7 +45,7 @@ type Task struct {
 	Position       float64  `json:"position"`
 	Estimate       *int     `json:"estimate_minutes"`
 	Habit          bool     `json:"habit"`
-	Energy         *string  `json:"energy"`      // deep, medium or low
+	Energy         *string  `json:"energy"`      // deep, medium, low or minimal
 	Sector         *string  `json:"sector"`      // 2026-W45, 2026-11 or 2026-Q4
 	BlockedBy      []string `json:"blocked_by"`  // ids of the tasks this one waits for
 	AssigneeID     *string  `json:"assignee_id"` // account id of the assignee
@@ -126,6 +126,9 @@ type Project struct {
 	Position float64 `json:"position"`
 	ParentID *string `json:"parent_id"` // the project this is a sub-project of
 	FlowMode string  `json:"flow_mode"` // how its tasks go: FlowArea is all that matters here
+	// OutOfAnytime keeps its tasks out of Anytime, and those of its
+	// sub-projects, which say false themselves (since OpenTodo v1.35).
+	OutOfAnytime bool `json:"out_of_anytime"`
 	// OwnerID and Role are set on projects shared with you (as the export
 	// documents); they are empty for your own.
 	OwnerID string `json:"owner_id"`

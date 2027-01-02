@@ -49,7 +49,7 @@ const Schema = `{"type":"object","additionalProperties":false,"required":["summa
 	`"deadline":{"type":"string","description":"YYYY-MM-DD or none"},` +
 	`"priority":{"type":"integer","enum":[1,2,3,4]},` +
 	`"minutes":{"type":"integer","description":"how long it takes; 0 clears it"},` +
-	`"energy":{"type":"string","enum":["deep","medium","low","none"]},` +
+	`"energy":{"type":"string","enum":["deep","medium","low","minimal","none"],"description":"minimal is less than low: only when the request names it"},` +
 	`"evening":{"type":"boolean"},` +
 	`"project":{"type":"string","description":"a listed project, or Inbox"},` +
 	`"add_labels":{"type":"array","items":{"type":"string"}},` +
@@ -283,7 +283,7 @@ func (r Request) Read(answer []byte) (Plan, error) {
 		}
 		if c.Energy != nil {
 			v := value(*c.Energy)
-			if v != "" && v != "deep" && v != "medium" && v != "low" {
+			if v != "" && v != "deep" && v != "medium" && v != "low" && v != "minimal" {
 				bad = "the energy " + v
 			}
 			out.Energy = &v

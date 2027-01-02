@@ -203,6 +203,17 @@ func (s *Server) SetTaskField(id, field string, v any) {
 	}
 }
 
+// SetProjectField changes one field of a stored project, as SetTaskField does.
+func (s *Server) SetProjectField(id, field string, v any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.projects {
+		if p["id"] == id {
+			p[field] = v
+		}
+	}
+}
+
 // SetToday changes the server's own date (YYYY-MM-DD), which completions,
 // skips and the dates ahead count from: a server on UTC is a day ahead in
 // the user's evening.
@@ -614,9 +625,9 @@ func (s *Server) taskRoute(w http.ResponseWriter, r *http.Request, id string, bo
 		}
 		if e, ok := body["energy"]; ok {
 			switch e {
-			case nil, "", "deep", "medium", "low":
+			case nil, "", "deep", "medium", "low", "minimal":
 			default:
-				fail(w, 400, "invalid_energy", "task.energy must be deep, medium or low")
+				fail(w, 400, "invalid_energy", "task.energy must be deep, medium, low or minimal")
 				return
 			}
 		}

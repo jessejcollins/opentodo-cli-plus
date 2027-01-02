@@ -6,6 +6,35 @@ import (
 	"testing"
 )
 
+// "Show in Anytime" switched off in OpenTodo keeps a project's tasks out of
+// Anytime here too, and only there.
+func TestAProjectKeptOutOfAnytime(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		home := ""
+		for id, p := range h.model().snap.Projects {
+			if p.Name == "Home" {
+				home = id
+			}
+		}
+		id, _ := h.srv.TaskByTitle("Someday idea")
+		h.srv.SetTaskField(id, "project_id", home)
+		h.key("ctrl+r", "gn")
+		if !h.listed("Someday idea") {
+			t.Fatalf("encrypted=%v: Anytime:\n%s", encrypted, h.screen())
+		}
+		h.srv.SetProjectField(home, "out_of_anytime", true)
+		h.key("ctrl+r")
+		if h.listed("Someday idea") || !strings.Contains(h.screen(), "every open task has a date or is in a project kept out of it") {
+			t.Errorf("encrypted=%v: Anytime, without Home:\n%s", encrypted, h.screen())
+		}
+		h.key("esc", "gP", "home", "enter")
+		if !h.listed("Someday idea") {
+			t.Errorf("encrypted=%v: not in its project's list:\n%s", encrypted, h.screen())
+		}
+	}
+}
+
 // g n, g o and g c open Anytime, Someday and Completed in place of the list,
 // and esc goes back.
 func TestPlaces(t *testing.T) {

@@ -7,6 +7,7 @@ func TestParseEnergyWord(t *testing.T) {
 		"~deep": "deep", "~DEEP": "deep", "~dee": "deep", "~d": "deep",
 		"~medium": "medium", "~Med": "medium", "~m;": "medium",
 		"~low": "low", "~l,": "low",
+		"~minimal": "minimal", "~Min": "minimal", "~mi": "minimal", "~minimals": "",
 		"~": "", "~,": "", "~deeper": "", "~x": "", "~eep": "", "~~d": "", "~6": "", "deep": "", "d~": "", "": "",
 	} {
 		if got := parseEnergy(word); got != want {

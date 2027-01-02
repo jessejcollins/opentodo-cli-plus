@@ -90,6 +90,12 @@ func (m Model) evalPlace(id string, tasks []api.Task) viewResult {
 	switch {
 	case id == placeAnytime:
 		res.groups, res.empty = agenda.Anytime(tasks, projects, m.meID()), "Nothing in Anytime: every open task has a date"
+		for _, p := range projects {
+			if p.OutOfAnytime {
+				res.empty += " or is in a project kept out of it"
+				break
+			}
+		}
 	case id == placeSomeday:
 		res.groups, res.empty = agenda.Someday(tasks, projects, m.meID()), "Nothing in Someday: n parks a task here"
 	case id == placeCompleted:
