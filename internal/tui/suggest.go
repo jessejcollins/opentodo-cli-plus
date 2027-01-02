@@ -165,7 +165,7 @@ func energySuggestions(typed string) []suggestion {
 	return out
 }
 
-var energyHelp = map[string]string{"deep": "needs focus", "medium": "some focus", "low": "easy, for tired moments"}
+var energyHelp = map[string]string{"deep": "needs focus", "medium": "some focus", "low": "easy, for tired moments", "minimal": "for days when little else works"}
 
 // complete reports whether the word already says what s would write, so
 // enter adds the task rather than putting s in the line.

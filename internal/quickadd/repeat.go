@@ -139,6 +139,26 @@ func (p *ruleReader) number(i int) int {
 
 var intervalUnits = []string{"day", "week", "month", "year"}
 
+// nthUnit reads the token k after the next one and the one that follows as "2nd
+// week", and returns the 2 and the "week". It returns 0 for anything else, also
+// for "1st week", which OpenTodo doesn't count as one.
+func (p *ruleReader) nthUnit(k int) (n int, unit string) {
+	m, unit := ordinalRe.FindStringSubmatch(p.at(k)), strings.TrimSuffix(p.at(k+1), "s")
+	if m == nil || p.toks[p.i+k].sep || !slices.Contains(intervalUnits, unit) {
+		return 0, ""
+	}
+	if n, _ = strconv.Atoi(m[1]); n < 2 {
+		return 0, ""
+	}
+	return n, unit
+}
+
+// ofTheMonth reports whether the token k after the next one starts "of the
+// month".
+func (p *ruleReader) ofTheMonth(k int) bool {
+	return p.at(k) == "of" && p.at(k+1) == "the" && p.at(k+2) == "month"
+}
+
 // pattern reads what comes between "every" and the rule's ending. interval is
 // true for a plain "N days", "N weeks" and so on.
 func (p *ruleReader) pattern() (r repeat, interval, ok bool) {
@@ -147,6 +167,9 @@ func (p *ruleReader) pattern() (r repeat, interval, ok bool) {
 		return repeat{"every year", func(t time.Time) bool { return t.Format("01-02") == d[5:] }, true}, true, true
 	}
 	n := p.number(p.i)
+	if nth, _ := p.nthUnit(0); !p.ofTheMonth(2) { // "every 2nd week" is every 2 weeks
+		n = max(n, nth)
+	}
 	if n > 0 {
 		p.i++
 	}
@@ -320,13 +343,18 @@ func (p *ruleReader) monthly() (repeat, bool) {
 		if _, isWeekday := weekdayNamed(p.at(skip + 1)); d < 1 || d > 31 || isWeekday || p.at(skip+1) == "weekday" {
 			break // "1st, 3rd tuesday"
 		}
+		if _, unit := p.nthUnit(skip); unit != "" && (unit != "day" || !p.ofTheMonth(skip+2)) {
+			return repeat{}, false // "2nd week of the month", "2nd and 4th week"
+		}
 		p.i += skip + 1
 		days = append(days, d)
 	}
 	if len(days) == 0 {
 		return repeat{}, false
 	}
-	p.take("of", "the", "month")
+	if !p.take("day", "of", "the", "month") {
+		p.take("of", "the", "month")
+	}
 	slices.Sort(days)
 	days = slices.Compact(days)
 	names := make([]string, len(days))

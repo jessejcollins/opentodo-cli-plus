@@ -92,6 +92,43 @@ func TestEnergyFromQuickAddAndInAView(t *testing.T) {
 	}
 }
 
+// The level below Low, which OpenTodo lets people name themselves, is shown,
+// set, cleared and filtered by like the others.
+func TestMinimalEnergy(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		h := newHarness(t, encrypted)
+		id, _ := h.srv.TaskByTitle("Buy milk")
+		h.srv.SetTaskField(id, "energy", "minimal")
+		h.srv.AddView("Hard days", "energy: minimal", nil)
+		h.key("ctrl+r")
+		if row := h.rowOf("Buy milk"); !strings.Contains(row, "↯ minimal") {
+			t.Errorf("encrypted=%v: the row: %q", encrypted, row)
+		}
+		h.selectTask("Buy milk")
+		h.key("Y")
+		if s := h.screen(); !strings.Contains(s, "✓  i  Minimal") {
+			t.Errorf("encrypted=%v: the picker:\n%s", encrypted, s)
+		}
+		h.key("n")
+		if got := h.serverTask("Buy milk")["energy"]; got != nil {
+			t.Errorf("encrypted=%v: cleared: %v", encrypted, got)
+		}
+		h.key("ctrl+z")
+		if got := h.serverTask("Buy milk")["energy"]; got != "minimal" {
+			t.Errorf("encrypted=%v: undone: %v", encrypted, got)
+		}
+		h.selectTask("Pay rent")
+		h.key("Y", "i")
+		if got := h.serverTask("Pay rent")["energy"]; got != "minimal" {
+			t.Errorf("encrypted=%v: set: %v", encrypted, got)
+		}
+		h.key("gv", "hard", "enter")
+		if !h.model().viewOn || !h.listed("Buy milk") || !h.listed("Pay rent") || h.listed("Standup notes") {
+			t.Errorf("encrypted=%v: energy: minimal lists:\n%s", encrypted, h.screen())
+		}
+	}
+}
+
 // Deep energy is the red of P1 in every theme.
 func TestDeepEnergyIsTheRedOfP1(t *testing.T) {
 	defer applyTheme(theme)

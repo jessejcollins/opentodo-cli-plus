@@ -15,7 +15,10 @@ import (
 )
 
 // Energy: Y (or ~) sets how much energy a task asks for, as OpenTodo's Energy
-// levels do: deep, medium, low or none.
+// levels do: deep, medium, low, minimal or none. Minimal is the level below
+// Low that OpenTodo lets you name yourself (since v1.34). The name is in your
+// settings there, encrypted, so otclip calls it minimal, as OpenTodo's filters
+// do.
 
 // energyLevels is the choices of the picker, in its order. key picks one
 // without moving to it.
@@ -23,16 +26,17 @@ var energyLevels = []struct{ value, name, key string }{
 	{"deep", "Deep", "d"},
 	{"medium", "Medium", "m"},
 	{"low", "Low", "l"},
+	{"minimal", "Minimal", "i"}, // m and n are taken
 	{"", "None", "n"},
 }
 
-// energyOf is the energy t asks for: deep, medium, low or "".
+// energyOf is the energy t asks for: deep, medium, low, minimal or "".
 func energyOf(t api.Task) string {
 	if t.Energy == nil {
 		return ""
 	}
 	switch e := strings.ToLower(*t.Energy); e {
-	case "deep", "medium", "low":
+	case "deep", "medium", "low", "minimal":
 		return e
 	}
 	return ""
@@ -44,13 +48,15 @@ func energyMark(level string) string {
 }
 
 // energyColor is the color of a level: red for deep, as P1 has, yellow for
-// medium, green for low.
+// medium, green for low, and dim for minimal.
 func energyColor(level string) color.Color {
 	switch level {
 	case "deep":
 		return cRed
 	case "medium":
 		return cYellow
+	case "minimal":
+		return cDim
 	}
 	return cGreen
 }

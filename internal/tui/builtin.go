@@ -35,6 +35,7 @@ var builtInViews = []builtInView{
 	{id: "deep", name: "Energy: deep", query: "energy: deep & !subtask"},
 	{id: "medium", name: "Energy: medium", query: "energy: medium & !subtask"},
 	{id: "low", name: "Energy: low", query: "energy: low & !subtask"},
+	{id: "minimal", name: "Energy: minimal", query: "energy: minimal & !subtask"},
 	{id: "noenergy", name: "No energy", query: "no energy & !subtask"},
 	{id: "nodate", name: "No due date", query: "no date & !subtask", byProject: true},
 	// OpenTodo's filter language has no word for it.

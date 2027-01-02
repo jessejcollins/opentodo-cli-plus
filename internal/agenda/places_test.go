@@ -71,6 +71,41 @@ func TestAnytimeSubtasksFollowTheirParent(t *testing.T) {
 	}
 }
 
+// A project kept out of Anytime takes its sub-projects along. Nothing else
+// leaves its tasks out.
+func TestAnytimeLeavesOutKeptProjects(t *testing.T) {
+	projects := map[string]api.Project{
+		"shop":  {ID: "shop", Name: "Shopping", OutOfAnytime: true},
+		"food":  {ID: "food", Name: "Groceries", ParentID: ptr("shop")},
+		"fruit": {ID: "fruit", Name: "Fruit", ParentID: ptr("food")},
+		"home":  {ID: "home", Name: "Home"},
+		"attic": {ID: "attic", Name: "Attic", ParentID: ptr("home"), OutOfAnytime: true},
+		"lost":  {ID: "lost", Name: "Lost", ParentID: ptr("gone")},
+		"loop":  {ID: "loop", Name: "Loop", ParentID: ptr("loop")},
+	}
+	var tasks []api.Task
+	for id := range projects {
+		tasks = append(tasks, task("in-"+id, "", func(t *api.Task) { t.ProjectID = ptr(id) }),
+			task("parked-"+id, "", func(t *api.Task) { t.ProjectID, t.Start = ptr(id), ptr("someday") }))
+	}
+	tasks = append(tasks, task("inbox", "", nil), task("unknown", "", func(t *api.Task) { t.ProjectID = ptr("gone") }))
+	var got []string
+	for _, g := range Anytime(tasks, projects, "me") {
+		got = append(got, ids(g)...)
+	}
+	slices.Sort(got)
+	if want := []string{"in-home", "in-loop", "in-lost", "inbox", "unknown"}; !slices.Equal(got, want) {
+		t.Errorf("anytime = %v, want %v", got, want)
+	}
+	n := 0
+	for _, g := range Someday(tasks, projects, "me") {
+		n += len(g.Tasks)
+	}
+	if n != len(projects) {
+		t.Errorf("someday lists %d, want all %d", n, len(projects))
+	}
+}
+
 func TestCompletedByDay(t *testing.T) {
 	today := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
 	at := func(d time.Time) func(*api.Task) {

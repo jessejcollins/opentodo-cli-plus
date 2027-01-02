@@ -48,6 +48,7 @@ func TestBuiltInViews(t *testing.T) {
 		set("Book a hotel", "energy", "deep") // a subtask: listed in none
 		set("Dentist appointment", "energy", "medium")
 		set("Buy milk", "energy", "low")
+		set("Renew passport", "energy", "minimal")
 		under("Someday idea", "Weekly review")
 		set("Weekly review", "reopen_subtasks", true)
 		under("Book flights", "Water the plants")
@@ -73,7 +74,8 @@ func TestBuiltInViews(t *testing.T) {
 			"Energy: deep":             {"Email Sam about the offsite"},
 			"Energy: medium":           {"Dentist appointment"},
 			"Energy: low":              {"Buy milk"},
-			"No energy": {"Learn the cello", "Pay rent", "Plan the trip", "Renew passport", "Standup notes", "Water the plants",
+			"Energy: minimal":          {"Renew passport"},
+			"No energy": {"Learn the cello", "Pay rent", "Plan the trip", "Standup notes", "Water the plants",
 				"Weekly review"},
 			"No due date": {"Learn the cello"},
 			"No estimate": {"Dentist appointment", "Email Sam about the offsite", "Learn the cello", "Pay rent", "Plan the trip",

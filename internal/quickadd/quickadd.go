@@ -10,7 +10,8 @@
 //	                      ignored, an exact name or else a unique prefix;
 //	                      #Parent/Child names a sub-project
 //	  - @label            a label (created when it does not exist)
-//	  - ~deep ~medium ~low the energy the task asks for, or any start of it (~d)
+//	  - ~deep ~medium ~low ~minimal  the energy the task asks for, or any start
+//	    of it (~d)
 //	  - +30 +30m +2h +1h30 45min 2h   an estimate (+3d and +2w are dates)
 //	  - every …           a repeat rule. A time right after it is the due time, and
 //	                      without a date the task is due on the rule's first one.

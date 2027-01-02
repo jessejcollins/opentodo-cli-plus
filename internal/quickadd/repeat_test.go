@@ -72,10 +72,27 @@ func TestParseRuleAndTime(t *testing.T) { // now is Saturday, Dec 5, 10:00
 		"Class every last day of the month 8am":     "Class | every last day | 2026-12-31 08:00",
 		"Class every last friday 8am":               "Class | every last friday | 2026-12-25 08:00",
 		"Class every 31st 8am":                      "Class | every 31st | 2026-12-31 08:00",
+		// A number before a unit is an interval, and before "of the month" a day.
+		"Class every 2nd week":                      "Class | every 2 weeks | 2026-12-05",
+		"Class every 3rd day 8am":                   "Class | every 3 days | 2026-12-06 08:00",
+		"Class every 2nd months":                    "Class | every 2 months | 2026-12-05",
+		"Class every 10th year":                     "Class | every 10 years | 2026-12-05",
+		"Class every 2nd week on monday 8am":        "Class | every 2 weeks on monday | 2026-12-07 08:00",
+		"Class every 2nd month on the first sunday": "Class | every 2 months on the 1st sunday | 2026-12-06",
+		"Class every 2nd week after completion":     "Class | every 2 weeks after completion | 2026-12-05",
+		"Class every 2nd week for 3 times":          "Class | every 2 weeks for 3 times | 2026-12-05",
+		"Class every 2nd week until 12/31":          "Class | every 2 weeks until 2026-12-31 | 2026-12-05",
+		"Class every 2nd day of the month 8am":      "Class | every 2nd | 2027-01-02 08:00",
+		"Class every 1st day of the month":          "Class | every 1st | 2027-01-01",
+		"Class every 2nd and 4th day of the month":  "Class | every 2nd, 4th | 2027-01-02",
+		"Class every 2nd":                           "Class | every 2nd | 2027-01-02",
+		"Class every 2nd, week plan":                "Class week plan | every 2nd | 2027-01-02",
 		// No rule of OpenTodo's: the server says so.
-		"Class every 2 mondays 8am":    "Class | every 2 mondays 8am | ",
-		"Class every 5th friday 8am":   "Class | every 5th friday 8am | ",
-		"Class every full moon 8am p1": "Class | every full moon 8am p1 | ",
+		"Class every 2nd week of the month": "Class | every 2nd week of the month | ",
+		"Class every 2nd and 4th week":      "Class | every 2nd and 4th week | ",
+		"Class every 2 mondays 8am":         "Class | every 2 mondays 8am | ",
+		"Class every 5th friday 8am":        "Class | every 5th friday 8am | ",
+		"Class every full moon 8am p1":      "Class | every full moon 8am p1 | ",
 	} {
 		if got := show(Parse(in, now, projects, labels)); got != want {
 			t.Errorf("Parse(%q)\n got %q\nwant %q", in, got, want)

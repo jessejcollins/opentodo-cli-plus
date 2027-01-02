@@ -100,7 +100,7 @@ func TestSuggestLabels(t *testing.T) {
 func TestSuggestEnergy(t *testing.T) {
 	h := newHarness(t, false)
 	h.key("q", "Write the report ~")
-	if got := strings.Join(h.suggested(), " "); got != "~deep ~medium ~low" {
+	if got := strings.Join(h.suggested(), " "); got != "~deep ~medium ~low ~minimal" {
 		t.Errorf("~ suggests %q", got)
 	}
 	h.key("ctrl+n", "ctrl+n", "up", "tab")

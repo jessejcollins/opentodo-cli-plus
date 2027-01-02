@@ -43,7 +43,7 @@ func planned(t api.Task) bool {
 // Anytime is OpenTodo's Anytime: the open tasks that aren't planned, for
 // whenever there is time, grouped by project. A subtask is left out while an
 // open task above it is planned, or waits for another open task: it is found
-// under that task.
+// under that task. So are the tasks of a project kept out of Anytime.
 func Anytime(tasks []api.Task, projects map[string]api.Project, meID string) []Group {
 	byID := make(map[string]api.Task, len(tasks))
 	for _, t := range tasks {
@@ -72,11 +72,24 @@ func Anytime(tasks []api.Task, projects map[string]api.Project, meID string) []G
 	}
 	var in []api.Task
 	for _, t := range tasks {
-		if isOpen(t) && !planned(t) && !othersTask(t, meID) && !held(t) {
+		if isOpen(t) && !planned(t) && !othersTask(t, meID) && !outOfAnytime(t, projects) && !held(t) {
 			in = append(in, t)
 		}
 	}
 	return ByProject(in, projects, AnytimeKey)
+}
+
+// outOfAnytime reports whether t is in a project kept out of Anytime, or in a
+// sub-project of one.
+func outOfAnytime(t api.Task, projects map[string]api.Project) bool {
+	seen := map[string]bool{}
+	for id := ptrText(t.ProjectID); id != "" && !seen[id]; id = ptrText(projects[id].ParentID) {
+		if projects[id].OutOfAnytime {
+			return true
+		}
+		seen[id] = true
+	}
+	return false
 }
 
 // Someday is the open tasks parked in Someday, grouped by project.
