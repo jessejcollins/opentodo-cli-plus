@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,8 +24,11 @@ import (
 // work out the rules itself. That is also where an overdue task catches up:
 // its next date, or when that is already past, the first one after today, so
 // a daily task one day late repeats today, and one two days late tomorrow.
-// otclip asks for the selected task, and for each task t or T moves that it
-// doesn't know about yet.
+//
+// Nobody should wait for that answer, so otclip asks ahead: for the selected
+// task, and after each load for every other one the keys need it for. A key
+// pressed before the answer is in shows its change at once all the same, and
+// only saving it waits (see actThenAsk).
 
 // nextRepeat is what OpenTodo said of a series' next date.
 type nextRepeat struct {
@@ -51,9 +55,11 @@ func (m Model) needsDatesAhead(t api.Task) bool {
 }
 
 // repeatKey is what the answer about t holds for: its id, date and rule,
-// and today. A change to any of them asks again.
+// and today, here and in UTC, which an older server goes by (see tooFar). A
+// change to any of them asks again.
 func (m Model) repeatKey(t api.Task) string {
-	return t.ID + " " + t.Due.Date + " " + *t.Recurrence + " " + m.today().Format(time.DateOnly)
+	now := m.today()
+	return t.ID + " " + t.Due.Date + " " + *t.Recurrence + " " + now.Format(time.DateOnly) + " " + now.UTC().Format(time.DateOnly)
 }
 
 // repeatRefusal says why t or T may not move t to day (today or tomorrow),
@@ -127,26 +133,72 @@ func (m *Model) askDatesAhead(ts []api.Task, then func(m *Model) tea.Cmd) tea.Cm
 	}
 	c := m.st.API
 	return func() tea.Msg {
-		got := make(map[string]nextRepeat, len(ts))
+		answers := make([]nextRepeat, len(ts))
+		var wg sync.WaitGroup
+		turn := make(chan struct{}, aheadAtOnce)
 		for i, t := range ts {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			dates, err := c.DatesAhead(ctx, t.ID, from, to)
-			cancel()
-			if err != nil {
-				got[keys[i]] = nextRepeat{failed: true}
-				continue
-			}
-			r := nextRepeat{}
-			for _, d := range dates {
-				if d.State == "projected" && d.Date > t.Due.Date {
-					r.next = d.Date
-					break
-				}
-			}
-			got[keys[i]] = r
+			turn <- struct{}{}
+			wg.Go(func() {
+				answers[i] = askNextRepeat(c, t, from, to)
+				<-turn
+			})
+		}
+		wg.Wait()
+		got := make(map[string]nextRepeat, len(ts))
+		for i, k := range keys {
+			got[k] = answers[i]
 		}
 		return datesAheadMsg{got: got, then: then}
 	}
+}
+
+// askNextRepeat asks OpenTodo for t's next date from from to to.
+func askNextRepeat(c *api.Client, t api.Task, from, to string) nextRepeat {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dates, err := c.DatesAhead(ctx, t.ID, from, to)
+	if err != nil {
+		return nextRepeat{failed: true}
+	}
+	for _, d := range dates {
+		if d.State == "projected" && d.Date > t.Due.Date {
+			return nextRepeat{next: d.Date}
+		}
+	}
+	return nextRepeat{}
+}
+
+// aheadAtOnce is how many series otclip asks about at the same time.
+const aheadAtOnce = 4
+
+// askAhead asks about the series nobody pressed a key on yet, those on the
+// list shown first. Each answer asks for the next one, until all are known.
+// When several fail, the rest waits for the next refresh.
+func (m *Model) askAhead() tea.Cmd {
+	failed := 0
+	for _, r := range m.datesAhead {
+		if r.failed {
+			failed++
+		}
+	}
+	if m.snap == nil || failed >= aheadAtOnce {
+		return nil
+	}
+	var cmds []tea.Cmd
+	ask := func(t api.Task) {
+		if len(m.datesAsked) < aheadAtOnce {
+			cmds = append(cmds, m.askDatesAhead(m.unknownRepeats([]api.Task{t}, false), nil))
+		}
+	}
+	for _, l := range m.lines {
+		if l.kind == lineTask {
+			ask(l.task)
+		}
+	}
+	for _, t := range m.snap.Tasks {
+		ask(t)
+	}
+	return tea.Batch(cmds...)
 }
 
 // askSelectedRepeat asks about the selected task, for the bar.
@@ -168,10 +220,11 @@ func (m *Model) gotDatesAhead(msg datesAheadMsg) tea.Cmd {
 		m.datesAhead[k] = r
 		delete(m.datesAsked, k)
 	}
+	var cmd tea.Cmd
 	if msg.then != nil {
-		return msg.then(m)
+		cmd = msg.then(m)
 	}
-	return nil
+	return tea.Batch(cmd, m.askAhead())
 }
 
 // forgetFailedRepeats lets a refresh ask again what failed, and drops what
@@ -192,13 +245,47 @@ func (m *Model) forgetFailedRepeats() {
 	}
 }
 
-// moveByKey is t and T: ts move to day, but for those a repeat brings there
-// anyway (see repeatRefusal). What otclip doesn't know yet is asked first.
-func (m *Model) moveByKey(ts []api.Task, day string) tea.Cmd {
-	if ask := m.unknownRepeats(ts, true); len(ask) > 0 {
-		return m.askDatesAhead(ask, func(m *Model) tea.Cmd { return m.moveByKey(ts, day) })
+// actThenAsk makes the change act to t, whose next date isn't known yet. Its
+// row shows the change and the selection moves on right away, while OpenTodo
+// is asked. Once the answer is in the change is saved, unless hold finds a
+// reason in it not to: then the row is as it was, nothing is saved, and hold's
+// command runs instead.
+func (m *Model) actThenAsk(t api.Task, act func(m *Model) tea.Cmd, hold func(m *Model) (cmd tea.Cmd, held bool)) tea.Cmd {
+	before := m.actions
+	save := act(m)
+	if m.actions == before {
+		return save // it only had something to say
 	}
-	return m.moveAllUnless(ts, agenda.When{Date: day}, func(t api.Task) string { return m.repeatRefusal(t, day) })
+	action := m.actions
+	return m.askDatesAhead([]api.Task{t}, func(m *Model) tea.Cmd {
+		if cmd, held := hold(m); held {
+			m.drop(action)
+			return cmd
+		}
+		return save
+	})
+}
+
+// moveByKey is t and T: ts move to day, but for those a repeat brings there
+// anyway (see repeatRefusal). Several tasks at once are one change, so what
+// otclip doesn't know yet of them is asked first.
+func (m *Model) moveByKey(ts []api.Task, day string) tea.Cmd {
+	move := func(m *Model) tea.Cmd {
+		return m.moveAllUnless(ts, agenda.When{Date: day}, func(t api.Task) string { return m.repeatRefusal(t, day) })
+	}
+	switch ask := m.unknownRepeats(ts, true); {
+	case len(ask) == 0:
+		return move(m)
+	case len(ts) > 1:
+		return m.askDatesAhead(ask, move)
+	}
+	return m.actThenAsk(ts[0], move, func(m *Model) (tea.Cmd, bool) {
+		why := m.repeatRefusal(ts[0], day)
+		if why == "" {
+			return nil, false
+		}
+		return m.flash(why, true), true
+	})
 }
 
 // A day too far, for now. OpenTodo counts "today" for a completion or a skip
@@ -247,17 +334,47 @@ func (m *Model) completeByKey(ts []api.Task) tea.Cmd { return m.confirmTooFar(ts
 func (m *Model) skipByKey(ts []api.Task) tea.Cmd     { return m.confirmTooFar(ts, false) }
 
 func (m *Model) confirmTooFar(ts []api.Task, completing bool) tea.Cmd {
+	act := func(m *Model) tea.Cmd { return m.completeOrSkip(ts, completing) }
+	if m.mode != modeNormal { // the Focus screen doesn't ask
+		return act(m)
+	}
+	hold := func(m *Model) (tea.Cmd, bool) { return m.askTooFar(ts, completing) }
 	daily := slices.DeleteFunc(slices.Clone(ts), func(t api.Task) bool { return !m.catchesUpDaily(t) })
-	if ask := m.unknownRepeats(daily, true); len(ask) > 0 {
-		return m.askDatesAhead(ask, func(m *Model) tea.Cmd { return m.confirmTooFar(ts, completing) })
+	ask := m.unknownRepeats(daily, true)
+	if len(ask) > 0 && len(ts) == 1 {
+		return m.actThenAsk(ts[0], act, hold)
 	}
-	if m.mode == modeNormal && slices.ContainsFunc(ts, func(t api.Task) bool { _, _, far := m.tooFar(t); return far }) {
-		m.setTargets(ts)
-		m.farCompleting = completing
-		m.mode = modeConfirmTooFar
-		return nil
+	then := func(m *Model) tea.Cmd {
+		if cmd, held := hold(m); held {
+			return cmd
+		}
+		return act(m)
 	}
-	return m.completeOrSkip(ts, completing)
+	if len(ask) > 0 {
+		return m.askDatesAhead(ask, then)
+	}
+	return then(m)
+}
+
+// askTooFar asks whether to complete or skip ts anyway when one of them would
+// land a day too far, and reports whether one would. When something else has
+// come on the screen meanwhile, it says instead that they were left alone.
+func (m *Model) askTooFar(ts []api.Task, completing bool) (tea.Cmd, bool) {
+	i := slices.IndexFunc(ts, func(t api.Task) bool { _, _, far := m.tooFar(t); return far })
+	if i < 0 {
+		return nil, false
+	}
+	if m.mode != modeNormal {
+		what := "Not skipped: "
+		if completing {
+			what = "Not completed: "
+		}
+		return m.flash(what+quote(ts[i])+" would land a day too far", true), true
+	}
+	m.setTargets(ts)
+	m.farCompleting = completing
+	m.mode = modeConfirmTooFar
+	return nil, true
 }
 
 // completeOrSkip completes or skips ts, without asking.

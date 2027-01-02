@@ -109,6 +109,21 @@ func (m *Model) markSaved(action int) (any bool) {
 	return any
 }
 
+// drop takes back the change action, which won't be saved after all: its rows
+// are as they were.
+func (m *Model) drop(action int) {
+	for id, p := range m.pending {
+		if p.action == action {
+			if p.saved != nil {
+				close(p.saved)
+			}
+			delete(m.pending, id)
+		}
+	}
+	m.inflight--
+	m.rebuild()
+}
+
 // effectDoneMsg says that the effect of some row has been seen.
 type effectDoneMsg struct{}
 

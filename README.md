@@ -783,9 +783,13 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   when you complete or skip it: it goes to its next date, or, when that has
   already passed, to the first one after today. So a daily task one day late
   repeats today and `T` isn't offered; two or more days late, it repeats
-  tomorrow and `T` is. otclip asks OpenTodo when the task repeats next. An
-  overdue task can always go to tomorrow with `t`, and `s` moves any task to
-  any day.
+  tomorrow and `T` is. An overdue task can always go to tomorrow with `t`,
+  and `s` moves any task to any day.
+
+  OpenTodo says when a task repeats next, and otclip asks ahead of time, so
+  the keys don't wait for it. If you press `t` or `T` before the answer is
+  in, the task is marked as moved right away, and the mark comes off again,
+  with the reason, when it repeats on that day anyway.
 - `K` skips this occurrence. Skips don't count toward "for N times".
 - With an OpenTodo server older than v1.27, `c` and `K` ask before they move
   an overdue task that repeats every day to a day later than it should. Those

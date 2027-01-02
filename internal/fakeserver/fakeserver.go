@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/api"
@@ -67,6 +68,16 @@ type Server struct {
 	// BeforePull, when set, runs before each page of a sync that pulls, for a
 	// server that takes its time.
 	BeforePull func()
+	// answering counts the requests being answered, and answered is when the
+	// last one was done; see Busy.
+	answering atomic.Int32
+	answered  atomic.Int64
+}
+
+// Busy reports whether a request is being answered, or was a moment ago: what
+// asked may go on with another one.
+func (s *Server) Busy() bool {
+	return s.answering.Load() > 0 || time.Since(time.UnixMilli(s.answered.Load())) < 50*time.Millisecond
 }
 
 // FailWrites makes the next n changes fail with 503, as a server that is
@@ -394,6 +405,11 @@ func fail(w http.ResponseWriter, code int, c, msg string) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	s.answering.Add(1)
+	defer func() {
+		s.answered.Store(time.Now().UnixMilli())
+		s.answering.Add(-1)
+	}()
 	if r.Header.Get("Authorization") != "Bearer "+Token {
 		fail(w, 401, "unauthorized", "")
 		return

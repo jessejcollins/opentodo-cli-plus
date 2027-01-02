@@ -623,6 +623,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if gone := m.timerTaskGone(); gone != nil {
 			cmd = tea.Batch(cmd, gone)
 		}
+		cmd = tea.Batch(cmd, m.askAhead())
 		if m.reloadQueued {
 			return m, tea.Batch(cmd, m.load())
 		}
