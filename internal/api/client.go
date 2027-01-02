@@ -38,10 +38,15 @@ func New(serverURL, token, userAgent string) (*Client, error) {
 	p = strings.TrimSuffix(p, "/api/v1")
 	u.Path = p + "/api/v1"
 	u.RawQuery, u.Fragment = "", ""
+	// A load sends six requests at once, and over HTTP/1.1 each takes a
+	// connection. Go keeps only two of them open by default, so every load
+	// would set up the others again.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = 8
 	return &Client{
 		base:      u.String(),
 		token:     token,
-		http:      &http.Client{Timeout: 20 * time.Second, CheckRedirect: keepHTTPS},
+		http:      &http.Client{Timeout: 20 * time.Second, CheckRedirect: keepHTTPS, Transport: transport},
 		userAgent: userAgent,
 	}, nil
 }

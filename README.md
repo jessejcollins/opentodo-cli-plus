@@ -559,9 +559,10 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 moves on to the next one, so `c c c` completes three tasks in a row. A task
 that moves out of its section (from Overdue to today, into today's focus or
 This Evening, or back out) leaves the selection where it was, on the next
-task. Once the server confirms, the list refreshes. If something goes wrong, the error shows in red at the bottom and
-the task is left as it was. An undo that fails stays on the list, so
-`ctrl+z` can try it again.
+task. Each task leaves the list a moment after its own key, once the server
+has confirmed it, however many more you change meanwhile. If something goes
+wrong, the error shows in red at the bottom and the task is left as it was. An
+undo that fails stays on the list, so `ctrl+z` can try it again.
 
 **Redo** makes the change you just undid again, for every kind of change
 `ctrl+z` can undo. Making a new change leaves nothing to redo.
@@ -782,9 +783,13 @@ repeating task's row shows `↻` and its rule, such as `↻ every weekday`.
   when you complete or skip it: it goes to its next date, or, when that has
   already passed, to the first one after today. So a daily task one day late
   repeats today and `T` isn't offered; two or more days late, it repeats
-  tomorrow and `T` is. otclip asks OpenTodo when the task repeats next. An
-  overdue task can always go to tomorrow with `t`, and `s` moves any task to
-  any day.
+  tomorrow and `T` is. An overdue task can always go to tomorrow with `t`,
+  and `s` moves any task to any day.
+
+  OpenTodo says when a task repeats next, and otclip asks ahead of time, so
+  the keys don't wait for it. If you press `t` or `T` before the answer is
+  in, the task is marked as moved right away, and the mark comes off again,
+  with the reason, when it repeats on that day anyway.
 - `K` skips this occurrence. Skips don't count toward "for N times".
 - With an OpenTodo server older than v1.27, `c` and `K` ask before they move
   an overdue task that repeats every day to a day later than it should. Those

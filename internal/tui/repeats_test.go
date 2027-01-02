@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // t and T don't move a repeating task to the day it repeats on anyway, and
@@ -227,5 +229,189 @@ func TestTooFar(t *testing.T) {
 		if dueDate(h.serverTask("Pay rent")) == "" || h.serverTask("Pay rent")["completed_at"] != nil {
 			t.Errorf("encrypted=%v: Pay rent was completed", encrypted)
 		}
+	}
+}
+
+// K and then t at once, before OpenTodo has said when either task repeats
+// next: each key shows right away and the selection moves on. Only saving
+// waits for the answer, and when it rules the change out nothing is saved.
+func TestKeysDontWaitForTheNextDate(t *testing.T) {
+	setup := func(encrypted bool) (h *harness, unknown func(), due func(title string) string) {
+		h = newHarness(t, encrypted) // today is Wednesday, Dec 2
+		for title, date := range map[string]string{"Standup notes": "2026-12-01", "Water the plants": "2026-12-01"} {
+			id, _ := h.srv.TaskByTitle(title)
+			h.srv.SetTaskField(id, "due", map[string]any{"date": date})
+		}
+		h.key("ctrl+r")
+		unknown = func() {
+			clear(h.model().datesAhead)
+			clear(h.model().datesAsked)
+		}
+		return h, unknown, func(title string) string { return dueDate(h.serverTask(title)) }
+	}
+	label := func(m Model, title string) string {
+		for id, p := range m.pending {
+			if m.byID[id].Title == title {
+				return p.label
+			}
+		}
+		return ""
+	}
+	idle := func(h *harness, when string) {
+		t.Helper()
+		if m := h.model(); m.inflight != 0 || len(m.pending) != 0 || len(m.datesAsked) != 0 {
+			t.Errorf("%s: %d on their way, pending %v, asked %v", when, m.inflight, m.pending, m.datesAsked)
+		}
+	}
+
+	for _, encrypted := range []bool{false, true} {
+		// Both are marked, and both are saved.
+		h, unknown, due := setup(encrypted)
+		unknown()
+		h.selectTask("Water the plants")
+		k := h.press("K")
+		if got := label(h.model(), "Water the plants"); got != "↷ next" || h.selectedTitle() == "Water the plants" {
+			t.Errorf("encrypted=%v: after K: %q, on %q", encrypted, got, h.selectedTitle())
+		}
+		h.selectTask("Standup notes")
+		tt := h.press("t")
+		if got := label(h.model(), "Standup notes"); got != "Tomorrow" || h.selectedTitle() == "Standup notes" {
+			t.Errorf("encrypted=%v: after t: %q, on %q", encrypted, got, h.selectedTitle())
+		}
+		h.drain(tea.Batch(tt, k))
+		if a, b := due("Water the plants"), due("Standup notes"); a != "2026-12-02" || b != "2026-12-03" {
+			t.Errorf("encrypted=%v: K put it on %s, t on %s", encrypted, a, b)
+		}
+		idle(h, "K and t")
+		h.key("ctrl+z", "ctrl+z")
+		if a, b := due("Water the plants"), due("Standup notes"); a != "2026-12-01" || b != "2026-12-01" {
+			t.Errorf("encrypted=%v: undone: %s, %s", encrypted, a, b)
+		}
+
+		// T, when it repeats today anyway: the mark comes off and it stays.
+		undos := len(h.model().undo)
+		unknown()
+		h.selectTask("Standup notes")
+		cmd := h.press("T")
+		if label(h.model(), "Standup notes") == "" {
+			t.Errorf("encrypted=%v: T isn't shown", encrypted)
+		}
+		h.drain(cmd)
+		if s := h.screen(); due("Standup notes") != "2026-12-01" || !strings.Contains(s, "“Standup notes” repeats today anyway") || len(h.model().undo) != undos {
+			t.Errorf("encrypted=%v: T: due %s:\n%s", encrypted, due("Standup notes"), s)
+		}
+		idle(h, "T refused")
+
+		// A server a day ahead: K and c are marked, then ask, and y does it.
+		h.srv.SetToday("2026-12-03")
+		for _, key := range []string{"K", "c"} {
+			h.srv.SetTaskField(h.serverTask("Water the plants")["id"].(string), "due", map[string]any{"date": "2026-12-01"})
+			h.key("ctrl+r")
+			unknown()
+			h.selectTask("Water the plants")
+			cmd = h.press(key)
+			if label(h.model(), "Water the plants") == "" || h.model().mode != modeNormal {
+				t.Errorf("encrypted=%v: %s isn't shown", encrypted, key)
+			}
+			h.drain(cmd)
+			if h.model().mode != modeConfirmTooFar || due("Water the plants") != "2026-12-01" || !strings.Contains(h.screen(), "moves it to Friday, not today") {
+				t.Errorf("encrypted=%v: %s didn't ask, due %s:\n%s", encrypted, key, due("Water the plants"), h.screen())
+			}
+			idle(h, key+" asks")
+			h.key("y")
+			if got := due("Water the plants"); got != "2026-12-04" {
+				t.Errorf("encrypted=%v: %s, y: due %s", encrypted, key, got)
+			}
+		}
+
+		// It can't ask while something is being typed: it is left alone.
+		h.srv.SetTaskField(h.serverTask("Water the plants")["id"].(string), "due", map[string]any{"date": "2026-12-01"})
+		h.key("ctrl+r")
+		unknown()
+		h.selectTask("Water the plants")
+		cmd = h.press("K")
+		h.press("a")
+		typing := h.model().mode
+		h.drain(cmd)
+		if m := h.model(); m.mode != typing || typing == modeNormal || due("Water the plants") != "2026-12-01" || m.status != "Not skipped: “Water the plants” would land a day too far" {
+			t.Errorf("encrypted=%v: K, then a: mode %d, due %s, %q", encrypted, m.mode, due("Water the plants"), m.status)
+		}
+		idle(h, "K, then a")
+	}
+}
+
+// After a load, otclip asks when every series due today or overdue repeats
+// next, a few at a time and each one once, so that no key has to.
+func TestAsksAhead(t *testing.T) {
+	h := newHarness(t, true)
+	for i, title := range []string{"Buy milk", "Pay rent", "Read chapter 3", "Email Sam about the offsite"} {
+		id, _ := h.srv.TaskByTitle(title)
+		h.srv.SetTaskField(id, "recurrence", []string{"every day", "every week"}[i%2])
+		h.srv.SetTaskField(id, "due", map[string]any{"date": "2026-12-01"})
+	}
+	h.key("ctrl+r", "tab") // whatever list is shown
+	m := h.model()
+	var want []string
+	for _, task := range m.snap.Tasks {
+		if m.needsDatesAhead(task) {
+			want = append(want, m.repeatKey(task))
+			if _, known := m.datesAhead[m.repeatKey(task)]; !known {
+				t.Errorf("%q wasn't asked about", task.Title)
+			}
+		}
+	}
+	if len(want) != 6 {
+		t.Fatalf("%d series: %v", len(want), want)
+	}
+
+	// From nothing, no more than aheadAtOnce are on their way.
+	clear(m.datesAhead)
+	asked := map[string]int{}
+	queue := []tea.Cmd{m.askAhead()}
+	for len(queue) > 0 {
+		if n := len(m.datesAsked); n > aheadAtOnce {
+			t.Errorf("%d asked about at once", n)
+		}
+		cmd := queue[0]
+		queue = queue[1:]
+		if cmd == nil {
+			continue
+		}
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+		case datesAheadMsg:
+			for k := range msg.got {
+				asked[k]++
+			}
+			queue = append(queue, m.gotDatesAhead(msg))
+		}
+	}
+	for _, k := range want {
+		if asked[k] != 1 {
+			t.Errorf("%s asked %d times", k, asked[k])
+		}
+	}
+
+	// A server that can't say isn't asked about all of them, over and over.
+	clear(m.datesAhead)
+	h.srv.Close()
+	n := 0
+	for queue = []tea.Cmd{m.askAhead()}; len(queue) > 0; {
+		cmd := queue[0]
+		queue = queue[1:]
+		if cmd == nil {
+			continue
+		}
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+		case datesAheadMsg:
+			n++
+			queue = append(queue, m.gotDatesAhead(msg))
+		}
+	}
+	if n < aheadAtOnce || n >= 2*aheadAtOnce {
+		t.Errorf("asked %d times with no server", n)
 	}
 }

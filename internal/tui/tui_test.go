@@ -74,8 +74,8 @@ func newHarnessWith(t *testing.T, encrypted bool, opt fakeserver.Options, ui Opt
 
 // drain runs commands and feeds their messages back, the way the Bubble Tea
 // runtime would. Timers (status, refresh, debounce) and spinner frames are
-// dropped so the test does not wait on them. A load or a change is waited
-// for, however slow the computer is.
+// dropped so the test does not wait on them. A load, a change and whatever
+// else the server is answering are waited for, however slow the computer is.
 func (h *harness) drain(cmd tea.Cmd) {
 	queue := []tea.Cmd{cmd}
 	var late []chan tea.Msg // not back yet: timers, and what is slow
@@ -107,9 +107,6 @@ func (h *harness) drain(cmd tea.Cmd) {
 				late = append(late, ch)
 			}
 		}
-		if m := h.model(); len(late) == 0 || (!m.loading && m.inflight == 0) || time.Now().After(giveUp) {
-			return
-		}
 		late = slices.DeleteFunc(late, func(ch chan tea.Msg) bool {
 			select {
 			case msg := <-ch:
@@ -119,6 +116,17 @@ func (h *harness) drain(cmd tea.Cmd) {
 				return false
 			}
 		})
+		if len(queue) > 0 {
+			continue
+		}
+		m := h.model()
+		waiting := m.loading || m.inflight > 0
+		if h.srv.BeforePull == nil { // else the test holds the timer's answers back
+			waiting = waiting || m.timer.busy || m.timer.ending || m.timer.reading || h.srv.Busy()
+		}
+		if len(late) == 0 || !waiting || time.Now().After(giveUp) {
+			return
+		}
 		time.Sleep(2 * time.Millisecond)
 	}
 }
