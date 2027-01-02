@@ -130,10 +130,6 @@ func (m Model) inTrash() bool { return m.viewOn && m.viewID == placeTrash && len
 func (m *Model) openPlace(id string) tea.Cmd {
 	m.openView(id)
 	if id == placeTrash {
-		if m.inflight > 0 {
-			m.reloadQueued = true
-			return nil
-		}
 		return m.load()
 	}
 	return nil

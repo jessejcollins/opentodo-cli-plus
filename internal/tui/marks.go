@@ -167,6 +167,7 @@ type batch struct {
 	notes []batchNote
 	// leaving is the tasks the changes take out of their place in the list.
 	leaving map[string]bool
+	action  int // the number of the change (see nextAction)
 }
 
 type batchStep struct {
@@ -212,7 +213,7 @@ func (m *Model) forEach(ts []api.Task, done, verb string, do func(t api.Task) te
 			busy[t.ID] = true
 		}
 	}
-	b := &batch{leaving: map[string]bool{}}
+	b := &batch{leaving: map[string]bool{}, action: m.nextAction()}
 	m.batch = b
 	count := 0
 	for _, t := range ts {
@@ -254,8 +255,13 @@ func (m *Model) forEach(ts []api.Task, done, verb string, do func(t api.Task) te
 		ok += " · " + refused
 	}
 	m.inflight++
+	m.actions = b.action
 	undoKey := keyName(m.keys.Undo)
-	return func() tea.Msg { return runBatch(b.steps, ok, verb+" "+what, undoKey) }
+	return func() tea.Msg {
+		msg := runBatch(b.steps, ok, verb+" "+what, undoKey)
+		msg.action = b.action
+		return msg
+	}
 }
 
 // runBatch runs steps one after another: a parent goes before its subtasks.

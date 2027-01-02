@@ -246,12 +246,20 @@ type Model struct {
 	// offer has been made, so that each release is offered once.
 	selfUpdate, updateAsked bool
 
-	loading      bool
-	loadGen      int
+	loading bool
+	loadGen int
+	// reloadQueued asks for another load after the one on its way.
 	reloadQueued bool
-	inflight     int
+	inflight     int // changes on their way to the server
+	actions      int // how many there were so far
 	pending      map[string]pendingRow
-	frame        int // advances with the spinner: row effects move with it
+	// covered is the action of each row that was saved when the last load
+	// began, by task, and loadActions how many actions there were then, or -1
+	// when some were on their way. wake is when effectDoneMsg comes next.
+	covered     map[string]int
+	loadActions int
+	wake        time.Time
+	frame       int // advances with the spinner: row effects move with it
 
 	ask   askState // see ask.go
 	timer timerState
@@ -366,6 +374,7 @@ type (
 	}
 	actionMsg struct {
 		id       string
+		action   int // its number (see nextAction)
 		ok       string
 		err      error
 		undo     *undoEntry
@@ -469,8 +478,17 @@ func (m Model) updateNotice(withCurrent bool) string {
 }
 
 func (m *Model) load() tea.Cmd {
-	m.loading = true
+	m.loading, m.reloadQueued = true, false
 	m.loadGen++
+	m.covered, m.loadActions = map[string]int{}, m.actions
+	if m.inflight > 0 {
+		m.loadActions = -1
+	}
+	for id, p := range m.pending {
+		if p.done {
+			m.covered[id] = p.action
+		}
+	}
 	m.timer.loadRev = m.timerSession().Rev
 	return loadCmd(m.st, m.loadGen, m.viewOn && m.viewID == placeTrash)
 }
@@ -569,11 +587,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.ring()
 
 	case effectDoneMsg:
-		if m.inflight > 0 {
-			m.reloadQueued = true
-			return m, nil
-		}
-		return m, m.reloadAfterEffects()
+		return m, m.reloadChanged()
 
 	case loadedMsg:
 		if msg.gen != m.loadGen {
@@ -581,16 +595,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = false
 		if msg.err != nil {
-			return m, m.flash("Couldn't load tasks: "+msg.err.Error(), true)
+			cmd := m.flash("Couldn't load tasks: "+msg.err.Error(), true)
+			if m.reloadQueued || m.savedSince() {
+				cmd = tea.Batch(cmd, m.load())
+			}
+			return m, cmd
 		}
 		if msg.snap.ViewsErr != nil && m.snap != nil && m.snap.ViewsErr == nil {
 			// The views didn't load this time: keep the ones we have.
 			msg.snap.Views, msg.snap.Sections, msg.snap.ViewsErr = m.snap.Views, m.snap.Sections, nil
 		}
+		m.settle(msg.snap)
 		m.snap = msg.snap
 		m.forgetFailedRepeats()
-		if m.inflight == 0 {
-			clear(m.pending)
+		if m.loadActions == m.actions { // it has every change
 			m.focusOverride, m.hasOverride = nil, false
 		}
 		m.rebuild()
@@ -605,11 +623,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if gone := m.timerTaskGone(); gone != nil {
 			cmd = tea.Batch(cmd, gone)
 		}
-		if m.reloadQueued && m.inflight == 0 {
-			m.reloadQueued = false
+		if m.reloadQueued {
 			return m, tea.Batch(cmd, m.load())
 		}
-		return m, cmd
+		return m, tea.Batch(cmd, m.reloadChanged())
 
 	case actionMsg:
 		m.inflight--
@@ -643,10 +660,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmds = append(cmds, m.flash(msg.ok, false))
 			}
 		}
-		if m.inflight == 0 {
-			cmds = append(cmds, m.reloadAfterEffects())
-		} else {
-			m.reloadQueued = true
+		if m.markSaved(msg.action) {
+			cmds = append(cmds, m.reloadChanged())
+		} else { // it has no row: an undo, a new task
+			cmds = append(cmds, m.reload())
 		}
 		m.rebuild()
 		return m, tea.Batch(cmds...)
@@ -831,10 +848,6 @@ func (m Model) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.compact = !m.compact
 		m.ensureVisible()
 	case key.Matches(msg, k.Refresh):
-		if m.inflight > 0 {
-			m.reloadQueued = true
-			return m, nil
-		}
 		return m, m.load()
 	case key.Matches(msg, k.New) && len(m.sub) > 0:
 		return m, m.flash(keyName(k.AddHere)+" adds a subtask here; "+keyName(k.Back)+" goes back to add a task", false)

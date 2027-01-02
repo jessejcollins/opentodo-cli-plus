@@ -21,7 +21,8 @@ const actionTimeout = 30 * time.Second
 // run marks t as pending, with the effect of kind and label, and performs
 // fn in the background.
 func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Context) actionMsg) tea.Cmd {
-	row := pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame}
+	action := m.nextAction()
+	row := pendingRow{kind: kind, label: label, since: time.Now(), frame: m.frame, action: action}
 	if m.batch == nil {
 		row.saved = make(chan struct{})
 	}
@@ -33,12 +34,13 @@ func (m *Model) run(id string, kind effect, label string, fn func(ctx context.Co
 		return nil
 	}
 	m.inflight++
+	m.actions = action
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
 		defer close(row.saved)
 		res := fn(ctx)
-		res.id = id
+		res.id, res.action = id, action
 		return res
 	}
 }
@@ -67,7 +69,7 @@ func (m *Model) complete(t api.Task) tea.Cmd {
 		for _, sub := range m.snap.Descendants(t.ID) {
 			if sub.CompletedAt == nil && !skip[sub.ID] {
 				leaving[sub.ID] = true
-				m.pending[sub.ID] = pendingRow{kind: effDone, label: "✓ done", since: time.Now()}
+				m.pending[sub.ID] = pendingRow{kind: effDone, label: "✓ done", since: time.Now(), action: m.nextAction()}
 			}
 		}
 	}
@@ -540,7 +542,7 @@ func (m *Model) deleteTask(t api.Task) tea.Cmd {
 	leaving := map[string]bool{t.ID: true}
 	for _, sub := range m.snap.Descendants(t.ID) {
 		leaving[sub.ID] = true
-		m.pending[sub.ID] = pendingRow{kind: effDelete, label: "✗ deleting", since: time.Now()}
+		m.pending[sub.ID] = pendingRow{kind: effDelete, label: "✗ deleting", since: time.Now(), action: m.nextAction()}
 	}
 	m.leave(leaving)
 	st, snap := m.st, m.snap

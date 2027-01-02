@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jessejcollins/opentodo-cli-plus/internal/fakeserver"
@@ -69,6 +71,17 @@ func TestRowEffects(t *testing.T) {
 	}
 }
 
+// press presses k and returns what otclip then does, not done yet.
+func (h *harness) press(k string) tea.Cmd {
+	msg := tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
+	if k == "enter" {
+		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+	}
+	var cmd tea.Cmd
+	h.m, cmd = h.m.Update(msg)
+	return cmd
+}
+
 func TestEachChangeHasItsEffect(t *testing.T) {
 	// Long enough that the list isn't drawn again during the test: each row
 	// keeps its effect.
@@ -95,9 +108,15 @@ func TestEachChangeHasItsEffect(t *testing.T) {
 		{"Standup notes", []string{"e", "15m", "enter"}, effEdit, "◷ 15m"},
 	} {
 		h.selectTask(c.title)
-		h.key(c.keys...)
+		last := len(c.keys) - 1
+		h.key(c.keys[:last]...)
+		cmd := h.press(c.keys[last]) // a change in place is over once it is saved
 		if kind, label := kindOf(c.title); kind != c.kind || label != c.label {
 			t.Errorf("%s on %q: effect %d %q, want %d %q", c.keys, c.title, kind, label, c.kind, c.label)
+		}
+		h.drain(cmd)
+		if id, _ := h.srv.TaskByTitle(c.title); (h.model().pending[id].action == 0) != (c.kind == effEdit) {
+			t.Errorf("%s on %q: saved, and its effect is %+v", c.keys, c.title, h.model().pending[id])
 		}
 	}
 	// The server has every change already; the list waits for the effects.
@@ -134,5 +153,119 @@ func TestAChangeInPlaceDoesNotWait(t *testing.T) {
 	h.key("delete", "y")
 	if h.serverTask("Pay rent")["deleted_at"] == nil {
 		t.Errorf("the delete after a change in place was ignored")
+	}
+}
+
+// seen has the effect of title's row on screen for long enough.
+func (h *harness) seen(title string) {
+	h.t.Helper()
+	m := h.model()
+	id, _ := h.srv.TaskByTitle(title)
+	p, ok := m.pending[id]
+	if !ok {
+		h.t.Fatalf("%q has no effect", title)
+	}
+	p.since = time.Now().Add(-10 * time.Hour)
+	m.pending[id] = p
+	m.wake = time.Time{}
+	h.m = m
+	h.send(effectDoneMsg{})
+}
+
+// Each changed row goes once its own effect was seen, not when that of the last
+// one was.
+func TestQuickChangesDontWaitForEachOther(t *testing.T) {
+	h := newHarnessWith(t, true, fakeserver.Options{}, Options{EffectTime: time.Hour})
+	gen := h.model().loadGen
+	h.selectTask("Buy milk")
+	h.key("c")
+	h.selectTask("Water the plants")
+	h.key("K")
+	h.selectTask("Email Sam about the offsite")
+	h.key("delete", "y")
+	if n := h.model().loadGen - gen; n != 0 {
+		t.Errorf("loaded %d times before an effect was seen", n)
+	}
+
+	h.seen("Buy milk")
+	if h.listed("Buy milk") {
+		t.Errorf("the first one is still there:\n%s", h.screen())
+	}
+	// The others changed on the server too, and are still shown as they were.
+	if row := h.rowOf("Water the plants"); !strings.Contains(row, "↷ next") {
+		t.Errorf("skipped: %q", row)
+	}
+	if row := h.rowOf("Email Sam about the offsite"); !strings.Contains(row, "✗ deleting") {
+		t.Errorf("deleted: %q", row)
+	}
+	h.seen("Email Sam about the offsite")
+	h.seen("Water the plants")
+	if h.listed("Water the plants") || h.listed("Email Sam about the offsite") || len(h.model().pending) > 0 {
+		t.Errorf("left behind: %v\n%s", h.model().pending, h.screen())
+	}
+	if n := h.model().loadGen - gen; n != 3 {
+		t.Errorf("loaded %d times for three rows", n)
+	}
+}
+
+// The list is the whole account: however many changes are made, one load runs at
+// a time, and one more follows it for all of them.
+func TestOneLoadAtATime(t *testing.T) {
+	h := newHarness(t, false)
+	m := h.model()
+	load := m.load()
+	h.m = m
+	old := load() // the list as it was before the changes
+	gen := h.model().loadGen
+	for _, title := range []string{"Buy milk", "Water the plants", "Email Sam about the offsite"} {
+		h.selectTask(title)
+		msg := h.press("c")()
+		if b, ok := msg.(tea.BatchMsg); ok {
+			msg = b[0]() // the change; then what is asked about the next row
+		}
+		if done, ok := msg.(actionMsg); !ok || done.err != nil {
+			t.Fatalf("c on %q: %+v", title, msg)
+		}
+		h.m, _ = h.m.Update(msg)
+	}
+	if n := h.model().loadGen - gen; n != 0 {
+		t.Errorf("%d more loads while one was on its way", n)
+	}
+
+	// The old list doesn't bring back what was completed since.
+	var next tea.Cmd
+	h.m, next = h.m.Update(old)
+	if row := h.rowOf("Buy milk"); !strings.Contains(row, "✓ done") {
+		t.Errorf("after the old list: %q", row)
+	}
+	h.drain(next)
+	if h.listed("Buy milk") || h.listed("Water the plants") || h.listed("Email Sam about the offsite") || len(h.model().pending) > 0 {
+		t.Errorf("after the new list: %v\n%s", h.model().pending, h.screen())
+	}
+	if n := h.model().loadGen - gen; n != 1 {
+		t.Errorf("%d loads for three changes, want 1", n)
+	}
+}
+
+// A load that fails is tried again for what was saved since it began.
+func TestAFailedLoadLeavesNoRowBehind(t *testing.T) {
+	h := newHarness(t, false)
+	m := h.model()
+	m.load() // on its way, and then it fails
+	h.m = m
+	h.selectTask("Buy milk")
+	h.m, _ = h.m.Update(h.press("c")())
+	if _, ok := h.model().pending[h.serverTask("Buy milk")["id"].(string)]; !ok {
+		t.Fatal("no effect")
+	}
+	h.send(loadedMsg{gen: h.model().loadGen, err: errors.New("no connection")})
+	if h.listed("Buy milk") || len(h.model().pending) > 0 {
+		t.Errorf("left behind: %v\n%s", h.model().pending, h.screen())
+	}
+	// With nothing new, it isn't tried over and over.
+	gen := h.model().loadGen
+	h.send(loadedMsg{gen: gen, err: errors.New("no connection")})
+	if n := h.model().loadGen - gen; n != 0 {
+		t.Errorf("%d more loads after one that failed", n)
 	}
 }

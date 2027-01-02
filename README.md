@@ -559,9 +559,10 @@ app keep one of these keys for itself? [Choose another](#custom-shortcuts).
 moves on to the next one, so `c c c` completes three tasks in a row. A task
 that moves out of its section (from Overdue to today, into today's focus or
 This Evening, or back out) leaves the selection where it was, on the next
-task. Once the server confirms, the list refreshes. If something goes wrong, the error shows in red at the bottom and
-the task is left as it was. An undo that fails stays on the list, so
-`ctrl+z` can try it again.
+task. Each task leaves the list a moment after its own key, once the server
+has confirmed it, however many more you change meanwhile. If something goes
+wrong, the error shows in red at the bottom and the task is left as it was. An
+undo that fails stays on the list, so `ctrl+z` can try it again.
 
 **Redo** makes the change you just undid again, for every kind of change
 `ctrl+z` can undo. Making a new change leaves nothing to redo.
